@@ -1,0 +1,8 @@
+-c constraints-worker.txt
+numpy
+mujoco
+onnx
+onnxruntime
+onnxscript
+pytest
+torch

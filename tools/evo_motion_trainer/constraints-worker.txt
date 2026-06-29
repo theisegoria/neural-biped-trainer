@@ -1,0 +1,7 @@
+numpy>=1.26,<2.2
+mujoco>=3.2,<4
+onnx>=1.16,<2
+onnxruntime>=1.18,<2
+onnxscript>=0.1,<1
+pytest>=8,<9
+torch==2.11.0

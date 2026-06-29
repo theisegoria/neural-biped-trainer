@@ -1,0 +1,385 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		10E0D7F00D30EED98C001001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 10E0D7EF0D30EED98C001001 /* Assets.xcassets */; };
+		441C151B3AE08F461D3FE87B /* MetalViewport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8226552ADC5EB0B86F98E457 /* MetalViewport.swift */; };
+		93B259CD50C3A01A38F84444 /* MotionTrainerStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC40ACF0629EE1C29CA9CA45 /* MotionTrainerStore.swift */; };
+		AB1B38EBB9EE8591A1DE4057 /* WorkerProcessService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48AD42DC393FEAB0789889BD /* WorkerProcessService.swift */; };
+		B23CD51CF770CCF873F438C7 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2821CD8E74A75318606069E3 /* ContentView.swift */; };
+		C392E89D4A594A739D2D5CC9 /* RunFileServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = C392E89C4A594A739D2D5CC9 /* RunFileServices.swift */; };
+		D78DAC7A0D8F77D8D4C248B4 /* TrainerModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B81D7A6D296DC870FAC8FC4 /* TrainerModels.swift */; };
+		FD116CF392DE3967AC651DC0 /* EvoMotionTrainerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7D29D942FFC3497F1A739F /* EvoMotionTrainerApp.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		10E0D7EF0D30EED98C001001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		2821CD8E74A75318606069E3 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		46C58F7E54DCEE1BF954083F /* Neural Biped Trainer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Neural Biped Trainer.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		48AD42DC393FEAB0789889BD /* WorkerProcessService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkerProcessService.swift; sourceTree = "<group>"; };
+		8226552ADC5EB0B86F98E457 /* MetalViewport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalViewport.swift; sourceTree = "<group>"; };
+		8B81D7A6D296DC870FAC8FC4 /* TrainerModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainerModels.swift; sourceTree = "<group>"; };
+		AD7D29D942FFC3497F1A739F /* EvoMotionTrainerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EvoMotionTrainerApp.swift; sourceTree = "<group>"; };
+		CC40ACF0629EE1C29CA9CA45 /* MotionTrainerStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionTrainerStore.swift; sourceTree = "<group>"; };
+		C392E89C4A594A739D2D5CC9 /* RunFileServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunFileServices.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		03B67296DA25A3EE57662DCF /* Rendering */ = {
+			isa = PBXGroup;
+			children = (
+				8226552ADC5EB0B86F98E457 /* MetalViewport.swift */,
+			);
+			path = Rendering;
+			sourceTree = "<group>";
+		};
+		0A1D031EAC1591B2AE43DD50 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				46C58F7E54DCEE1BF954083F /* Neural Biped Trainer.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		48EA311E34FE01A855FEE678 /* EvoMotionTrainer */ = {
+			isa = PBXGroup;
+			children = (
+				AD7D29D942FFC3497F1A739F /* EvoMotionTrainerApp.swift */,
+				68409FDB3FC567DAE55582C8 /* Models */,
+				03B67296DA25A3EE57662DCF /* Rendering */,
+				D559C0E7D9F25D3CDDF903CE /* Services */,
+				83BE549DEDBD2B2F928A9EA1 /* Views */,
+			);
+			path = EvoMotionTrainer;
+			sourceTree = "<group>";
+		};
+		68409FDB3FC567DAE55582C8 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				8B81D7A6D296DC870FAC8FC4 /* TrainerModels.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		83BE549DEDBD2B2F928A9EA1 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				2821CD8E74A75318606069E3 /* ContentView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		99615EC39717E0848C2A72CC /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				48EA311E34FE01A855FEE678 /* EvoMotionTrainer */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		10E0D7EE0D30EED98C001001 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				10E0D7EF0D30EED98C001001 /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		BA3BA0DB21AEB35166F78458 = {
+			isa = PBXGroup;
+			children = (
+				99615EC39717E0848C2A72CC /* Sources */,
+				10E0D7EE0D30EED98C001001 /* Resources */,
+				0A1D031EAC1591B2AE43DD50 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		D559C0E7D9F25D3CDDF903CE /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				CC40ACF0629EE1C29CA9CA45 /* MotionTrainerStore.swift */,
+				C392E89C4A594A739D2D5CC9 /* RunFileServices.swift */,
+				48AD42DC393FEAB0789889BD /* WorkerProcessService.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		D7F99A01ADB5A25A2598A915 /* EvoMotionTrainer */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7E829C445304CB6AE5E00A27 /* Build configuration list for PBXNativeTarget "EvoMotionTrainer" */;
+			buildPhases = (
+				92B0645AF79B5D7DA8F91EE3 /* Sources */,
+				10E0D7F10D30EED98C001001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = EvoMotionTrainer;
+			packageProductDependencies = (
+			);
+			productName = EvoMotionTrainer;
+			productReference = 46C58F7E54DCEE1BF954083F /* Neural Biped Trainer.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		4F3E43FDB30FF70C86F2BFE4 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					D7F99A01ADB5A25A2598A915 = {
+						ProvisioningStyle = Manual;
+					};
+				};
+			};
+			buildConfigurationList = D00813283F0A79FC8D6A0276 /* Build configuration list for PBXProject "EvoMotionTrainer" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = BA3BA0DB21AEB35166F78458;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				D7F99A01ADB5A25A2598A915 /* EvoMotionTrainer */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		10E0D7F10D30EED98C001001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				10E0D7F00D30EED98C001001 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		92B0645AF79B5D7DA8F91EE3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B23CD51CF770CCF873F438C7 /* ContentView.swift in Sources */,
+				FD116CF392DE3967AC651DC0 /* EvoMotionTrainerApp.swift in Sources */,
+				441C151B3AE08F461D3FE87B /* MetalViewport.swift in Sources */,
+				93B259CD50C3A01A38F84444 /* MotionTrainerStore.swift in Sources */,
+				C392E89D4A594A739D2D5CC9 /* RunFileServices.swift in Sources */,
+				D78DAC7A0D8F77D8D4C248B4 /* TrainerModels.swift in Sources */,
+				AB1B38EBB9EE8591A1DE4057 /* WorkerProcessService.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		5E8B819A05CBFCC7E376C4D6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Support/EvoMotionTrainerInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.indietools.NeuralBipedTrainer;
+				PRODUCT_NAME = "Neural Biped Trainer";
+				SDKROOT = macosx;
+				ONLY_ACTIVE_ARCH = YES;
+			};
+			name = Debug;
+		};
+		89175AB41F46133C14B34AAA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		8DB9433C99A0CCCD43368B9C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		ED9B57210B28FECD028689DA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Support/EvoMotionTrainerInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.indietools.NeuralBipedTrainer;
+				PRODUCT_NAME = "Neural Biped Trainer";
+				SDKROOT = macosx;
+				ONLY_ACTIVE_ARCH = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		7E829C445304CB6AE5E00A27 /* Build configuration list for PBXNativeTarget "EvoMotionTrainer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5E8B819A05CBFCC7E376C4D6 /* Debug */,
+				ED9B57210B28FECD028689DA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D00813283F0A79FC8D6A0276 /* Build configuration list for PBXProject "EvoMotionTrainer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				89175AB41F46133C14B34AAA /* Debug */,
+				8DB9433C99A0CCCD43368B9C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 4F3E43FDB30FF70C86F2BFE4 /* Project object */;
+}

@@ -1,0 +1,15 @@
+# EvoMotion worker dependencies for local macOS training/export.
+#
+# Install into a virtual environment, not the repository:
+#   python3 -m venv /tmp/evo_motion_venv
+#   /tmp/evo_motion_venv/bin/python -m pip install -r tools/evo_motion_trainer/requirements-macos.txt
+#
+# PyTorch uses MPS for Apple GPU acceleration when available. It does not train
+# on the Apple Neural Engine.
+-c constraints-worker.txt
+torch
+numpy
+mujoco
+onnx
+onnxscript
+onnxruntime

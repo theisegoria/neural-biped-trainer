@@ -1,0 +1,5 @@
+"""Headless worker backend for Neural Biped Trainer."""
+
+__all__ = ["__version__"]
+
+__version__ = "0.1.0"
