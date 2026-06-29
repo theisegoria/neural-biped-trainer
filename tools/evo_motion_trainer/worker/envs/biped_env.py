@@ -29,7 +29,7 @@ DEFAULT_REWARD_WEIGHTS: dict[str, float] = {
     "recovery": 1.00,
     "foot_contacts": 0.25,
     "foot_sliding": -0.50,
-    "combat_constraint_maintenance": 0.40,
+    "overlay_stability": 0.40,
     "survival": 1.10,
     "early_fall_penalty": -14.00,
     "effort_penalty": -0.02,
@@ -51,8 +51,8 @@ class BipedEnvConfig:
     action_scale: float = 0.18
     commanded_velocity_x: float = 0.8
     commanded_speed_mps: float | None = None
-    allow_backpedal: bool = True
-    allow_strafe: bool = True
+    allow_reverse: bool = True
+    allow_lateral: bool = True
     random_seed: int = 17_291
     terrain_friction: float = 0.85
     curriculum_stage: int = 9
@@ -259,7 +259,7 @@ class BipedMuJoCoEnv:
             "recovery": recovery_reward,
             "foot_contacts": float(contact_count),
             "foot_sliding": 0.0,
-            "combat_constraint_maintenance": 0.0,
+            "overlay_stability": 0.0,
             "survival": (1.0 + 1.25 * episode_phase) if not fallen else 0.0,
             "early_fall_penalty": remaining_episode_fraction if fallen and stance != "recover" else 0.0,
             "effort_penalty": effort_penalty,
@@ -539,7 +539,7 @@ class BipedMuJoCoEnv:
         impulse_mag = min(1.0, sum(x * x for x in self._recent_impulse) ** 0.5 / 80.0)
         self._set_obs(obs, "recent_external_impulse_magnitude", [impulse_mag])
         self._set_obs(obs, "time_since_impulse", [min(1.0, self._time_since_impulse / 5.0)])
-        self._set_obs(obs, "hit_reaction_severity", [impulse_mag])
+        self._set_obs(obs, "impact_reaction_severity", [impulse_mag])
         self._set_obs(obs, "ragdoll_state_one_hot", [0.0, 1.0, 0.0] if self._current_command.stance == "recover" else [1.0, 0.0, 0.0])
         self._set_obs(obs, "armor_bulk", [0.15 if self._current_command.stage >= 3 else 0.0])
         self._set_obs(obs, "fatigue_stamina", [1.0])
@@ -558,7 +558,7 @@ class BipedMuJoCoEnv:
         stage_names = {
             0: "static_standing_balance",
             1: "variable_speed_forward_locomotion",
-            2: "strafe_backpedal_turn",
+            2: "lateral_reverse_turn",
             3: "terrain_friction_variation",
             4: "crouch_locomotion",
             5: "jump_takeoff_landing",
@@ -581,12 +581,12 @@ class BipedMuJoCoEnv:
             patterns = [
                 ((1.4, 0.25, 0.0), (0.96, 0.28), 0.55, (0.0, 0.0, 0.0, 0.0, 1.0, 0.0)),
             ]
-            if self.config.allow_strafe:
+            if self.config.allow_lateral:
                 patterns.extend([
                     ((0.8, 0.65, 0.0), (0.80, 0.60), 0.35, (0.0, 0.0, 0.0, 0.0, 1.0, 0.0)),
                     ((0.8, -0.65, 0.0), (0.80, -0.60), 0.35, (0.0, 0.0, 0.0, 0.0, 1.0, 0.0)),
                 ])
-            if self.config.allow_backpedal:
+            if self.config.allow_reverse:
                 patterns.append(((-0.65, 0.0, 0.0), (-1.0, 0.0), 0.25, (0.0, 0.0, 0.0, 0.0, 0.0, 1.0)))
             velocity, facing, tier, flags = self._rng.choice(patterns)
             return MotionCommand(stage, stage_names[stage], velocity, self._normalize_xz(facing), tier, "stand", flags)
@@ -595,7 +595,7 @@ class BipedMuJoCoEnv:
             amount = max(0.0, min(1.0, float(self.config.crouch_amount)))
             speed_scale = 0.45 + 0.55 * amount
             speed = self._rng.choice([0.15, 0.35, 0.65, 0.95, 1.2]) * speed_scale
-            lateral = self._rng.choice([-0.35, 0.0, 0.35]) * speed_scale if self.config.allow_strafe else 0.0
+            lateral = self._rng.choice([-0.35, 0.0, 0.35]) * speed_scale if self.config.allow_lateral else 0.0
             return MotionCommand(stage, stage_names[stage], (speed, lateral, 0.0), self._normalize_xz((1.0, lateral * 0.4)), min(1.0, speed / 2.0), "crouch", (0.0, 0.0, 0.0, 0.0, 1.0 if lateral else 0.0, 0.0))
 
         if stage == 5:
@@ -613,7 +613,7 @@ class BipedMuJoCoEnv:
         # Stages 3 and 7 use locomotion conditioning with extra terrain or
         # disturbance context in this first real training pass.
         speed = self._rng.choice([0.55, 1.1, 1.8, 2.6])
-        lateral = self._rng.choice([-0.4, 0.0, 0.4]) if stage >= 3 and self.config.allow_strafe else 0.0
+        lateral = self._rng.choice([-0.4, 0.0, 0.4]) if stage >= 3 and self.config.allow_lateral else 0.0
         impulse = self._rng.uniform(12.0, 32.0) if stage >= 7 else 0.0
         return MotionCommand(stage, stage_names.get(stage, "locomotion"), (speed, lateral, 0.0), self._normalize_xz((1.0, lateral * 0.35)), min(1.0, speed / 4.2), "stand", (0.0, 0.0, 0.0, 0.0, 1.0 if lateral else 0.0, 0.0), impulse_magnitude=impulse)
 

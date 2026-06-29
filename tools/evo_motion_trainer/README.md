@@ -136,9 +136,9 @@ a dependency/proof helper; `train` is the PPO rollout path.
 
 `campaign-plan` prints the staged long-running movement campaign: Movement v2
 baseline/stability, crouch/recovery focus, Movement v3 outdoor affordances,
-jump/drop/roll, vault/mantle, free-run traversal, combat overlay compensation,
+jump/drop/roll, vault/mantle, free-run traversal, upper-body overlay compensation,
 and Movement v4 runtime distillation. Parkour is treated as learned traversal
-over terrain affordances, not as a tactical gameplay verb.
+over terrain affordances, not as a planner host action.
 
 `requirements-worker.txt` and `constraints-worker.txt` define the optional
 Python worker environment. They install dependencies from package indexes only;
@@ -279,11 +279,11 @@ roughness, friction/material variation, and small step/ledge samples are driven
 from the workbench terrain panel and written into run metadata, visualizer
 frames, observations, and per-stage eval reports.
 
-ADS, firing, reloads, grenades, and melee remain deterministic procedural/IK/
+reach, tool-use, load shifts, load handoffs, and contact remain deterministic procedural/IK/
 physics overlays in v1. Later Movement v2+ runs should add synthetic recoil,
-weapon mass shift, reload/grenade/melee pose constraints, and overlay state to
+carried-load shift, load shift/load handoff/contact pose constraints, and overlay state to
 the observations so the lower body learns to compensate without taking over
-designer-owned combat verbs.
+designer-owned host actions.
 
 ## Policy Bundle
 
@@ -315,9 +315,9 @@ Python.
 
 ## Runtime Boundary
 
-Utility AI chooses tactical commands. Neural policies execute physical movement
-for those commands. Procedural combat overlays remain designer-controlled for
-aiming, firing, reloads, melee, grenade throws, hand IK, recoil, and telegraphs.
+Utility AI chooses planner commands. Neural policies execute physical movement
+for those commands. Procedural upper-body overlays remain designer-controlled for
+reaching, tool-use, load shifts, contact, load handoffs, hand IK, recoil, and telegraphs.
 
 If ONNX Runtime is unavailable, a bundle fails validation, or inference output
 is invalid, the host integration should fall back to a safe controller and log a
@@ -328,7 +328,7 @@ worker trains against full MuJoCo contact/PD dynamics, but exported policies are
 actor-only ONNX networks that produce pose/PD intent. A host engine can batch
 ONNX inference over many bipeds, tick policies at a tiered rate instead of
 render Hz, cache/interpolate intent between policy ticks, and promote
-active-ragdoll physics only for hero-range characters, impacts, falls, recovery,
+active-ragdoll physics only for near-field characters, impacts, falls, recovery,
 or debugging.
 Policy bundle metadata records this as `runtime_policy_kind=pose_pd_intent`,
 `supports_batched_inference=true`, `supports_runtime_lod=true`, and

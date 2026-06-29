@@ -963,8 +963,8 @@ def train_locomotion(
         reward_weights=_reward_weights_from_config(config),
         terrain_friction=max(0.05, 1.0 - float(config.domain_randomization.friction_jitter)),
         commanded_speed_mps=float(config.curriculum.commanded_speed_mps),
-        allow_backpedal=bool(config.curriculum.allow_backpedal),
-        allow_strafe=bool(config.curriculum.allow_strafe),
+        allow_reverse=bool(config.curriculum.allow_reverse),
+        allow_lateral=bool(config.curriculum.allow_lateral),
         domain_randomization=config.domain_randomization,
         terrain=config.terrain,
     )
@@ -1338,8 +1338,8 @@ def evaluate_policy(
         max_episode_steps=max(16, int(round(config.curriculum.episode_seconds * config.training.action_hz))),
         reward_weights=_reward_weights_from_config(config),
         commanded_speed_mps=float(config.curriculum.commanded_speed_mps),
-        allow_backpedal=bool(config.curriculum.allow_backpedal),
-        allow_strafe=bool(config.curriculum.allow_strafe),
+        allow_reverse=bool(config.curriculum.allow_reverse),
+        allow_lateral=bool(config.curriculum.allow_lateral),
         domain_randomization=config.domain_randomization,
         terrain=config.terrain,
     ))
@@ -1407,8 +1407,8 @@ def evaluate_policy_by_stage(
             max_episode_steps=max(16, int(round(config.curriculum.episode_seconds * config.training.action_hz))),
             reward_weights=_reward_weights_from_config(config),
             commanded_speed_mps=float(config.curriculum.commanded_speed_mps),
-            allow_backpedal=bool(config.curriculum.allow_backpedal),
-            allow_strafe=bool(config.curriculum.allow_strafe),
+            allow_reverse=bool(config.curriculum.allow_reverse),
+            allow_lateral=bool(config.curriculum.allow_lateral),
             domain_randomization=config.domain_randomization,
             terrain=config.terrain,
         ))

@@ -52,9 +52,9 @@ class MetricRewardTerm:
 @dataclass(frozen=True)
 class MotionRewardInputs:
     commanded_forward_mps: float
-    commanded_strafe_mps: float
+    commanded_lateral_mps: float
     actual_forward_mps: float
-    actual_strafe_mps: float
+    actual_lateral_mps: float
     facing_alignment: float
     uprightness: float
     pelvis_height: float
@@ -70,7 +70,7 @@ class MotionRewardInputs:
 def evaluate_motion_reward(inputs: MotionRewardInputs) -> dict[str, float]:
     velocity_error = sqrt(
         (inputs.actual_forward_mps - inputs.commanded_forward_mps) ** 2
-        + (inputs.actual_strafe_mps - inputs.commanded_strafe_mps) ** 2
+        + (inputs.actual_lateral_mps - inputs.commanded_lateral_mps) ** 2
     )
     command_tracking = exp(-0.8 * velocity_error)
     facing = max(0.0, min(1.0, inputs.facing_alignment))

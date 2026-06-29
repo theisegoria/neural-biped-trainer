@@ -1,12 +1,7 @@
 .DS_Store
 .build/
-.swiftpm/
 dist/
-DerivedData/
-*.xcuserstate
-xcuserdata/
+.swiftpm/
+.codex/
 __pycache__/
-*.py[cod]
-.venv/
-runs/
-*.log
+*.pyc

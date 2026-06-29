@@ -237,7 +237,7 @@ private struct ControlPanel: View {
                 TerrainSection(settings: $store.terrain)
                 RewardSection(settings: $store.reward)
                 CurriculumSection(settings: $store.curriculum)
-                GamepadCurriculumSection(settings: $store.curriculum)
+                ControlCurriculumSection(settings: $store.curriculum)
                 RandomizationSection(settings: $store.randomization)
                 HyperparameterSection(settings: $store.hyperparameters)
             }
@@ -313,9 +313,9 @@ private struct CanonicalBipedSection: View {
                 .toggleStyle(.checkbox)
 
             Button {
-                store.reloadCanonicalBipedStatus()
+                store.refreshCanonicalBipedStatus()
             } label: {
-                Label("Reload Canonical Biped", systemImage: "arrow.clockwise")
+                Label("Refresh Canonical Biped", systemImage: "arrow.clockwise")
             }
         }
     }
@@ -398,7 +398,7 @@ private struct RewardSection: View {
             LabeledSlider("Upright", value: $settings.uprightBalance, range: 0...2)
             LabeledSlider("Foot Slip", value: $settings.footSlipPenalty, range: 0...2)
             LabeledSlider("Energy", value: $settings.energyPenalty, range: 0...1)
-            LabeledSlider("Combat", value: $settings.combatConstraint, range: 0...1)
+            LabeledSlider("Overlay", value: $settings.overlayStability, range: 0...1)
         }
     }
 }
@@ -416,25 +416,25 @@ private struct CurriculumSection: View {
     }
 }
 
-private struct GamepadCurriculumSection: View {
+private struct ControlCurriculumSection: View {
     @Binding var settings: CurriculumEditorSettings
 
     var body: some View {
-        SectionGroup("Gamepad Curriculum") {
-            Picker("Speed Tier", selection: $settings.gamepadSpeed) {
-                ForEach(GamepadSpeedTier.allCases) { tier in
+        SectionGroup("Control Curriculum") {
+            Picker("Speed Tier", selection: $settings.controlSpeed) {
+                ForEach(ControlSpeedTier.allCases) { tier in
                     Text(tier.title).tag(tier)
                 }
             }
-            .onChange(of: settings.gamepadSpeed) { _, newValue in
+            .onChange(of: settings.controlSpeed) { _, newValue in
                 settings.commandedSpeed = newValue.defaultSpeed
             }
             LabeledSlider("Speed", value: $settings.commandedSpeed, range: 0...4.5, suffix: "m/s")
             LabeledSlider("Crouch", value: $settings.crouchAmount, range: 0...1)
             LabeledSlider("Recovery", value: $settings.recoveryBias, range: 0...1)
             Toggle("Get-Up Recovery", isOn: $settings.allowGetUpRecovery)
-            Toggle("Strafe", isOn: $settings.allowStrafe)
-            Toggle("Backpedal", isOn: $settings.allowBackpedal)
+            Toggle("Lateral", isOn: $settings.allowLateral)
+            Toggle("Reverse", isOn: $settings.allowReverse)
         }
     }
 }
@@ -703,7 +703,7 @@ private struct MetricsPanel: View {
                 }
 
                 ReadinessPanel(store: store)
-                GamepadStatusPanel(store: store)
+                ControlStatusPanel(store: store)
                 FrameFieldsPanel(store: store)
             }
             .padding(18)
@@ -796,12 +796,12 @@ private struct ProfilerPanel: View {
     }
 }
 
-private struct GamepadStatusPanel: View {
+private struct ControlStatusPanel: View {
     @ObservedObject var store: MotionTrainerStore
 
     var body: some View {
-        SectionGroup("Gamepad Readiness") {
-            ForEach(store.gamepadCurriculumStatus) { item in
+        SectionGroup("Control Readiness") {
+            ForEach(store.controlCurriculumStatus) { item in
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: item.systemImage)
                         .frame(width: 16)

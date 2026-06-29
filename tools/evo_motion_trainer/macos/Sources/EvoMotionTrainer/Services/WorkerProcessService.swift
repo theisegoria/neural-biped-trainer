@@ -63,12 +63,12 @@ final class WorkerProcessService: WorkerProcessServicing, @unchecked Sendable {
                 "--reward-upright-balance", cliNumber(settings.reward.uprightBalance),
                 "--reward-foot-slip-penalty", cliNumber(settings.reward.footSlipPenalty),
                 "--reward-energy-penalty", cliNumber(settings.reward.energyPenalty),
-                "--reward-combat-constraint", cliNumber(settings.reward.combatConstraint),
+                "--reward-overlay-stability", cliNumber(settings.reward.overlayStability),
                 "--curriculum-level", "\(max(0, Int(settings.curriculum.level)))",
                 "--episode-seconds", cliNumber(settings.curriculum.episodeSeconds),
                 "--promotion-threshold", cliNumber(settings.curriculum.promotionThreshold),
                 settings.curriculum.autoPromote ? "--auto-promote" : "--no-auto-promote",
-                "--gamepad-speed", settings.curriculum.gamepadSpeed.rawValue,
+                "--control-speed", settings.curriculum.controlSpeed.rawValue,
                 "--commanded-speed", cliNumber(settings.curriculum.commandedSpeed),
                 "--crouch-amount", cliNumber(settings.curriculum.crouchAmount),
                 "--recovery-bias", cliNumber(settings.curriculum.recoveryBias),
@@ -99,11 +99,11 @@ final class WorkerProcessService: WorkerProcessServicing, @unchecked Sendable {
             if !settings.curriculum.allowGetUpRecovery {
                 arguments.append("--disable-get-up-recovery")
             }
-            if !settings.curriculum.allowBackpedal {
-                arguments.append("--disable-backpedal")
+            if !settings.curriculum.allowReverse {
+                arguments.append("--disable-reverse")
             }
-            if !settings.curriculum.allowStrafe {
-                arguments.append("--disable-strafe")
+            if !settings.curriculum.allowLateral {
+                arguments.append("--disable-lateral")
             }
             return try startPythonFirstTraining(
                 repoRoot: repoRoot,
@@ -486,7 +486,7 @@ final class WorkerProcessService: WorkerProcessServicing, @unchecked Sendable {
                 "--reward-upright-balance", cliNumber(reward.uprightBalance),
                 "--reward-foot-slip-penalty", cliNumber(reward.footSlipPenalty),
                 "--reward-energy-penalty", cliNumber(reward.energyPenalty),
-                "--reward-combat-constraint", cliNumber(reward.combatConstraint),
+                "--reward-overlay-stability", cliNumber(reward.overlayStability),
                 "--note", "Workbench live reward update"
             ]
         )

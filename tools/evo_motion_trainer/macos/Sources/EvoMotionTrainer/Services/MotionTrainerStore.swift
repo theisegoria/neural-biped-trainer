@@ -49,7 +49,7 @@ final class MotionTrainerStore: ObservableObject {
         self.workerService = workerService
         self.performanceSummary = AppPerformanceSummary.initial(settings: AppPerformanceSettings.launchDefault())
         applyHardwareProfileToWorkbench()
-        reloadCanonicalBipedStatus()
+        refreshCanonicalBipedStatus()
         attachLatestRun(fallbackToDemo: true)
         startLatestRunWatch()
         if Self.hasArgument("--auto-start-training") {
@@ -107,14 +107,14 @@ final class MotionTrainerStore: ObservableObject {
                 id: "rewards",
                 title: "Reward shape",
                 value: formatted(reward.velocityTracking + reward.uprightBalance),
-                detail: "Velocity, upright, slip, energy, and combat terms configured",
+                detail: "Velocity, upright, slip, energy, and overlay terms configured",
                 passed: reward.velocityTracking > 0 && reward.uprightBalance > 0 && reward.energyPenalty >= 0,
                 systemImage: "target"
             ),
             ReadinessCheck(
                 id: "curriculum",
                 title: "Curriculum",
-                value: "\(curriculum.gamepadSpeed.title) \(formatted(curriculum.commandedSpeed))m/s",
+                value: "\(curriculum.controlSpeed.title) \(formatted(curriculum.commandedSpeed))m/s",
                 detail: "Crouch \(formatted(curriculum.crouchAmount)), recovery \(formatted(curriculum.recoveryBias)), stage \(Int(curriculum.level))",
                 passed: curriculum.episodeSeconds >= 4 &&
                     curriculum.promotionThreshold >= 0.2 &&
@@ -239,41 +239,41 @@ final class MotionTrainerStore: ObservableObject {
                 id: "impulse",
                 name: "recent_external_impulse_local",
                 value: randomization.enabled ? "\(Int(randomization.impulseInterval))s" : "off",
-                detail: "Impulse conditioning for recovery and hit reactions",
+                detail: "Impulse conditioning for recovery and impact reactions",
                 systemImage: "bolt"
             )
         ]
     }
 
-    var gamepadCurriculumStatus: [GamepadCurriculumStatus] {
+    var controlCurriculumStatus: [ControlCurriculumStatus] {
         [
-            GamepadCurriculumStatus(
+            ControlCurriculumStatus(
                 id: "speed",
-                title: "Left Stick",
-                value: "\(curriculum.gamepadSpeed.title) \(formatted(curriculum.commandedSpeed)) m/s",
+                title: "Velocity Input",
+                value: "\(curriculum.controlSpeed.title) \(formatted(curriculum.commandedSpeed)) m/s",
                 detail: "Desired velocity conditioning for locomotion rollouts.",
-                systemImage: "gamecontroller"
+                systemImage: "arrow.up.forward.circle"
             ),
-            GamepadCurriculumStatus(
+            ControlCurriculumStatus(
                 id: "crouch",
                 title: "Crouch Axis",
                 value: formatted(curriculum.crouchAmount),
                 detail: "Analog crouch intensity for stance and support recovery.",
                 systemImage: "figure.strengthtraining.traditional"
             ),
-            GamepadCurriculumStatus(
+            ControlCurriculumStatus(
                 id: "recovery",
                 title: "Recovery",
                 value: formatted(curriculum.recoveryBias),
                 detail: curriculum.allowGetUpRecovery ? "Get-up recovery enabled" : "Get-up recovery disabled",
                 systemImage: "arrow.trianglehead.2.clockwise.rotate.90"
             ),
-            GamepadCurriculumStatus(
+            ControlCurriculumStatus(
                 id: "buttons",
-                title: "Face Buttons",
+                title: "Motion Flags",
                 value: buttonSummary,
-                detail: "Strafe/backpedal command flags exposed to the curriculum surface.",
-                systemImage: "circle.grid.cross"
+                detail: "Lateral/reverse command flags exposed to the curriculum surface.",
+                systemImage: "switch.2"
             )
         ]
     }
@@ -390,7 +390,7 @@ final class MotionTrainerStore: ObservableObject {
         }
     }
 
-    func reloadCanonicalBipedStatus() {
+    func refreshCanonicalBipedStatus() {
         statusLine = "Refreshing canonical biped manifest..."
         do {
             let repoRoot = try locateRepositoryRoot()
@@ -447,7 +447,7 @@ final class MotionTrainerStore: ObservableObject {
             "profile=\(selectedProfile.rawValue)",
             "continue=\(selectedProfile == .movementV2Stability || selectedProfile == .resume ? "latest_best_stage_eval_or_survival" : "fresh")",
             "hash=\(canonicalBipedStatus.configHash)",
-            "speed=\(curriculum.gamepadSpeed.rawValue):\(formatted(curriculum.commandedSpeed))mps",
+            "speed=\(curriculum.controlSpeed.rawValue):\(formatted(curriculum.commandedSpeed))mps",
             "terrain=\(terrain.profile.rawValue):slope\(formatted(terrain.slope)):rough\(formatted(terrain.roughness))",
             "crouch=\(formatted(curriculum.crouchAmount))",
             "recovery=\(formatted(curriculum.recoveryBias))",
@@ -720,8 +720,8 @@ final class MotionTrainerStore: ObservableObject {
 
     private var buttonSummary: String {
         let buttons = [
-            curriculum.allowStrafe ? "strafe" : nil,
-            curriculum.allowBackpedal ? "backpedal" : nil
+            curriculum.allowLateral ? "lateral" : nil,
+            curriculum.allowReverse ? "reverse" : nil
         ]
         .compactMap { $0 }
         return buttons.isEmpty ? "none" : buttons.joined(separator: " / ")

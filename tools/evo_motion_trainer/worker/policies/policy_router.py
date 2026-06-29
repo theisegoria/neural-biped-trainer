@@ -27,7 +27,7 @@ MOVEMENT_POLICY_SPECS: tuple[MovementPolicySpec, ...] = (
         policy_name="Locomotion",
         stage_indices=(0, 1, 2, 3, 7),
         owns_stances=("stand",),
-        description="Stand, walk, jog, run, turn, strafe, backpedal, terrain, and mild impulse recovery.",
+        description="Stand, walk, jog, run, turn, lateral, reverse, terrain, and mild impulse recovery.",
     ),
     MovementPolicySpec(
         policy_id="crouch_policy",
@@ -48,7 +48,7 @@ MOVEMENT_POLICY_SPECS: tuple[MovementPolicySpec, ...] = (
         policy_name="Dive/Roll",
         stage_indices=(6,),
         owns_stances=("airborne",),
-        description="Combat dive, roll-through, and recovery to standing or crouch locomotion.",
+        description="Dive, roll-through, and recovery to standing or crouch locomotion.",
     ),
     MovementPolicySpec(
         policy_id="recovery_policy",

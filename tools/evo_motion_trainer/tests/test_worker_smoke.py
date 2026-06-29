@@ -106,7 +106,7 @@ class WorkerSmokeTests(unittest.TestCase):
         self.assertEqual(dive_context["motion_command"]["stance"], "airborne")
         self.assertEqual(dive_context["motion_command"]["command_flags"][1], 1.0)
 
-    def test_curriculum_samples_gamepad_style_motion_fields(self) -> None:
+    def test_curriculum_samples_control_style_motion_fields(self) -> None:
         import random
 
         command = sample_motion_command(2, random.Random(19))
@@ -115,8 +115,8 @@ class WorkerSmokeTests(unittest.TestCase):
         self.assertGreaterEqual(command.speed_tier, 0.0)
         self.assertLessEqual(command.speed_tier, 1.0)
         self.assertAlmostEqual(command.facing_x * command.facing_x + command.facing_z * command.facing_z, 1.0, places=6)
-        self.assertIsInstance(command.backpedal, bool)
-        self.assertIsInstance(command.strafe, bool)
+        self.assertIsInstance(command.reverse, bool)
+        self.assertIsInstance(command.lateral, bool)
 
         jump = sample_motion_command(5, random.Random(23))
         dive = sample_motion_command(6, random.Random(29))
@@ -477,19 +477,19 @@ class WorkerSmokeTests(unittest.TestCase):
         self.assertIn("movement_v3_freerun_traverse", run_ids)
         self.assertIn("movement_v3_physics_recovery_marquee", run_ids)
         self.assertIn("movement_v4_runtime_distillation_lod", run_ids)
-        self.assertIn("not a tactical/gameplay verb", plan["parkour_boundary"])
+        self.assertIn("not a planner/host action", plan["parkour_boundary"])
         contract = plan["marquee_feature_contract"]
         self.assertEqual(contract["schema_id"], "evo_motion_marquee_parkour_physics_contract_v001")
-        self.assertIn("grenade_radial_impulse", contract["event_sources"])
+        self.assertIn("radial_impulse", contract["event_sources"])
         self.assertIn("recent_external_impulse_local", contract["physics_coupling"])
         self.assertTrue(any("foot sliding" in item for item in contract["naturalness_gates"]))
-        self.assertTrue(any("grenade-scale blast" in item for item in contract["runtime_acceptance"]))
+        self.assertTrue(any("large radial impulse" in item for item in contract["runtime_acceptance"]))
         freerun = next(run for run in plan["runs"] if run["run_id"] == "movement_v3_freerun_traverse")
         self.assertEqual(freerun["policy_bundle"], "BipedMovementPolicy_v003")
-        self.assertTrue(any("gamepad-style speed" in item for item in freerun["acceptance"]))
+        self.assertTrue(any("control-style speed" in item for item in freerun["acceptance"]))
         recovery = next(run for run in plan["runs"] if run["run_id"] == "movement_v3_physics_recovery_marquee")
         self.assertEqual(recovery["profile"], "movement-v3-physics-recovery")
-        self.assertTrue(any("grenade-scale radial impulse" in item for item in recovery["acceptance"]))
+        self.assertTrue(any("large radial impulse" in item for item in recovery["acceptance"]))
         self.assertTrue(any("not animation-only" in item for item in recovery["prerequisites"]))
 
     def test_stage_eval_acceptance_overrides_rollout_fragment_length(self) -> None:
@@ -592,9 +592,9 @@ class WorkerSmokeTests(unittest.TestCase):
         recovery_terms = evaluate_motion_reward(
             MotionRewardInputs(
                 commanded_forward_mps=0.0,
-                commanded_strafe_mps=0.0,
+                commanded_lateral_mps=0.0,
                 actual_forward_mps=0.0,
-                actual_strafe_mps=0.0,
+                actual_lateral_mps=0.0,
                 facing_alignment=0.8,
                 uprightness=0.2,
                 pelvis_height=0.28,
@@ -609,9 +609,9 @@ class WorkerSmokeTests(unittest.TestCase):
         failed_terms = evaluate_motion_reward(
             MotionRewardInputs(
                 commanded_forward_mps=0.0,
-                commanded_strafe_mps=0.0,
+                commanded_lateral_mps=0.0,
                 actual_forward_mps=0.0,
-                actual_strafe_mps=0.0,
+                actual_lateral_mps=0.0,
                 facing_alignment=0.8,
                 uprightness=0.2,
                 pelvis_height=0.28,

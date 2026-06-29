@@ -241,21 +241,21 @@ def _worker_config_from_train_args(args: argparse.Namespace):
                 "uprightBalance": args.reward_upright_balance,
                 "footSlipPenalty": args.reward_foot_slip_penalty,
                 "energyPenalty": args.reward_energy_penalty,
-                "combatConstraint": args.reward_combat_constraint,
+                "overlayStability": args.reward_overlay_stability,
             },
             "curriculum": {
                 "level": args.curriculum_level,
                 "episodeSeconds": args.episode_seconds,
                 "promotionThreshold": args.promotion_threshold,
                 "autoPromote": args.auto_promote,
-                "gamepadSpeed": args.gamepad_speed,
+                "controlSpeed": args.control_speed,
                 "commandedSpeed": args.commanded_speed,
                 "crouchAmount": args.crouch_amount,
                 "recoveryBias": args.recovery_bias,
                 "fixedStage": getattr(args, "fixed_curriculum_stage", None),
                 "allowGetUpRecovery": False if args.disable_get_up_recovery else None,
-                "allowBackpedal": False if args.disable_backpedal else None,
-                "allowStrafe": False if args.disable_strafe else None,
+                "allowReverse": False if args.disable_reverse else None,
+                "allowLateral": False if args.disable_lateral else None,
             },
             "terrain": {
                 "profile": args.terrain_profile,
@@ -406,7 +406,7 @@ def _train_control_payload(args: argparse.Namespace) -> dict[str, Any]:
         "uprightness": getattr(args, "reward_upright_balance", None),
         "foot_sliding": getattr(args, "reward_foot_slip_penalty", None),
         "excessive_energy": getattr(args, "reward_energy_penalty", None),
-        "combat_constraint_maintenance": getattr(args, "reward_combat_constraint", None),
+        "overlay_stability": getattr(args, "reward_overlay_stability", None),
     }
     reward_weights = {key: float(value) for key, value in reward_weights.items() if value is not None}
     if reward_weights:
@@ -1008,19 +1008,19 @@ def build_parser() -> argparse.ArgumentParser:
     train.add_argument("--reward-upright-balance", type=float, default=None, help="Workbench upright reward weight.")
     train.add_argument("--reward-foot-slip-penalty", type=float, default=None, help="Workbench foot-slip penalty magnitude.")
     train.add_argument("--reward-energy-penalty", type=float, default=None, help="Workbench energy penalty magnitude.")
-    train.add_argument("--reward-combat-constraint", type=float, default=None, help="Workbench combat constraint reward weight.")
+    train.add_argument("--reward-overlay-stability", type=float, default=None, help="Workbench overlay stability reward weight.")
     train.add_argument("--curriculum-level", type=int, default=None, help="Workbench curriculum level.")
     train.add_argument("--episode-seconds", type=float, default=None, help="Workbench rollout episode seconds target.")
     train.add_argument("--promotion-threshold", type=float, default=None, help="Workbench curriculum promotion threshold.")
     train.add_argument("--auto-promote", action=argparse.BooleanOptionalAction, default=None, help="Enable or disable curriculum auto-promotion.")
-    train.add_argument("--gamepad-speed", choices=["idle", "walk", "jog", "sprint"], default=None, help="Workbench gamepad speed tier.")
+    train.add_argument("--control-speed", choices=["idle", "walk", "jog", "sprint"], default=None, help="Workbench control speed tier.")
     train.add_argument("--commanded-speed", type=float, default=None, help="Workbench commanded speed in m/s.")
     train.add_argument("--crouch-amount", type=float, default=None, help="Workbench crouch conditioning amount.")
     train.add_argument("--recovery-bias", type=float, default=None, help="Workbench recovery curriculum bias.")
     train.add_argument("--fixed-curriculum-stage", type=int, default=None, help="Force training episodes to one curriculum stage, for corrective isolation runs.")
     train.add_argument("--disable-get-up-recovery", action="store_true", help="Disable get-up recovery curriculum stages.")
-    train.add_argument("--disable-backpedal", action="store_true", help="Disable backpedal commands in workbench curriculum metadata.")
-    train.add_argument("--disable-strafe", action="store_true", help="Disable strafe commands in workbench curriculum metadata.")
+    train.add_argument("--disable-reverse", action="store_true", help="Disable reverse commands in workbench curriculum metadata.")
+    train.add_argument("--disable-lateral", action="store_true", help="Disable lateral commands in workbench curriculum metadata.")
     train.add_argument("--terrain-profile", default=None, help="Outdoor terrain profile: flat, slopes, rubble, outdoor_mixed, obstacle_course.")
     train.add_argument("--terrain-slope", type=float, default=None, help="Workbench terrain slope intensity.")
     train.add_argument("--terrain-roughness", type=float, default=None, help="Workbench terrain roughness intensity.")
@@ -1079,19 +1079,19 @@ def build_parser() -> argparse.ArgumentParser:
     movement_v2.add_argument("--reward-upright-balance", type=float, default=None, help="Workbench upright reward weight.")
     movement_v2.add_argument("--reward-foot-slip-penalty", type=float, default=None, help="Workbench foot-slip penalty magnitude.")
     movement_v2.add_argument("--reward-energy-penalty", type=float, default=None, help="Workbench energy penalty magnitude.")
-    movement_v2.add_argument("--reward-combat-constraint", type=float, default=None, help="Workbench combat constraint reward weight.")
+    movement_v2.add_argument("--reward-overlay-stability", type=float, default=None, help="Workbench overlay stability reward weight.")
     movement_v2.add_argument("--curriculum-level", type=int, default=None, help="Highest enabled movement curriculum stage.")
     movement_v2.add_argument("--episode-seconds", type=float, default=None, help="Workbench rollout episode seconds target.")
     movement_v2.add_argument("--promotion-threshold", type=float, default=None, help="Workbench curriculum promotion threshold.")
     movement_v2.add_argument("--auto-promote", action=argparse.BooleanOptionalAction, default=None, help="Enable or disable curriculum auto-promotion.")
-    movement_v2.add_argument("--gamepad-speed", choices=["idle", "walk", "jog", "sprint"], default=None, help="Workbench gamepad speed tier.")
+    movement_v2.add_argument("--control-speed", choices=["idle", "walk", "jog", "sprint"], default=None, help="Workbench control speed tier.")
     movement_v2.add_argument("--commanded-speed", type=float, default=None, help="Workbench commanded speed in m/s.")
     movement_v2.add_argument("--crouch-amount", type=float, default=None, help="Workbench crouch conditioning amount.")
     movement_v2.add_argument("--recovery-bias", type=float, default=None, help="Workbench recovery curriculum bias.")
     movement_v2.add_argument("--fixed-curriculum-stage", type=int, default=None, help="Force Movement v2 training episodes to one curriculum stage, for corrective isolation runs.")
     movement_v2.add_argument("--disable-get-up-recovery", action="store_true", help="Disable get-up recovery curriculum stages.")
-    movement_v2.add_argument("--disable-backpedal", action="store_true", help="Disable backpedal commands in workbench curriculum metadata.")
-    movement_v2.add_argument("--disable-strafe", action="store_true", help="Disable strafe commands in workbench curriculum metadata.")
+    movement_v2.add_argument("--disable-reverse", action="store_true", help="Disable reverse commands in workbench curriculum metadata.")
+    movement_v2.add_argument("--disable-lateral", action="store_true", help="Disable lateral commands in workbench curriculum metadata.")
     movement_v2.add_argument("--terrain-profile", default=None, help="Outdoor terrain profile.")
     movement_v2.add_argument("--terrain-slope", type=float, default=None, help="Terrain slope intensity.")
     movement_v2.add_argument("--terrain-roughness", type=float, default=None, help="Terrain roughness intensity.")
@@ -1183,7 +1183,7 @@ def build_parser() -> argparse.ArgumentParser:
     control.add_argument("--reward-upright-balance", type=float, default=None, help="Live upright reward weight.")
     control.add_argument("--reward-foot-slip-penalty", type=float, default=None, help="Live foot-slip penalty magnitude.")
     control.add_argument("--reward-energy-penalty", type=float, default=None, help="Live energy penalty magnitude.")
-    control.add_argument("--reward-combat-constraint", type=float, default=None, help="Live combat constraint reward weight.")
+    control.add_argument("--reward-overlay-stability", type=float, default=None, help="Live overlay stability reward weight.")
     control.add_argument("--payload-json", help="Extra JSON object payload to merge into the control command.")
     control.add_argument("--payload-file", help="Path to an extra JSON object payload to merge into the control command.")
     control.set_defaults(func=command_train_control)

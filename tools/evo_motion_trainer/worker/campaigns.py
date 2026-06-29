@@ -25,27 +25,27 @@ MARQUEE_PARKOUR_PHYSICS_CONTRACT: dict[str, Any] = {
     "product_intent": (
         "Make full-body traversal and recovery a marquee movement feature: "
         "natural-looking parkour over terrain affordances, plus believable "
-        "hit recoil, blast displacement, fall recovery, and get-up through the "
-        "same physical body used by gameplay."
+        "impact response, radial displacement, fall recovery, and get-up through the "
+        "same physical body used by host integration."
     ),
     "control_boundary": (
         "High-level AI and player input still issue movement intent, facing, "
-        "speed, and affordance hints. Parkour, recovery, and recoil responses "
+        "speed, and affordance hints. Parkour, recovery, and impact responses "
         "emerge from the movement policy and physics state; they are not "
-        "separate tactical/gameplay verbs."
+        "separate planner/host actions."
     ),
     "physics_coupling": (
-        "Combat and world events must enter the policy as measured physics "
+        "Overlay and world events must enter the policy as measured physics "
         "state: recent_external_impulse_local, recent_external_impulse_magnitude, "
-        "time_since_impulse, hit_reaction_severity, ragdoll_state_one_hot, "
+        "time_since_impulse, impact_reaction_severity, ragdoll_state_one_hot, "
         "terrain height/normal/friction, and contact state. Runtime should "
         "apply real impulses first, then let the policy recover by producing "
         "pose/PD intent."
     ),
     "event_sources": (
-        "weapon_recoil",
-        "grenade_radial_impulse",
-        "explosion_knockdown",
+        "tool_recoil",
+        "radial_impulse",
+        "environment_knockdown",
         "fall_or_drop_landing",
         "wall_or_prop_collision",
         "moving_platform_or_vehicle_bump",
@@ -55,12 +55,12 @@ MARQUEE_PARKOUR_PHYSICS_CONTRACT: dict[str, Any] = {
         "bounded high-frequency twitch and action jerk",
         "stable center-of-mass recovery arc",
         "visible landing absorption before push-off",
-        "failed parkour transitions degrade into stumble/recovery instead of explosion",
+        "failed parkour transitions degrade into stumble/recovery instead of an unstable launch",
         "hands/feet contact hints match vault, mantle, and get-up affordances",
     ),
     "runtime_acceptance": (
-        "survive recoil while preserving commanded movement/facing",
-        "recover to locomotion after grenade-scale blast displacement",
+        "survive external perturbation while preserving commanded movement/facing",
+        "recover to locomotion after a large radial impulse displacement",
         "get up from partial/full ragdoll without immediate collapse",
         "chain step, ledge, jump/drop/roll, and low vault affordances",
         "export actor-only ONNX/CoreML sidecars for cheap Apple Silicon runtime inference",
@@ -98,7 +98,7 @@ TRAINING_RUNS: tuple[TrainingRunRecipe, ...] = (
         run_id="movement_v2_stability_long",
         policy_bundle="BipedMovementPolicy_v002",
         profile="movement-v2-stability",
-        objective="Correct and stabilize stages 0-3 first: standing, variable-speed walk/jog/run, strafe/backpedal/turn, and mild outdoor terrain/friction variation.",
+        objective="Correct and stabilize stages 0-3 first: standing, variable-speed walk/jog/run, lateral/reverse/turn, and mild outdoor terrain/friction variation.",
         command="inline-python main(['--run-id','movement-v2-stability-corrective-<date>','movement-v2-stability','--resume-from','runs/neural_biped/<previous-run>/checkpoints/best_stage_eval.pt','--eval-stages-at-end','--eval-episodes-per-stage','4']) with EVO_MOTION_MOVEMENT_V2_STABILITY_ADDITIONAL_STEPS=1048576",
         resume_command="inline-python main(['--run-id','movement-v2-stability-resume-<date>','movement-v2-stability','--resume-from','runs/neural_biped/latest/checkpoints/best_stage_eval.pt','--eval-stages-at-end','--eval-episodes-per-stage','4']) with EVO_MOTION_MOVEMENT_V2_STABILITY_ADDITIONAL_STEPS=1048576",
         export_command="tools/evo_motion_trainer/scripts/export_latest_policy.sh",
@@ -142,7 +142,7 @@ TRAINING_RUNS: tuple[TrainingRunRecipe, ...] = (
         run_id="movement_v3_outdoor_affordance_foundation",
         policy_bundle="BipedMovementPolicy_v003",
         profile="movement-v3-affordance",
-        objective="Add explicit outdoor affordance training: steps, ledges, small gaps, drops, rough slopes, traction changes, and destination-following without making parkour a gameplay verb.",
+        objective="Add explicit outdoor affordance training: steps, ledges, small gaps, drops, rough slopes, traction changes, and destination-following without making parkour a host action.",
         command="future: tools/evo_motion_trainer/scripts/start_training_run.sh movement-v3-affordance --total-steps 2097152 --rollout-steps 1024",
         resume_command="future: tools/evo_motion_trainer/scripts/start_training_run.sh resume --run-dir runs/neural_biped/latest --additional-steps 1048576",
         export_command="future: tools/evo_motion_trainer/scripts/export_latest_policy.sh",
@@ -214,57 +214,57 @@ TRAINING_RUNS: tuple[TrainingRunRecipe, ...] = (
         ),
         acceptance=(
             "policy traverses varied outdoor courses without designer-authored clips",
-            "gamepad-style speed commands remain continuous",
+            "control-style speed commands remain continuous",
             "fallback recovery handles bad contacts",
         ),
         notes=(
             "This is where characters begin to look like they can parkour across the map.",
-            "It is not a gameplay verb; the high-level AI still only commands movement intent.",
+            "It is not a host action; the high-level AI still only commands movement intent.",
         ),
     ),
     TrainingRunRecipe(
         run_id="movement_v3_physics_recovery_marquee",
         policy_bundle="BipedMovementPolicy_v003",
         profile="movement-v3-physics-recovery",
-        objective="Couple the traversal policy to live physics events: weapon recoil, grenade radial impulse, blast knockdown, prop collisions, stumble, fall recovery, and natural get-up back into commanded locomotion.",
+        objective="Couple the traversal policy to live physics events: tool recoil, radial impulse, high-energy knockdown, prop collisions, stumble, fall recovery, and natural get-up back into commanded locomotion.",
         command="future: tools/evo_motion_trainer/scripts/start_training_run.sh movement-v3-physics-recovery --total-steps 3145728 --rollout-steps 2048",
         resume_command="future: tools/evo_motion_trainer/scripts/start_training_run.sh resume --run-dir runs/neural_biped/latest --additional-steps 1572864",
         export_command="future: tools/evo_motion_trainer/scripts/export_latest_policy.sh",
         expected_m2_air_wall_time="many nights locally; M5 throughput preset should be the default local path",
         prerequisites=(
             "movement_v3_freerun_traverse can traverse varied affordance courses",
-            "combat/world events publish impulse magnitude, direction, severity, and ragdoll state to the motion observation bridge",
+            "host/environment events publish impulse magnitude, direction, severity, and ragdoll state to the motion observation bridge",
             "runtime applies real physics impulses before policy recovery, not animation-only displacements",
         ),
         acceptance=(
-            "weapon recoil perturbations do not break commanded movement/facing",
-            "grenade-scale radial impulse can knock the actor down and still recover to locomotion",
+            "tool recoil perturbations do not break commanded movement/facing",
+            "large radial impulse can knock the actor down and still recover to locomotion",
             "get-up episodes recover from partial/full ragdoll without immediate recollapse",
             "foot sliding, twitch, action jerk, and terrain penetration stay inside naturalness gates",
             "failed vault/jump/drop attempts transition into stumble or recovery rather than hard failure",
         ),
         notes=(
             "This is the marquee proof pass for physics-coupled movement.",
-            "Do not ship as a cosmetic overlay; combat impulses must be represented in the physical state the policy observes.",
+            "Do not ship as a cosmetic overlay; external impulses must be represented in the physical state the policy observes.",
         ),
     ),
     TrainingRunRecipe(
-        run_id="movement_v3_combat_overlay_compensation",
+        run_id="movement_v3_overlay_compensation",
         policy_bundle="BipedMovementPolicy_v003",
-        profile="movement-v3-combat-compensation",
-        objective="Train movement to compensate for ADS, firing recoil, reload mass shift, grenade windup/release, melee commitment, weapon weight, and hit reactions while procedural overlays remain authoritative.",
-        command="future: tools/evo_motion_trainer/scripts/start_training_run.sh movement-v3-combat-compensation --total-steps 2097152 --rollout-steps 1024",
+        profile="movement-v3-overlay-compensation",
+        objective="Train movement to compensate for reach intent, tool-use recoil, carried-load shifts, handoff timing, close-contact commitment, carried load, and impact reactions while procedural overlays remain authoritative.",
+        command="future: tools/evo_motion_trainer/scripts/start_training_run.sh movement-v3-overlay-compensation --total-steps 2097152 --rollout-steps 1024",
         resume_command="future: tools/evo_motion_trainer/scripts/start_training_run.sh resume --run-dir runs/neural_biped/latest --additional-steps 1048576",
         export_command="future: tools/evo_motion_trainer/scripts/export_latest_policy.sh",
         expected_m2_air_wall_time="multi-overnight",
         prerequisites=(
             "procedural overlay event stream exists in training worker",
-            "combat overlay observations/reward terms are stable",
+            "upper-body overlay observations/reward terms are stable",
         ),
         acceptance=(
-            "locomotion remains stable under recoil/reload/grenade/melee synthetic disturbances",
-            "aim/weapon constraint disruption stays under allowed threshold",
-            "neural policy does not choose combat verbs",
+            "locomotion remains stable under recoil/load shift/load handoff/contact synthetic disturbances",
+            "overlay/load constraint disruption stays under allowed threshold",
+            "neural policy does not choose host actions",
         ),
     ),
     TrainingRunRecipe(
@@ -294,7 +294,7 @@ def campaign_plan() -> dict[str, Any]:
         "schema_id": "evo_motion_training_campaign_plan_v001",
         "current_runtime_assumption": "Train expensive physical motion offline; ship cheap batched actor-only pose/PD intent with selective physics.",
         "developer_machine": "M5 MacBook Pro; prefer PyTorch MPS neural updates, CPU MuJoCo rollout stepping, M5-balanced batches, overnight runs, and staged checkpoints.",
-        "parkour_boundary": "Parkour is an emergent traversal capability from terrain affordance commands, not a tactical/gameplay verb.",
+        "parkour_boundary": "Parkour is an emergent traversal capability from terrain affordance commands, not a planner/host action.",
         "marquee_feature_contract": MARQUEE_PARKOUR_PHYSICS_CONTRACT,
         "runs": [asdict(run) for run in TRAINING_RUNS],
     }
@@ -306,7 +306,7 @@ def campaign_plan_markdown() -> str:
         "",
         "Runtime rule: train expensive physical motion offline; ship cheap batched actor-only pose/PD intent with selective physics.",
         "Developer machine: M5 MacBook Pro; use M5-balanced defaults unless a benchmark promotes throughput mode.",
-        "Parkour is an emergent traversal capability from terrain affordance commands, not a tactical gameplay verb.",
+        "Parkour is an emergent traversal capability from terrain affordance commands, not a planner host action.",
         "",
         "Marquee feature contract: physics-coupled parkour and recovery must look natural, respond to real runtime impulses, and recover through pose/PD intent rather than a cosmetic animation overlay.",
         "Naturalness gates: " + "; ".join(MARQUEE_PARKOUR_PHYSICS_CONTRACT["naturalness_gates"]),

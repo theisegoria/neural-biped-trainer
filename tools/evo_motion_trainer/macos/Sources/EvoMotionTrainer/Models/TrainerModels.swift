@@ -5,7 +5,7 @@ enum TrainingMode: String, CaseIterable, Identifiable, Codable {
     case locomotion
     case recovery
     case traversal
-    case combatReady
+    case overlayReady
 
     var id: String { rawValue }
 
@@ -15,7 +15,7 @@ enum TrainingMode: String, CaseIterable, Identifiable, Codable {
         case .locomotion: "Locomotion"
         case .recovery: "Recovery"
         case .traversal: "Traversal"
-        case .combatReady: "Combat Ready"
+        case .overlayReady: "Overlay Ready"
         }
     }
 }
@@ -408,7 +408,7 @@ struct RewardEditorSettings: Codable, Equatable, Sendable {
     var uprightBalance: Double = 0.9
     var footSlipPenalty: Double = 0.44
     var energyPenalty: Double = 0.2
-    var combatConstraint: Double = 0.35
+    var overlayStability: Double = 0.35
 }
 
 struct CurriculumEditorSettings: Codable, Equatable, Sendable {
@@ -416,16 +416,16 @@ struct CurriculumEditorSettings: Codable, Equatable, Sendable {
     var episodeSeconds: Double = 18
     var promotionThreshold: Double = 0.72
     var autoPromote = true
-    var gamepadSpeed: GamepadSpeedTier = .jog
+    var controlSpeed: ControlSpeedTier = .jog
     var commandedSpeed: Double = 1.6
     var crouchAmount: Double = 0.0
     var recoveryBias: Double = 0.35
     var allowGetUpRecovery = true
-    var allowBackpedal = true
-    var allowStrafe = true
+    var allowReverse = true
+    var allowLateral = true
 }
 
-enum GamepadSpeedTier: String, CaseIterable, Identifiable, Codable, Sendable {
+enum ControlSpeedTier: String, CaseIterable, Identifiable, Codable, Sendable {
     case idle
     case walk
     case jog
@@ -587,7 +587,7 @@ struct MetricSample: Identifiable, Sendable {
     var systemImage: String = "waveform.path.ecg"
 }
 
-struct GamepadCurriculumStatus: Identifiable, Sendable {
+struct ControlCurriculumStatus: Identifiable, Sendable {
     let id: String
     let title: String
     let value: String

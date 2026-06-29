@@ -78,7 +78,7 @@ def default_reward_terms() -> list[RewardTermConfig]:
         RewardTermConfig("landing_without_falling", 0.7),
         RewardTermConfig("recovering_after_impulse", 0.7),
         RewardTermConfig("getting_up_from_knockdown", 0.8),
-        RewardTermConfig("combat_constraint_maintenance", 0.4),
+        RewardTermConfig("overlay_stability", 0.4),
         RewardTermConfig("smooth_transitions", 0.4),
         RewardTermConfig("survival", 0.45),
         RewardTermConfig("early_fall_penalty", -8.0),
@@ -104,7 +104,7 @@ class RewardConfig:
             "falls_too_often",
             "bad_getup",
             "bad_landing",
-            "weapon_aim_broken",
+            "overlay_alignment_broken",
             "too_robotic",
             "insufficient_style_readability",
         ]
@@ -123,7 +123,7 @@ def default_curriculum_stages() -> list[CurriculumStageConfig]:
     names = [
         "static_standing_balance",
         "flat_ground_walking",
-        "accel_turn_strafe_backpedal",
+        "accel_turn_lateral_reverse",
         "variable_terrain",
         "crouch_locomotion",
         "jump_takeoff_landing",
@@ -131,7 +131,7 @@ def default_curriculum_stages() -> list[CurriculumStageConfig]:
         "mild_external_impulses",
         "strong_impulse_fall_recovery",
         "knockdown_getup",
-        "procedural_combat_overlays",
+        "procedural_upper_body_overlays",
     ]
     return [CurriculumStageConfig(index=i, name=name) for i, name in enumerate(names)]
 
@@ -144,14 +144,14 @@ class CurriculumConfig:
     episode_seconds: float = 12.0
     promotion_threshold: float = 0.82
     auto_promote: bool = True
-    gamepad_speed: str = "jog"
+    control_speed: str = "jog"
     commanded_speed_mps: float = 1.6
     crouch_amount: float = 0.0
     recovery_bias: float = 0.35
     fixed_stage: int | None = None
     allow_get_up_recovery: bool = True
-    allow_backpedal: bool = True
-    allow_strafe: bool = True
+    allow_reverse: bool = True
+    allow_lateral: bool = True
 
 
 @dataclass(frozen=True)
@@ -189,7 +189,7 @@ class DomainRandomizationConfig:
             RandomizationRange("terrain_friction", 0.25, 1.4, "coefficient"),
             RandomizationRange("body_mass_scale", 0.82, 1.22),
             RandomizationRange("limb_length_scale", 0.92, 1.08),
-            RandomizationRange("weapon_weight", 0.0, 30.0, "kg"),
+            RandomizationRange("carried_load", 0.0, 30.0, "kg"),
             RandomizationRange("armor_bulk", 0.0, 1.0),
             RandomizationRange("initial_velocity", -4.0, 4.0, "m/s"),
             RandomizationRange("external_impulse_magnitude", 0.0, 80.0, "N*s"),
@@ -240,7 +240,7 @@ def movement_v2_worker_config(base: WorkerConfig | None = None) -> WorkerConfig:
 
     This remains a single actor network in the worker for now, but the metadata
     and stage coverage are arranged around the modular router: locomotion,
-    crouch, jump/land, dive/roll, and recovery. Runtime combat verbs remain
+    crouch, jump/land, dive/roll, and recovery. Runtime host actions remain
     procedural overlays that can later condition observations.
     """
 
@@ -374,13 +374,13 @@ def movement_v2_stability_worker_config(base: WorkerConfig | None = None) -> Wor
             episode_seconds=max(14.0, config.curriculum.episode_seconds),
             promotion_threshold=0.92,
             auto_promote=True,
-            gamepad_speed="walk",
+            control_speed="walk",
             commanded_speed_mps=1.15,
             crouch_amount=0.0,
             recovery_bias=0.10,
             allow_get_up_recovery=False,
-            allow_backpedal=True,
-            allow_strafe=True,
+            allow_reverse=True,
+            allow_lateral=True,
             stages=[
                 replace(stage, enabled=stage.index <= 3)
                 if stage.index <= 3
@@ -531,7 +531,7 @@ def _apply_reward(reward: RewardConfig, editor: Mapping[str, Any]) -> RewardConf
         "uprightness": max(0.0, _float(editor, "uprightBalance", "upright_balance", default=0.8)),
         "foot_sliding": -abs(_float(editor, "footSlipPenalty", "foot_slip_penalty", default=0.5)),
         "excessive_energy": -abs(_float(editor, "energyPenalty", "energy_penalty", default=0.2)),
-        "combat_constraint_maintenance": max(0.0, _float(editor, "combatConstraint", "combat_constraint", default=0.4)),
+        "overlay_stability": max(0.0, _float(editor, "overlayStability", "overlay_constraint", default=0.4)),
     }
     return replace(
         reward,
@@ -563,7 +563,7 @@ def _apply_curriculum(curriculum: CurriculumConfig, editor: Mapping[str, Any]) -
             min(1.0, _float(editor, "promotionThreshold", "promotion_threshold", default=curriculum.promotion_threshold)),
         ),
         auto_promote=_bool(editor, "autoPromote", "auto_promote", default=curriculum.auto_promote),
-        gamepad_speed=str(_get(editor, "gamepadSpeed", "gamepad_speed", default=curriculum.gamepad_speed)),
+        control_speed=str(_get(editor, "controlSpeed", "control_speed", default=curriculum.control_speed)),
         commanded_speed_mps=max(
             0.0,
             _float(editor, "commandedSpeed", "commanded_speed_mps", default=curriculum.commanded_speed_mps),
@@ -581,8 +581,8 @@ def _apply_curriculum(curriculum: CurriculumConfig, editor: Mapping[str, Any]) -
             "allow_get_up_recovery",
             default=curriculum.allow_get_up_recovery,
         ),
-        allow_backpedal=_bool(editor, "allowBackpedal", "allow_backpedal", default=curriculum.allow_backpedal),
-        allow_strafe=_bool(editor, "allowStrafe", "allow_strafe", default=curriculum.allow_strafe),
+        allow_reverse=_bool(editor, "allowReverse", "allow_reverse", default=curriculum.allow_reverse),
+        allow_lateral=_bool(editor, "allowLateral", "allow_lateral", default=curriculum.allow_lateral),
     )
 
 
@@ -693,6 +693,6 @@ def _movement_v2_stability_randomization_range(item: RandomizationRange) -> Rand
         return replace(item, minimum=0.92, maximum=1.08, enabled=True)
     if item.name == "contact_softness":
         return replace(item, minimum=0.0, maximum=0.18, enabled=True)
-    if item.name in {"weapon_weight", "armor_bulk"}:
+    if item.name in {"carried_load", "armor_bulk"}:
         return replace(item, minimum=0.0, maximum=0.0, enabled=False)
     return replace(item, enabled=True)

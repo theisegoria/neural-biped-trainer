@@ -18,7 +18,7 @@ class MotionCommandSample:
     task_name: str
     speed_label: str
     forward_mps: float
-    strafe_mps: float
+    lateral_mps: float
     turn_rad_s: float
     facing_x: float
     facing_z: float
@@ -27,8 +27,8 @@ class MotionCommandSample:
     dive: bool = False
     get_up: bool = False
     stop: bool = False
-    strafe: bool = False
-    backpedal: bool = False
+    lateral: bool = False
+    reverse: bool = False
 
     @property
     def speed_tier(self) -> float:
@@ -52,7 +52,7 @@ def standing_command() -> MotionCommandSample:
         task_name="static_standing_balance",
         speed_label="idle",
         forward_mps=0.0,
-        strafe_mps=0.0,
+        lateral_mps=0.0,
         turn_rad_s=0.0,
         facing_x=1.0,
         facing_z=0.0,
@@ -75,14 +75,14 @@ def sample_motion_command(stage_index: int, rng: Random | None = None) -> Motion
             task_name=command.task_name,
             speed_label=command.speed_label,
             forward_mps=command.forward_mps,
-            strafe_mps=command.strafe_mps,
+            lateral_mps=command.lateral_mps,
             turn_rad_s=command.turn_rad_s,
             facing_x=command.facing_x,
             facing_z=command.facing_z,
             stance="airborne",
             jump=True,
-            strafe=command.strafe,
-            backpedal=command.backpedal,
+            lateral=command.lateral,
+            reverse=command.reverse,
         )
     if stage_index == 6:
         command = _sample_directed_locomotion(rng, ("jog", "run"), "dive_and_roll", stance="airborne")
@@ -90,21 +90,21 @@ def sample_motion_command(stage_index: int, rng: Random | None = None) -> Motion
             task_name=command.task_name,
             speed_label=command.speed_label,
             forward_mps=max(0.8, command.forward_mps),
-            strafe_mps=command.strafe_mps * 0.5,
+            lateral_mps=command.lateral_mps * 0.5,
             turn_rad_s=command.turn_rad_s,
             facing_x=command.facing_x,
             facing_z=command.facing_z,
             stance="airborne",
             dive=True,
-            strafe=command.strafe,
-            backpedal=False,
+            lateral=command.lateral,
+            reverse=False,
         )
     if stage_index >= 9:
         return MotionCommandSample(
             task_name="knockdown_getup",
             speed_label="recover",
             forward_mps=0.0,
-            strafe_mps=0.0,
+            lateral_mps=0.0,
             turn_rad_s=rng.uniform(-0.35, 0.35),
             facing_x=1.0,
             facing_z=0.0,
@@ -117,7 +117,7 @@ def sample_motion_command(stage_index: int, rng: Random | None = None) -> Motion
             task_name=command.task_name,
             speed_label=command.speed_label,
             forward_mps=command.forward_mps,
-            strafe_mps=command.strafe_mps,
+            lateral_mps=command.lateral_mps,
             turn_rad_s=command.turn_rad_s,
             facing_x=command.facing_x,
             facing_z=command.facing_z,
@@ -128,7 +128,7 @@ def sample_motion_command(stage_index: int, rng: Random | None = None) -> Motion
         return _sample_directed_locomotion(rng, ("walk", "jog", "run"), "mild_external_impulses")
     if stage_index >= 3:
         return _sample_directed_locomotion(rng, ("walk", "jog", "run"), "variable_terrain")
-    return _sample_directed_locomotion(rng, ("walk", "jog", "run"), "accel_turn_strafe_backpedal")
+    return _sample_directed_locomotion(rng, ("walk", "jog", "run"), "accel_turn_lateral_reverse")
 
 
 class CurriculumScheduler:
@@ -158,21 +158,21 @@ def _sample_directed_locomotion(
 ) -> MotionCommandSample:
     speed_label = rng.choice(speed_labels)
     speed = _sample_speed(speed_label, rng)
-    direction_kind = rng.choice(("forward", "forward", "strafe", "backpedal", "turn"))
+    direction_kind = rng.choice(("forward", "forward", "lateral", "reverse", "turn"))
     forward = speed
-    strafe = 0.0
-    if direction_kind == "backpedal":
+    lateral = 0.0
+    if direction_kind == "reverse":
         forward = -min(speed, rng.uniform(0.35, 1.55))
-    elif direction_kind == "strafe":
+    elif direction_kind == "lateral":
         forward = rng.uniform(-0.25, 0.35)
-        strafe = rng.choice((-1.0, 1.0)) * min(speed, rng.uniform(0.45, 2.1))
+        lateral = rng.choice((-1.0, 1.0)) * min(speed, rng.uniform(0.45, 2.1))
     elif direction_kind == "turn":
         forward = min(speed, rng.uniform(0.2, 1.2))
 
     turn = rng.uniform(-1.8, 1.8)
     if speed_label == "crouch":
         forward = max(-0.75, min(1.1, forward))
-        strafe = max(-0.85, min(0.85, strafe))
+        lateral = max(-0.85, min(0.85, lateral))
         turn = rng.uniform(-1.1, 1.1)
 
     facing_angle = turn * 0.35
@@ -180,13 +180,13 @@ def _sample_directed_locomotion(
         task_name=task_name,
         speed_label=speed_label,
         forward_mps=forward,
-        strafe_mps=strafe,
+        lateral_mps=lateral,
         turn_rad_s=turn,
         facing_x=cos(facing_angle),
         facing_z=sin(facing_angle),
         stance=stance,
-        strafe=abs(strafe) > 0.05,
-        backpedal=forward < -0.05,
+        lateral=abs(lateral) > 0.05,
+        reverse=forward < -0.05,
     )
 
 
