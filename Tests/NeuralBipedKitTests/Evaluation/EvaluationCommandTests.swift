@@ -1,0 +1,184 @@
+import Foundation
+import Testing
+@testable import NeuralBipedKit
+
+@Suite(.serialized) struct EvaluationCommandTests {
+    /// A temp folder with the stable box's description and a zero policy saved as a checkpoint.
+    struct Fixture {
+        let folder: URL
+        let characterURL: URL
+        let checkpointURL: URL
+
+        init() throws {
+            folder = try EvaluationTesting.temporaryFolder()
+            characterURL = folder.appendingPathComponent("box.json")
+            checkpointURL = folder.appendingPathComponent("zero.nbcheckpoint")
+            try EvaluationTesting.writeCharacter(StableBox.description(), to: characterURL)
+            try EvaluationTesting.writeCheckpoint(EvaluationTesting.constantPolicy(StableBox.character()), to: checkpointURL)
+        }
+    }
+
+    @Test func evaluatePassesStandAndWritesTheReport() throws {
+        let f = try Fixture()
+        defer { try? FileManager.default.removeItem(at: f.folder) }
+        let reportURL = f.folder.appendingPathComponent("report.json")
+        let recordingURL = f.folder.appendingPathComponent("stand.nbframes")
+        let output = CommandOutput()
+        let status = try NeuralBipedCommands.evaluate(
+            ["--policy", f.checkpointURL.path, "--character", f.characterURL.path, "--stage", "stand", "--episodes", "2",
+             "--out", reportURL.path, "--record", recordingURL.path], output: output)
+        #expect(status == 0, "\(output.text)")
+        let report = try FormatsJSON.read(EvaluationReport.self, from: reportURL)
+        #expect(report.passed && report.scenarios.map(\.name) == ["stand"])
+        #expect(output.text.contains("PASSED: 1 of 1 scenarios of stage stand"))
+        #expect(output.text.contains("Uneven ground"))
+        #expect(FileManager.default.fileExists(atPath: recordingURL.path))
+    }
+
+    @Test func evaluateFailsTheWholeSuiteAndPrintsJSON() throws {
+        let f = try Fixture()
+        defer { try? FileManager.default.removeItem(at: f.folder) }
+        let output = CommandOutput()
+        let status = try NeuralBipedCommands.evaluate(
+            ["--policy", f.checkpointURL.path, "--character", f.characterURL.path, "--stage", "walk", "--episodes", "1",
+             "--json"], output: output)
+        #expect(status == 1)
+        let run = try FormatsJSON.decoder().decode(EvaluationRun.self, from: Data(output.text.utf8))
+        #expect(!run.passed && run.stage == "walk" && run.scenarios.count == 4)
+    }
+
+    @Test func evaluateGivesHelpfulErrors() throws {
+        let f = try Fixture()
+        defer { try? FileManager.default.removeItem(at: f.folder) }
+        let output = CommandOutput()
+        #expect(throws: BipedError.self) { try NeuralBipedCommands.evaluate(["--character", "reference-humanoid"], output: output) }
+        #expect(throws: BipedError.self) {
+            try NeuralBipedCommands.evaluate(["--policy", f.checkpointURL.path, "--bogus"], output: output)
+        }
+        #expect(throws: BipedError.self) {
+            try NeuralBipedCommands.evaluate(["--policy", f.checkpointURL.path, "--character", "no-such-character"], output: output)
+        }
+        // The box's zero policy does not fit the humanoid.
+        #expect(throws: BipedError.self) {
+            try NeuralBipedCommands.evaluate(["--policy", f.checkpointURL.path, "--character", "reference-humanoid",
+                                              "--stage", "stand"], output: output)
+        }
+        #expect(throws: BipedError.self) {
+            try NeuralBipedCommands.evaluate(["--policy", f.checkpointURL.path, "--character", f.characterURL.path,
+                                              "--prefix", "elsewhere"], output: output)
+        }
+    }
+
+    @Test func policyLoaderFindsAPolicyUnderAnotherPrefix() throws {
+        let folder = try EvaluationTesting.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("trainer.nbcheckpoint")
+        let policy = try EvaluationTesting.constantPolicy(StableBox.character(), action: 0.1)
+        try EvaluationTesting.writeCheckpoint(policy, to: url, prefix: "train.policy")
+        let loaded = try PolicyLoader.load(url)
+        #expect(loaded.prefix == "train.policy" && loaded.policy == policy && loaded.source == .checkpoint)
+    }
+
+    @Test func exportRefusesAFailingPolicyThenKeepsItWithAllowFailing() throws {
+        let f = try Fixture()
+        defer { try? FileManager.default.removeItem(at: f.folder) }
+        let bundle = f.folder.appendingPathComponent("export")
+        let base = ["--policy", f.checkpointURL.path, "--character", f.characterURL.path, "--out", bundle.path,
+                    "--episodes", "1"]
+        let output = CommandOutput()
+        #expect(try NeuralBipedCommands.export(base, output: output) == 1, "\(output.text)")
+        #expect(output.text.contains("Export refused"))
+        let validation = try #require(try PolicyBundle.read(from: bundle).validationReport())
+        #expect(!validation.passed)
+        #expect(validation.coreMLMaxAbsoluteError <= validation.tolerance, "parity itself passes; the evaluation fails")
+        let evaluation = try FormatsJSON.read(EvaluationReport.self,
+                                              from: bundle.appendingPathComponent(NeuralBipedCommands.bundleEvaluationName))
+        #expect(!evaluation.passed)
+        #expect(evaluation.scenarios.first { $0.name == "stand" }?.passed == true, "stand passes through Core ML too")
+
+        let kept = CommandOutput()
+        #expect(try NeuralBipedCommands.export(base + ["--allow-failing", "--json"], output: kept) == 0)
+        let summary = try JSONDecoder().decode(ExportSummaryProbe.self, from: Data(kept.text.utf8))
+        #expect(summary.allowedFailing && !summary.passed)
+        #expect(try PolicyBundle.read(from: bundle).policy == EvaluationTesting.constantPolicy(StableBox.character()))
+    }
+
+    struct ExportSummaryProbe: Decodable {
+        var passed: Bool
+        var allowedFailing: Bool
+    }
+
+    @Test func inspectDescribesEveryKindOfPath() throws {
+        let f = try Fixture()
+        defer { try? FileManager.default.removeItem(at: f.folder) }
+
+        var output = CommandOutput()
+        #expect(try NeuralBipedCommands.inspect(["reference-humanoid"], output: output) == 0)
+        #expect(output.text.contains("character") && output.text.contains("actuators: 97"))
+
+        output = CommandOutput()
+        #expect(try NeuralBipedCommands.inspect([f.characterURL.path, "--json"], output: output) == 0)
+        let json = try #require(try JSONSerialization.jsonObject(with: Data(output.text.utf8)) as? [String: Any])
+        #expect(json["kind"] as? String == "character")
+
+        output = CommandOutput()
+        #expect(try NeuralBipedCommands.inspect([f.checkpointURL.path], output: output) == 0)
+        #expect(output.text.contains("policy.actor.layer0.weight float32") && output.text.contains("policies:"))
+
+        // A run folder.
+        let run = f.folder.appendingPathComponent("run")
+        let fm = FileManager.default
+        try fm.createDirectory(at: RunLayout.url(RunLayout.checkpoints, in: run), withIntermediateDirectories: true)
+        try fm.createDirectory(at: RunLayout.url(RunLayout.evaluations, in: run), withIntermediateDirectories: true)
+        try fm.copyItem(at: f.checkpointURL, to: RunLayout.url(RunLayout.checkpoints, in: run).appendingPathComponent("best.nbcheckpoint"))
+        try FormatsJSON.write(RunStatus(state: .training, progress: 0.25, totalSteps: 1000, updateIndex: 3, elapsedSeconds: 12,
+                                        samplesPerSecond: 5000, curriculumStage: "walk"),
+                              to: RunLayout.url(RunLayout.status, in: run))
+        let record = MetricsRecord(updateIndex: 3, totalSteps: 1000, wallTimeSeconds: 12, meanReturn: 1.5, meanEpisodeLength: 90,
+                                   policyLoss: 0, valueLoss: 0, approximateKL: 0.01, clipFraction: 0, entropy: 0,
+                                   learningRate: 3e-4, gradientNorm: 1, rewardTerms: [:], collectSamplesPerSecond: 5000,
+                                   updateSamplesPerSecond: 9000)
+        try (String(decoding: try FormatsJSON.compactEncoder().encode(record), as: UTF8.self) + "\n")
+            .write(to: RunLayout.url(RunLayout.metrics, in: run), atomically: true, encoding: .utf8)
+        let intervention = InterventionRecord(timeSeconds: 5, updateIndex: 2, signal: "kl-spike", action: "lower-learning-rate",
+                                              detail: "KL 0.2")
+        try (String(decoding: try FormatsJSON.compactEncoder().encode(intervention), as: UTF8.self) + "\n")
+            .write(to: RunLayout.url(RunLayout.interventions, in: run), atomically: true, encoding: .utf8)
+        try FormatsJSON.write(EvaluationReport(suite: "locomotion", scenarios: [.init(name: "stand", passed: true, metrics: [:])]),
+                              to: RunLayout.url(RunLayout.evaluations, in: run).appendingPathComponent("latest.json"))
+        output = CommandOutput()
+        #expect(try NeuralBipedCommands.inspect([run.path], output: output) == 0)
+        for expected in ["run folder", "state: training", "stage: walk", "kl-spike", "latest.json: passed", "best.nbcheckpoint",
+                         "mean return: 1.500"] {
+            #expect(output.text.contains(expected), "missing \(expected) in\n\(output.text)")
+        }
+        // evaluate accepts the run folder and finds its best checkpoint.
+        #expect(try NeuralBipedCommands.evaluate(["--policy", run.path, "--character", f.characterURL.path, "--stage", "stand",
+                                                  "--episodes", "1"], output: CommandOutput()) == 0)
+
+        // A bundle.
+        let bundle = f.folder.appendingPathComponent("bundle")
+        _ = try NeuralBipedCommands.export(["--policy", f.checkpointURL.path, "--character", f.characterURL.path,
+                                            "--out", bundle.path, "--episodes", "1", "--allow-failing"], output: CommandOutput())
+        output = CommandOutput()
+        #expect(try NeuralBipedCommands.inspect([bundle.path], output: output) == 0)
+        for expected in ["policy bundle", "stable_box", "validation:", "passed: no", "evaluation:"] {
+            #expect(output.text.contains(expected), "missing \(expected) in\n\(output.text)")
+        }
+        #expect(throws: BipedError.self) { try NeuralBipedCommands.inspect([f.folder.appendingPathComponent("nothing").path], output: output) }
+        #expect(throws: BipedError.self) { try NeuralBipedCommands.inspect([], output: output) }
+    }
+
+    @Test func benchmarkCommandWritesItsReport() throws {
+        let f = try Fixture()
+        defer { try? FileManager.default.removeItem(at: f.folder) }
+        let out = f.folder.appendingPathComponent("bench.json")
+        let output = CommandOutput()
+        #expect(try NeuralBipedCommands.benchmark(["--character", f.characterURL.path, "--quick", "--counts", "2",
+                                                   "--seconds", "0.05", "--out", out.path], output: output) == 0)
+        let report = try FormatsJSON.read(BenchmarkReport.self, from: out)
+        #expect(report.character == "stable_box" && report.quick)
+        #expect(output.text.contains("Recommended:"))
+        #expect(throws: BipedError.self) { try NeuralBipedCommands.benchmark(["--counts", "zero"], output: output) }
+    }
+}

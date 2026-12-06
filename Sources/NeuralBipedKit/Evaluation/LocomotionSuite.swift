@@ -1,0 +1,144 @@
+import Foundation
+
+extension EvaluationSuite {
+    /// The name of the built-in suite.
+    public static let locomotionName = "locomotion"
+
+    /// Stages of the built-in suite, in curriculum order.
+    public static let locomotionStages = ["stand", "walk", "turn", "robust"]
+
+    /// A built-in suite by name, adapted to `character`.
+    public static func named(_ name: String, for character: EvaluationCharacter) throws -> EvaluationSuite {
+        guard name == locomotionName else {
+            throw BipedError("There is no built-in evaluation suite named '\(name)'.", recovery: "Use '\(locomotionName)'.")
+        }
+        return locomotion(for: character)
+    }
+
+    /// The default suite, scaled to `character`.
+    ///
+    /// Scales: `S = sqrt(g h)` is the character's natural speed (h its standing root height); commands are fractions
+    /// of the training command ranges. Velocity tolerance `0.08 S`, yaw-rate tolerance `0.08 S / h`, standing drift
+    /// `0.25 h`; push sizes are whole-body speed changes of 5, 10, 15 and 20% of `S`; added mass is 10% of the
+    /// character's mass on its heaviest body outside the legs.
+    ///
+    /// - Parameter episodes: episodes per scenario (default 8). Fewer is faster and noisier.
+    public static func locomotion(for character: EvaluationCharacter, episodes: Int = 8) -> EvaluationSuite {
+        let h = character.nominalHeight, mass = character.totalMass, speed = character.speedScale
+        let training = character.environment
+        let commands = training.commands
+        let forwardMax = max(commands.forwardVelocity.upperBound, 0)
+        let backward = 0.8 * min(commands.forwardVelocity.lowerBound, 0)
+        let lateral = 0.8 * max(commands.lateralVelocity.upperBound, 0)
+        let yaw = 0.8 * max(commands.yawRate.upperBound, 0)
+
+        let planarTolerance = 0.08 * speed
+        let yawTolerance = 0.08 * speed / h
+        let scales = ScoreScales(planarVelocity: planarTolerance, yawRate: yawTolerance)
+        let nominalSurvival = 0.85, robustSurvival = 0.75
+        let f = EvaluationFormat.number
+
+        var scenarios: [EvaluationScenario] = []
+        func add(_ name: String, _ stage: String, _ kind: EvaluationScenario.Kind, _ summary: String, seconds: Double,
+                 commands: [CommandSegment], overrides: EnvironmentOverrides = EnvironmentOverrides(),
+                 pushLevels: [PushLevel]? = nil, thresholds: [MetricThreshold]) {
+            scenarios.append(EvaluationScenario(
+                name: name, stage: stage, kind: kind, summary: summary, durationSeconds: seconds, episodes: episodes,
+                seed: 0xE7A1_0000 &+ UInt64(scenarios.count), commands: commands, overrides: overrides,
+                pushLevels: pushLevels, thresholds: thresholds, scoreScales: scales))
+        }
+        func walking(_ planarFactor: Double = 1, _ yawFactor: Double = 1, survival: Double) -> [MetricThreshold] {
+            [MetricThreshold(.survivalFraction, .atLeast, survival),
+             MetricThreshold(.planarVelocityError, .atMost, planarFactor * planarTolerance),
+             MetricThreshold(.yawRateError, .atMost, yawFactor * yawTolerance)]
+        }
+
+        // Nominal.
+        add("stand", "stand", .nominal, "Stand still for 10 s.", seconds: 10, commands: [CommandSegment()],
+            thresholds: [MetricThreshold(.survivalFraction, .atLeast, nominalSurvival),
+                         MetricThreshold(.standDrift, .atMost, 0.25 * h)])
+        let slow = 0.5 * forwardMax
+        add("walk-forward-slow", "walk", .nominal, "Walk forward at \(f(slow)) m/s for 8 s.", seconds: 8,
+            commands: [CommandSegment(forward: slow)], thresholds: walking(survival: nominalSurvival))
+        add("walk-forward-fast", "walk", .nominal, "Walk forward at \(f(forwardMax)) m/s for 8 s.", seconds: 8,
+            commands: [CommandSegment(forward: forwardMax)], thresholds: walking(survival: nominalSurvival))
+        add("walk-backward", "walk", .nominal, "Walk backward at \(f(-backward)) m/s for 8 s.", seconds: 8,
+            commands: [CommandSegment(forward: backward)], thresholds: walking(survival: nominalSurvival))
+        add("sidestep", "walk", .nominal, "Step sideways to the left at \(f(lateral)) m/s for 8 s.", seconds: 8,
+            commands: [CommandSegment(lateral: lateral)], thresholds: walking(survival: nominalSurvival))
+        add("turn", "turn", .nominal, "Turn on the spot at \(f(yaw)) rad/s for 8 s.", seconds: 8,
+            commands: [CommandSegment(yawRate: yaw)], thresholds: walking(survival: nominalSurvival))
+        add("command-changes", "turn", .nominal,
+            "Stand, walk, walk while turning, then sidestep, switching every 3 s for 12 s.", seconds: 12,
+            commands: [CommandSegment(startSeconds: 0), CommandSegment(startSeconds: 3, forward: slow),
+                       CommandSegment(startSeconds: 6, forward: slow, yawRate: 0.5 * yaw),
+                       CommandSegment(startSeconds: 9, lateral: lateral)],
+            thresholds: walking(1.5, 1.5, survival: nominalSurvival))
+
+        // Robustness, while walking slowly unless stated.
+        let walk = [CommandSegment(forward: slow)]
+        let pushSeconds = max(training.pushes.durationSeconds, 1e-3)
+        let levels = [0.05, 0.10, 0.15, 0.20].map { fraction in
+            PushLevel(newtons: mass * fraction * speed / pushSeconds, speedChange: fraction * speed)
+        }
+        add("push", "robust", .robustness,
+            "Stand still and take pushes every 2 s in seeded random directions, graded from \(f(levels[0].speedChange)) to "
+                + "\(f(levels[levels.count - 1].speedChange)) m/s of whole-body speed change; reports the largest survived.",
+            seconds: 6, commands: [CommandSegment()], overrides: EnvironmentOverrides(pushIntervalSeconds: 2),
+            pushLevels: levels,
+            thresholds: [MetricThreshold(.largestPushSurvived, .atLeast, levels[1].speedChange)])
+        let lowFriction = 0.6 * training.randomization.frictionScale.lowerBound
+        let highFriction = 1.25 * training.randomization.frictionScale.upperBound
+        add("low-friction", "robust", .robustness, "Walk with friction scaled by \(f(lowFriction)) (below training).",
+            seconds: 6, commands: walk, overrides: EnvironmentOverrides(frictionScale: lowFriction),
+            thresholds: walking(1.5, 1.5, survival: robustSurvival))
+        add("high-friction", "robust", .robustness, "Walk with friction scaled by \(f(highFriction)) (above training).",
+            seconds: 6, commands: walk, overrides: EnvironmentOverrides(frictionScale: highFriction),
+            thresholds: walking(1.5, 1.5, survival: robustSurvival))
+        let load = loadBearingBody(character.description)
+        add("added-mass", "robust", .robustness,
+            "Walk carrying \(f(0.1 * mass)) kg (10% of body mass) on \(load).", seconds: 6, commands: walk,
+            overrides: EnvironmentOverrides(addedMass: .init(body: load, kilograms: 0.1 * mass)),
+            thresholds: walking(1.5, 1.5, survival: robustSurvival))
+        add("observation-noise", "robust", .robustness, "Walk with twice the training observation noise.",
+            seconds: 6, commands: walk, overrides: EnvironmentOverrides(observationNoiseScale: 2),
+            thresholds: walking(1.5, 1.5, survival: robustSurvival))
+        for delay in [1, 2] {
+            add("action-delay-\(delay)", "robust", .robustness,
+                "Walk with actions reaching the actuators \(delay) control step\(delay == 1 ? "" : "s") late.",
+                seconds: 6, commands: walk, overrides: EnvironmentOverrides(actionDelaySteps: delay),
+                thresholds: walking(1.5, 1.5, survival: robustSurvival))
+        }
+        for (name, scale) in [("weak-actuators", 0.8), ("strong-actuators", 1.2)] {
+            add(name, "robust", .robustness, "Walk with actuator stiffness, damping and force limits scaled by \(f(scale)).",
+                seconds: 6, commands: walk, overrides: EnvironmentOverrides(actuatorStrengthScale: scale),
+                thresholds: walking(1.5, 1.5, survival: robustSurvival))
+        }
+
+        return EvaluationSuite(
+            name: locomotionName, stages: locomotionStages, scenarios: scenarios,
+            notEvaluated: ["Uneven ground: not evaluated, because the environment has no terrain yet (flat ground only)."])
+    }
+
+    /// The heaviest body outside the legs, where added mass stands in for a carried load. Leg bodies are those on a
+    /// foot's chain of parents below the lowest body shared by every foot.
+    static func loadBearingBody(_ character: CharacterDescription) -> String {
+        let parent = Dictionary(character.bodies.map { ($0.name, $0.parent) }, uniquingKeysWith: { first, _ in first })
+        func chain(_ body: String) -> [String] {
+            var result: [String] = [], current: String? = body
+            while let name = current, result.count <= character.bodies.count {
+                result.append(name)
+                current = parent[name] ?? nil
+            }
+            return result
+        }
+        let chains = character.roles.feet.map { chain($0.body) }
+        let shared = chains.dropFirst().reduce(Set(chains.first ?? [])) { $0.intersection($1) }
+        var legs = Set<String>()
+        for c in chains { legs.formUnion(c.filter { !shared.contains($0) }) }
+        for foot in character.roles.feet { legs.formUnion(character.subtree(of: foot.body)) }
+        let candidates = character.bodies.filter { !legs.contains($0.name) }
+        let heaviest = candidates.max { character.bodyMass($0) < character.bodyMass($1) }
+        return heaviest?.name ?? character.roles.up.body
+    }
+}

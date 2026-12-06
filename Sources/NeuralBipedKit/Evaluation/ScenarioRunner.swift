@@ -1,0 +1,231 @@
+import CMuJoCo
+import Foundation
+
+/// What one scenario measured, before thresholds are applied.
+struct ScenarioMeasurement {
+    var metrics: [String: Double]
+    var notes: [String]
+}
+
+/// Builds a scenario's environment and runs its episodes. One instance per evaluation; single-threaded apart from the
+/// environment's own worker threads.
+struct ScenarioRunner {
+    let character: EvaluationCharacter
+    let threadCount: Int
+
+    /// The evaluation configuration for `scenario`: the training task without randomness or assist, a fixed command,
+    /// an episode a second longer than the scenario (so nothing truncates it), then the scenario's overrides.
+    func configuration(for scenario: EvaluationScenario, push: PushLevel?) -> BipedEnvironmentConfiguration {
+        var c = character.environment.withoutPerturbations()
+        c.assistStrength = 0
+        c.episodeSeconds = scenario.durationSeconds + 1
+        let first = scenario.commands[0]
+        c.commands.forwardVelocity = first.forward...first.forward
+        c.commands.lateralVelocity = first.lateral...first.lateral
+        c.commands.yawRate = first.yawRate...first.yawRate
+        c.commands.standingProbability = 0
+        c.commands.resampleSeconds = scenario.durationSeconds + 10
+        let o = scenario.overrides
+        if let friction = o.frictionScale { c.randomization.frictionScale = friction...friction }
+        if let delay = o.actionDelaySteps { c.actionDelaySteps = delay...delay }
+        if let scale = o.observationNoiseScale {
+            let trained = character.environment.observation
+            c.observation.gravityNoise = scale * trained.gravityNoise
+            c.observation.linearVelocityNoise = scale * trained.linearVelocityNoise
+            c.observation.angularVelocityNoise = scale * trained.angularVelocityNoise
+            c.observation.heightNoise = scale * trained.heightNoise
+            c.observation.jointPositionNoise = scale * trained.jointPositionNoise
+            c.observation.jointVelocityNoise = scale * trained.jointVelocityNoise
+        }
+        if let push {
+            c.pushes.forceNewtons = push.newtons...push.newtons
+            let interval = o.pushIntervalSeconds ?? 2
+            c.pushes.intervalSeconds = interval...interval
+        }
+        return c
+    }
+
+    /// A compiled model with the scenario's model edits (added mass, actuator strength) applied.
+    func model(for scenario: EvaluationScenario) throws -> MuJoCoModel {
+        let model = try character.makeModel()
+        let o = scenario.overrides
+        guard o.addedMass != nil || o.actuatorStrengthScale != nil else { return model }
+        let m = model.pointer
+        if let added = o.addedMass {
+            let body = try model.requireID(of: .body, named: added.body)
+            let original = m.pointee.body_mass[body]
+            let ratio = original > 0 ? (original + added.kilograms) / original : 1
+            m.pointee.body_mass[body] = original + added.kilograms
+            for axis in 0..<3 { m.pointee.body_inertia[3 * body + axis] *= ratio }
+        }
+        if let scale = o.actuatorStrengthScale {
+            for a in 0..<model.actuatorCount {
+                m.pointee.actuator_gainprm[Int(mjNGAIN) * a] *= scale
+                m.pointee.actuator_biasprm[Int(mjNBIAS) * a + 1] *= scale
+                m.pointee.actuator_biasprm[Int(mjNBIAS) * a + 2] *= scale
+                m.pointee.actuator_forcerange[2 * a] *= scale
+                m.pointee.actuator_forcerange[2 * a + 1] *= scale
+            }
+        }
+        // Masses feed subtree masses and the solver's inverse weights; recompute the derived constants.
+        let data = try MuJoCoData(model: model)
+        mj_setConst(m, data.pointer)
+        return model
+    }
+
+    func makeEnvironment(_ scenario: EvaluationScenario, push: PushLevel?) throws -> BipedVectorEnvironment {
+        try BipedVectorEnvironment(model: model(for: scenario), roles: character.roles,
+                                   configuration: configuration(for: scenario, push: push),
+                                   environmentCount: scenario.episodes, threadCount: threadCount)
+    }
+
+    /// Runs every episode of `scenario` (every push level, for a push scenario).
+    func run(_ scenario: EvaluationScenario, policy: some EvaluationPolicy,
+             recorder: EvaluationRecorder?) throws -> ScenarioMeasurement {
+        guard let levels = scenario.pushLevels else {
+            let total = try runEpisodes(scenario, push: nil, seed: scenario.seed, policy: policy, recorder: recorder)
+            return ScenarioMeasurement(
+                metrics: total.metrics(duration: scenario.durationSeconds, standing: scenario.isStanding,
+                                       scales: scenario.scoreScales),
+                notes: [])
+        }
+        var total = MetricAccumulator()
+        var largest: PushLevel?
+        var notes: [String] = []
+        for (index, level) in levels.enumerated() {
+            let result = try runEpisodes(scenario, push: level, seed: scenario.seed &+ UInt64(index),
+                                         policy: policy, recorder: index == 0 ? recorder : nil)
+            total.merge(result)
+            let f = EvaluationFormat.number
+            notes.append("push \(f(level.speedChange)) m/s (\(f(level.newtons)) N): survived \(result.survivors)/\(result.episodes)")
+            guard result.survivalFraction >= scenario.pushSurvivalFraction else { break }
+            largest = level
+        }
+        var metrics = total.metrics(duration: scenario.durationSeconds, standing: scenario.isStanding,
+                                    scales: scenario.scoreScales)
+        metrics[EvaluationMetric.largestPushSurvived.rawValue] = largest?.speedChange ?? 0
+        metrics[EvaluationMetric.largestPushSurvivedNewtons.rawValue] = largest?.newtons ?? 0
+        let survivedLevels = largest.flatMap { level in levels.firstIndex(of: level) }.map { $0 + 1 } ?? 0
+        metrics[EvaluationMetric.score.rawValue] = Double(survivedLevels) / Double(levels.count)
+        return ScenarioMeasurement(metrics: metrics, notes: notes)
+    }
+
+    /// Runs `scenario.episodes` episodes side by side for the scenario's duration and sums what they measured.
+    func runEpisodes(_ scenario: EvaluationScenario, push: PushLevel?, seed: UInt64, policy: some EvaluationPolicy,
+                     recorder: EvaluationRecorder?) throws -> MetricAccumulator {
+        let env = try makeEnvironment(scenario, push: push)
+        guard policy.observationCount == env.observationCount, policy.actionCount == env.actionCount else {
+            throw BipedError("The policy takes \(policy.observationCount) observations and gives \(policy.actionCount) actions; "
+                             + "\(character.name) in this environment has \(env.observationCount) and \(env.actionCount).",
+                             recovery: "Evaluate the policy with the character (and environment configuration) it was trained on.")
+        }
+        let count = env.environmentCount, actionCount = env.actionCount, obsCount = env.observationCount
+        let steps = max(1, Int((scenario.durationSeconds / env.controlTimestep).rounded()))
+        let commandRange = env.layout.range(of: .command)
+        let contactRange = env.layout.range(of: .footContacts)
+        let buffers = StepBuffers(environmentCount: count, observationCount: obsCount)
+        env.reset(seed: seed, into: buffers)
+
+        let topology = env.instance(0).settings.topology
+        let limited = topology.observedJoints.filter { $0.limited && $0.upper > $0.lower }
+        var actions = [Float](repeating: 0, count: count * actionCount)
+        var previous = actions
+        var alive = [Bool](repeating: true, count: count)
+        let start = (0..<count).map { env.instance($0).rootKinematics().position }
+        var last = start
+        var total = MetricAccumulator()
+        total.episodes = count
+        var lived = [Int](repeating: 0, count: count)
+        var failed = [Bool](repeating: false, count: count)
+        var velocity = [Double](repeating: 0, count: 6)
+
+        if let recorder {
+            try recorder.prepare(model: env.instance(0).model)
+            recorder.beginSegment(scenario.name)
+            try recorder.record(env, index: 0, command: scenario.command(at: 0).vector)
+        }
+
+        for step in 0..<steps {
+            let command = scenario.command(at: Double(step) * env.controlTimestep).vector
+            for e in 0..<count {
+                let row = e * obsCount + commandRange.lowerBound
+                buffers.observations[row] = Float(command.x)
+                buffers.observations[row + 1] = Float(command.y)
+                buffers.observations[row + 2] = Float(command.z)
+            }
+            try policy.actions(observations: buffers.observations, rows: count, into: &actions)
+            env.step(actions: actions, into: buffers)
+
+            for e in 0..<count where alive[e] {
+                lived[e] += 1
+                if buffers.terminated[e] || buffers.truncated[e] {
+                    alive[e] = false
+                    failed[e] = true
+                    if buffers.truncated[e] { total.unstable += 1 }
+                    continue
+                }
+                let instance = env.instance(e)
+                let root = instance.rootKinematics()
+                last[e] = root.position
+                // Heading-frame velocity and yaw rate, as the environment's tracking rewards measure them.
+                let velocityWorld = root.toWorld(root.linearVelocityLocal)
+                let forwardWorld = root.toWorld(topology.forwardAxis)
+                var heading = SIMD2(forwardWorld.x, forwardWorld.y)
+                let length = (heading * heading).sum().squareRoot()
+                heading = length > 1e-6 ? heading / length : SIMD2(1, 0)
+                let forwardSpeed = velocityWorld.x * heading.x + velocityWorld.y * heading.y
+                let lateralSpeed = -velocityWorld.x * heading.y + velocityWorld.y * heading.x
+                let yawRate = (root.row2 * root.angularVelocityLocal).sum()
+                let ex = forwardSpeed - command.x, ey = lateralSpeed - command.y
+                total.planarError += (ex * ex + ey * ey).squareRoot()
+                total.yawError += abs(yawRate - command.z)
+
+                let d = instance.data.pointer.pointee
+                var power = 0.0, torque = 0.0
+                for joint in topology.actuatedJoints {
+                    let tau = d.actuator_force[joint.forceAddress]
+                    power += abs(tau * d.qvel[joint.dofAddress])
+                    torque += abs(tau)
+                }
+                total.power += power
+                total.torque += actionCount > 0 ? torque / Double(actionCount) : 0
+
+                var rate = 0.0
+                for i in 0..<actionCount {
+                    let delta = Double(actions[e * actionCount + i] - previous[e * actionCount + i])
+                    rate += delta * delta
+                }
+                total.actionRate += actionCount > 0 ? rate / Double(actionCount) : 0
+
+                for (f, body) in topology.footBodies.enumerated() where buffers.observations[e * obsCount + contactRange.lowerBound + f] > 0.5 {
+                    velocity.withUnsafeMutableBufferPointer { v in
+                        guard let base = v.baseAddress else { return }
+                        instance.data.bodyVelocity(body, local: false, into: base)
+                    }
+                    total.slipSpeed += (velocity[3] * velocity[3] + velocity[4] * velocity[4]).squareRoot()
+                    total.slipSamples += 1
+                }
+
+                for joint in limited {
+                    let normalized = 2 * (d.qpos[joint.qposAddress] - 0.5 * (joint.lower + joint.upper)) / (joint.upper - joint.lower)
+                    if abs(normalized) >= 1 - 2 * jointLimitBand { total.limitHits += 1 }
+                }
+                total.limitSamples += limited.count
+                total.measuredSteps += 1
+            }
+            previous = actions
+            if let recorder, alive[0] {
+                try recorder.record(env, index: 0, command: scenario.command(at: Double(step + 1) * env.controlTimestep).vector)
+            }
+            if !alive.contains(true) { break }
+        }
+
+        for e in 0..<count {
+            total.survivalSeconds += Double(failed[e] ? lived[e] : steps) * env.controlTimestep
+            if !failed[e] { total.survivors += 1 }
+            let dx = last[e].x - start[e].x, dy = last[e].y - start[e].y
+            total.drift += (dx * dx + dy * dy).squareRoot()
+        }
+        return total
+    }
+}
