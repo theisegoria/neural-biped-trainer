@@ -1,0 +1,74 @@
+import Foundation
+import NeuralBipedKit
+
+/// Reads a library folder into projects and runs. Pure file reading with no state, called off the main thread.
+///
+/// Layout: `<library>/<project>/<run>/`, where a run folder is any folder holding `run.json` or `status.json`.
+/// A run folder directly in the library belongs to the project named `LibraryScanner.looseProjectName`.
+enum LibraryScanner {
+    /// The project name for run folders placed directly in the library.
+    static var looseProjectName: String { String(localized: "Unfiled") }
+
+    /// Whether `url` is a run folder.
+    static func isRunFolder(_ url: URL) -> Bool {
+        let fm = FileManager.default
+        return fm.fileExists(atPath: RunLayout.url(RunLayout.configuration, in: url).path)
+            || fm.fileExists(atPath: RunLayout.url(RunLayout.status, in: url).path)
+    }
+
+    /// Every project and run in `root`. Projects with no runs are kept (a new project starts empty); hidden folders
+    /// are skipped. A missing library reads as empty.
+    static func scan(_ root: URL, now: Date = Date()) -> [ProjectGroup] {
+        var projects: [String: ProjectGroup] = [:]
+        for child in subfolders(of: root) {
+            if isRunFolder(child) {
+                let name = looseProjectName
+                projects[name, default: ProjectGroup(name: name, url: root, runs: [])].runs.append(summarize(child, project: name, now: now))
+            } else {
+                let name = child.lastPathComponent
+                let runs = subfolders(of: child).filter(isRunFolder).map { summarize($0, project: name, now: now) }
+                projects[name] = ProjectGroup(name: name, url: child, runs: runs)
+            }
+        }
+        return projects.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// The summary of one run folder, or nil if it no longer is one.
+    static func summary(of run: URL, project: String, now: Date = Date()) -> RunSummary? {
+        isRunFolder(run) ? summarize(run, project: project, now: now) : nil
+    }
+
+    static func summarize(_ run: URL, project: String, now: Date) -> RunSummary {
+        let fm = FileManager.default
+        let statusURL = RunLayout.url(RunLayout.status, in: run)
+        let configURL = RunLayout.url(RunLayout.configuration, in: run)
+        let statusDate = (try? fm.attributesOfItem(atPath: statusURL.path))?[.modificationDate] as? Date
+        let configDate = (try? fm.attributesOfItem(atPath: configURL.path))?[.modificationDate] as? Date
+        let folderAttributes = try? fm.attributesOfItem(atPath: run.path)
+        let created = (folderAttributes?[.creationDate] as? Date) ?? configDate ?? statusDate ?? now
+        let status = statusDate == nil ? nil : try? FormatsJSON.read(RunStatus.self, from: statusURL)
+        let age = statusDate.map { now.timeIntervalSince($0) }
+        return RunSummary(url: canonical(run), name: run.lastPathComponent, project: project,
+                          state: RunDisplayState(status: status, statusAge: age), status: status, created: created,
+                          modified: [statusDate, configDate].compactMap { $0 }.max() ?? created)
+    }
+
+    static func subfolders(of url: URL) -> [URL] {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey]
+        guard let children = try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys,
+                                                                            options: [.skipsHiddenFiles]) else { return [] }
+        return children.filter { child in
+            let values = try? child.resourceValues(forKeys: Set(keys))
+            return values?.isDirectory == true && values?.isPackage != true
+        }
+        .map(canonical)
+    }
+
+    /// `url` with symbolic links resolved (`/var` becomes `/private/var`), so paths compare equal to the ones FSEvents
+    /// reports. Falls back to the standardized path when the item does not exist.
+    static func canonical(_ url: URL) -> URL {
+        guard let resolved = realpath(url.path, nil) else { return url.standardizedFileURL }
+        defer { free(resolved) }
+        return URL(fileURLWithPath: String(cString: resolved), isDirectory: url.hasDirectoryPath)
+    }
+}

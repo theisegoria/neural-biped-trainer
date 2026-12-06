@@ -1,0 +1,149 @@
+import Foundation
+import NeuralBipedKit
+import Observation
+
+/// A run's recorded evaluation rollouts (`recording.nbframes`), decoded: each segment is a header and the frames
+/// drawn with it.
+struct Recording: Sendable, Equatable {
+    struct Segment: Sendable, Equatable {
+        var header: FrameHeader
+        var frames: [FramePacket]
+    }
+
+    var segments: [Segment]
+
+    var frameCount: Int { segments.reduce(0) { $0 + $1.frames.count } }
+    var isEmpty: Bool { frameCount == 0 }
+
+    /// The segment and frame at a flat frame index.
+    func locate(_ index: Int) -> (segment: Int, frame: Int)? {
+        var remaining = index
+        for (s, segment) in segments.enumerated() {
+            if remaining < segment.frames.count { return (s, remaining) }
+            remaining -= segment.frames.count
+        }
+        return nil
+    }
+
+    /// Decodes a `FrameStream` file. Frames before the first header are skipped; a torn last packet (the helper was
+    /// still writing) is ignored.
+    static func decode(_ data: Data) throws -> Recording {
+        var reader = FrameStreamReader()
+        reader.append(data)
+        var segments: [Segment] = []
+        while let bytes = try reader.next() {
+            switch FramePacketKind.of(bytes) {
+            case .header: segments.append(Segment(header: try FrameHeader(decoding: bytes), frames: []))
+            case .frame where !segments.isEmpty: segments[segments.count - 1].frames.append(try FramePacket(decoding: bytes))
+            default: continue
+            }
+        }
+        return Recording(segments: segments.filter { !$0.frames.isEmpty })
+    }
+
+    static func load(from run: URL) throws -> Recording {
+        let url = RunLayout.url(RunLayout.recording, in: run)
+        guard FileManager.default.fileExists(atPath: url.path) else { return Recording(segments: []) }
+        return try decode(Data(contentsOf: url, options: .mappedIfSafe))
+    }
+}
+
+/// Plays a recording into a `StageModel`, with scrubbing. Loading happens off the main thread; playback advances at
+/// the recorded frame times.
+@MainActor @Observable final class RecordingPlayer {
+    private(set) var recording = Recording(segments: [])
+    private(set) var isLoading = false
+    private(set) var loadError: String?
+    /// The flat frame index on the stage.
+    private(set) var position = 0
+    private(set) var isPlaying = false
+    /// Playback speed multiplier.
+    var speed: Double = 1
+
+    @ObservationIgnored private weak var stage: StageModel?
+    @ObservationIgnored private var playback: Task<Void, Never>?
+    @ObservationIgnored private var shownSegment: Int?
+
+    init() {}
+
+    var frameCount: Int { recording.frameCount }
+
+    /// The time of the current frame within its segment, in seconds.
+    var currentTime: Double {
+        guard let (s, f) = recording.locate(position) else { return 0 }
+        let frames = recording.segments[s].frames
+        return frames[f].time - (frames.first?.time ?? 0)
+    }
+
+    /// Loads `run`'s recording and shows its first frame on `stage`.
+    func load(run: URL, into stage: StageModel) async {
+        pause()
+        self.stage = stage
+        isLoading = true
+        loadError = nil
+        let result = await Task.detached { () -> Result<Recording, Error> in Result { try Recording.load(from: run) } }.value
+        isLoading = false
+        switch result {
+        case .success(let recording): show(recording)
+        case .failure(let error):
+            show(Recording(segments: []))
+            loadError = String(localized: "The recording could not be read: \(String(describing: error))")
+        }
+    }
+
+    /// Uses an already decoded recording (tests and previews).
+    func show(_ recording: Recording, on stage: StageModel? = nil) {
+        if let stage { self.stage = stage }
+        self.recording = recording
+        shownSegment = nil
+        position = 0
+        seek(to: 0)
+    }
+
+    func seek(to index: Int) {
+        guard frameCount > 0, let stage else { position = 0; return }
+        position = min(max(index, 0), frameCount - 1)
+        guard let (s, f) = recording.locate(position) else { return }
+        if shownSegment != s {
+            stage.header = recording.segments[s].header
+            shownSegment = s
+        }
+        stage.frame = recording.segments[s].frames[f]
+    }
+
+    func step(by delta: Int) {
+        pause()
+        seek(to: position + delta)
+    }
+
+    func play() {
+        guard frameCount > 1, !isPlaying else { return }
+        if position >= frameCount - 1 { seek(to: 0) }
+        isPlaying = true
+        stage?.isPaused = false
+        playback = Task { [weak self] in
+            while let self, self.isPlaying, !Task.isCancelled {
+                guard self.position < self.frameCount - 1 else { self.pause(); return }
+                let interval = self.interval(after: self.position)
+                try? await Task.sleep(for: .seconds(interval / max(self.speed, 0.05)))
+                guard self.isPlaying, !Task.isCancelled else { return }
+                self.seek(to: self.position + 1)
+            }
+        }
+    }
+
+    func pause() {
+        isPlaying = false
+        playback?.cancel()
+        playback = nil
+    }
+
+    func togglePlayback() { isPlaying ? pause() : play() }
+
+    /// Seconds between frame `index` and the next, from their recorded times (bounded, for frames across segments).
+    private func interval(after index: Int) -> Double {
+        guard let (s, f) = recording.locate(index), let (s2, f2) = recording.locate(index + 1), s == s2 else { return 1.0 / 60 }
+        let dt = recording.segments[s2].frames[f2].time - recording.segments[s].frames[f].time
+        return dt.isFinite ? min(max(dt, 1.0 / 240), 0.25) : 1.0 / 60
+    }
+}
