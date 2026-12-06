@@ -10,6 +10,7 @@ let package = Package(
     products: [
         .library(name: "NeuralBipedKit", targets: ["NeuralBipedKit"]),
         .executable(name: "neural-biped", targets: ["neural-biped"]),
+        .executable(name: "NeuralBipedStudio", targets: ["NeuralBipedStudio"]),
     ],
     targets: [
         .binaryTarget(name: "CMuJoCo", path: "Vendor/MuJoCo/CMuJoCo.xcframework"),
@@ -17,6 +18,11 @@ let package = Package(
                 resources: [.copy("Resources/canonical_human_biped_v2.json")],
                 swiftSettings: [.swiftLanguageMode(.v6)]),
         .executableTarget(name: "neural-biped", dependencies: ["NeuralBipedKit"], swiftSettings: [.swiftLanguageMode(.v6)]),
+        .executableTarget(name: "NeuralBipedStudio", dependencies: ["NeuralBipedKit"], exclude: ["Resources"],
+                          swiftSettings: [.swiftLanguageMode(.v6)]),
+        // The app's models and offscreen renders of its screens; no window opens.
+        .testTarget(name: "NeuralBipedStudioTests", dependencies: ["NeuralBipedStudio", "NeuralBipedKit"],
+                    swiftSettings: [.swiftLanguageMode(.v6)]),
         .testTarget(name: "NeuralBipedKitTests", dependencies: ["NeuralBipedKit", "CMuJoCo"],
                     resources: [.copy("Fixtures")], swiftSettings: [.swiftLanguageMode(.v6)]),
     ]

@@ -54,7 +54,8 @@
 - Origin: `https://github.com/theisegoria/neural-biped-trainer` (public, `main`). **Commit locally and push to GitHub
   as work lands** (owner, 2026-12-07: "as you go, commit locally and push publicly to github"). The repository is
   public: before each push, check the diff for secrets, personal details and machine-specific paths.
-- `Sources/NeuralBipedKit` (library: `Core` contracts, `Character`, `Physics`, `Environment`, `Learning`, `Formats`),
+- `Sources/NeuralBipedKit` (library: `Core` contracts, `Character`, `Physics`, `Environment`, `Learning`, `Formats`,
+  `Training`, `Evaluation`), `Sources/NeuralBipedStudio` (the app; `Viewport/StageView.swift` is the seam to the 3D stage),
   `Sources/neural-biped` (CLI and training helper), `Tests/NeuralBipedKitTests` (Swift Testing; fixtures in
   `Fixtures/`), `Vendor/MuJoCo/CMuJoCo.xcframework` (MuJoCo 3.17.0, arm64, from the official Python wheel;
   `import CMuJoCo`). Build with `swift build`; test with `swift test`. Deployment target macOS 27, Swift 6 mode.
