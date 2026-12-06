@@ -34,7 +34,9 @@
   contracts (`Sources/NeuralBipedKit/Core`), reviews every diff, runs the GPU tests, merges into `main`, then deletes
   the branch and removes the worktree in the same turn.
 - Agents build and run CPU tests. Tests that use the GPU (MPSGraph, Metal) are gated behind the environment variable
-  `NBS_GPU_TESTS=1` and are run by the main session only, one heavy job at a time.
+  `NBS_GPU_TESTS=1`. The main session runs them, or designates exactly one agent at a time to run small ones (networks
+  up to 256 wide, a whole run under ~90 seconds); never two GPU users at once. Tests that touch the Neural Engine are
+  gated behind `NBS_ANE_TESTS=1` and are run by the main session.
 - Agents never change `Package.swift`, `Sources/NeuralBipedKit/Core`, `CLAUDE.md` or `docs/ROADMAP.md`; they report
   what they need changed.
 
