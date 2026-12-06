@@ -14,7 +14,7 @@ enum Fixtures {
     @Test func muJoCoLoadsAndStepsTheReferenceHumanoid() throws {
         var error = [CChar](repeating: 0, count: 1024)
         let model = try #require(mj_loadXML(Fixtures.url("canonical_humanoid.reference.xml").path, nil, &error, 1024),
-                                 "MuJoCo: \(String(cString: error))")
+                                 "MuJoCo: \(String(decoding: error.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self))")
         defer { mj_deleteModel(model) }
         #expect(model.pointee.nu == 97)
         #expect(model.pointee.nq == 104)
