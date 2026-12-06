@@ -163,6 +163,15 @@ Phases 1 and 2–4 touch disjoint code (core and app) and can run in parallel on
   reward out, for the parts being kept. The audit's defects are *not* ported: each gets a failing test in the
   reference first (to confirm it is real), then the native version is written correctly (auto-reset, truncation
   versus termination, impulse axis, no silent reward names).
+- **A corrected humanoid.** Porting the Python model builder showed that the reference humanoid itself is wrong
+  (reported by the port, matched for now so the golden test holds, *not yet reproduced independently*): total mass
+  121.9 kg against a declared 78 kg (segment masses double-counted); the axis conversion is a reflection, so the
+  "flexion" hinges, knees included, bend sideways; heel and forefoot contact boxes are swapped; the pelvis hinges act
+  against a 1 g root body; a gain floor lifts finger and jaw gains from 8 to 55; left and right hand bones differ.
+  No policy trained on it would transfer to a real character. A `canonicalHumanoid` v3 is built natively: correct
+  axes and handedness, masses from a standard anthropometric table summing to the declared total, symmetric by
+  construction, gains scaled by joint, and a test that it stands and that every hinge bends the way its name says.
+  The reference-matching build stays only as the golden test's subject.
 - Versioned schemas with golden files for status, metrics, frames, checkpoints and the export bundle.
 - CI: build, Swift tests, reference pytest.
 
