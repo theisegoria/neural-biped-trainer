@@ -25,6 +25,9 @@
   that passes evaluation. Training changes are judged against it, with fault-injection tests for recovery paths.
 - **More complex bipeds too** (owner: "on more complex bipeds, too"): nothing in the core may assume the canonical
   humanoid's joint count or layouts; speed and self-correction are tested on a zoo of harder characters.
+- **Interface sounds come from ElevenLabs** (owner: "we can also use eleven labs for in-app audio effects"), through
+  the connected ElevenLabs tools. Generations spend the owner's credits: generate once the cue list is final, never
+  re-run a generation to retry, and record prompts and settings in `Resources/Sounds/PROVENANCE.md`.
 - The plan is `docs/ROADMAP.md`; keep it current when a decision changes.
 
 ## Agents write the code (owner, 2026-12-07)

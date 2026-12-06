@@ -216,6 +216,12 @@ One window, built from system structure so Liquid Glass, toolbar grouping and si
   a menu command with a shortcut. Controls are enabled by run state.
 - **Other scenes:** Training Queue window; Settings (hardware preset and benchmark, viewport, notifications). No
   environment setup: the app is self-contained.
+- **Interface sounds**, generated with ElevenLabs (owner, 2026-12-07) and shipped as `.caf` files with a
+  `PROVENANCE.md`, on the same service as Cloth Studio's `AppSounds` (preloaded players, a Sounds setting that
+  follows the system preference, a silent fake for tests). Cues: training started, training complete, training
+  failed, evaluation passed, evaluation failed, supervisor intervened (a quiet tick for an adjustment, a distinct
+  cue for a rollback), queue complete, export complete, import, error. One sound family with Cloth and Texture
+  Studio; short, quiet, and never on a per-update event.
 - Shared `Theme` tokens (spacing, radii, chart colours, motion) matching Cloth Studio; light and dark for the chrome;
   Reduce Motion, Reduce Transparency, VoiceOver labels; completion notifications.
 
