@@ -48,7 +48,8 @@ public final class ActorCriticGraph {
     private let loaders: [String: (placeholder: MPSGraphTensor, assign: MPSGraphOperation)]
 
     private let observations, preTanh, oldLogProbabilities, advantages, returns, oldValues: MPSGraphTensor
-    private let learningRate, clipRange: MPSGraphTensor
+    /// Per-call scalars, shape `[1]`. `inverseRowCount` is `1 / rows`: MPSGraph's `mean` has no gradient.
+    private let learningRate, clipRange, inverseRowCount: MPSGraphTensor
     private let actorMean, value: MPSGraphTensor
     /// `[policyLoss, valueLoss, entropy, approximateKL, clipFraction, gradientNorm, finite, totalLoss]`.
     private let diagnostics: MPSGraphTensor
@@ -57,12 +58,14 @@ public final class ActorCriticGraph {
     private let updates: [MPSGraphOperation]
     private let learningRateBuffer: MTLBuffer
     private let clipRangeBuffer: MTLBuffer
+    private let inverseRowCountBuffer: MTLBuffer
 
     public init(configuration c: ActorCriticConfiguration, parameters: ActorCriticParameters) throws {
         try Self.validate(parameters, against: c)
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
               let lrBuffer = device.makeBuffer(length: 4, options: .storageModeShared),
-              let clipBuffer = device.makeBuffer(length: 4, options: .storageModeShared) else {
+              let clipBuffer = device.makeBuffer(length: 4, options: .storageModeShared),
+              let rowBuffer = device.makeBuffer(length: 4, options: .storageModeShared) else {
             throw BipedError("No Metal device is available for training.", recovery: "Training needs an Apple silicon GPU.")
         }
         configuration = c
@@ -70,6 +73,7 @@ public final class ActorCriticGraph {
         self.queue = queue
         learningRateBuffer = lrBuffer
         clipRangeBuffer = clipBuffer
+        inverseRowCountBuffer = rowBuffer
         let graph = MPSGraph()
         self.graph = graph
 
@@ -88,9 +92,24 @@ public final class ActorCriticGraph {
         func log(_ a: MPSGraphTensor) -> MPSGraphTensor { graph.logarithm(with: a, name: nil) }
         func square(_ a: MPSGraphTensor) -> MPSGraphTensor { graph.square(with: a, name: nil) }
         func sumRows(_ a: MPSGraphTensor) -> MPSGraphTensor { graph.reductionSum(with: a, axes: [1], name: nil) }
+        // Differentiable min, max and clamp, written as (a + b)/2 ∓ |a − b|/2. Measured against finite differences
+        // (see the gradient-check test): MPSGraph's `clamp` passes no gradient to its input even inside the range,
+        // and `minimum` passes none where its inputs tie (every unclipped PPO sample). This form passes the correct
+        // gradient in both cases.
+        func tieMinimum(_ a: MPSGraphTensor, _ b: MPSGraphTensor) -> MPSGraphTensor {
+            sub(mul(add(a, b), scalar(0.5)), mul(graph.absolute(with: sub(a, b), name: nil), scalar(0.5)))
+        }
+        func tieMaximum(_ a: MPSGraphTensor, _ b: MPSGraphTensor) -> MPSGraphTensor {
+            add(mul(add(a, b), scalar(0.5)), mul(graph.absolute(with: sub(a, b), name: nil), scalar(0.5)))
+        }
+        func clamp(_ x: MPSGraphTensor, _ low: MPSGraphTensor, _ high: MPSGraphTensor) -> MPSGraphTensor {
+            tieMinimum(tieMaximum(x, low), high)
+        }
+        let inverseRows = graph.placeholder(shape: [1], dataType: .float32, name: "inverseRowCount")
+        inverseRowCount = inverseRows
         /// Mean over a `[rows, 1]` tensor, as shape `[1]`.
         func meanAll(_ a: MPSGraphTensor) -> MPSGraphTensor {
-            graph.reshape(graph.mean(of: a, axes: [0, 1], name: nil), shape: [1], name: nil)
+            mul(graph.reshape(graph.reductionSum(with: a, axes: [0, 1], name: nil), shape: [1], name: nil), inverseRows)
         }
 
         func mlp(_ weights: MLPWeights, prefix: String, _ input: MPSGraphTensor) -> MPSGraphTensor {
@@ -105,10 +124,8 @@ public final class ActorCriticGraph {
                     case .tanh:
                         x = graph.tanh(with: x, name: nil)
                     default:
-                        // elu; exp of min(x, 0) keeps the unselected branch finite so its gradient is not NaN.
-                        let negative = sub(exp(graph.minimum(x, scalar(0), name: nil)), scalar(1))
-                        x = graph.select(predicate: graph.greaterThan(x, scalar(0), name: nil), trueTensor: x,
-                                         falseTensor: negative, name: nil)
+                        // elu(x) = max(x, 0) + exp(min(x, 0)) − 1, written without `select`, which has no gradient.
+                        x = add(tieMaximum(x, scalar(0)), sub(exp(tieMinimum(x, scalar(0))), scalar(1)))
                     }
                 }
             }
@@ -146,8 +163,8 @@ public final class ActorCriticGraph {
         let advantageVariance = graph.variance(of: advantages, axes: [0], name: nil)
         let normalizedAdvantages = div(sub(advantages, advantageMean),
                                        add(graph.squareRoot(with: advantageVariance, name: nil), scalar(1e-8)))
-        let clipped = graph.clamp(ratio, min: sub(scalar(1), clipRange), max: add(scalar(1), clipRange), name: nil)
-        let surrogate = graph.minimum(mul(ratio, normalizedAdvantages), mul(clipped, normalizedAdvantages), name: nil)
+        let clipped = clamp(ratio, sub(scalar(1), clipRange), add(scalar(1), clipRange))
+        let surrogate = tieMinimum(mul(ratio, normalizedAdvantages), mul(clipped, normalizedAdvantages))
         let policyLoss = graph.negative(with: meanAll(surrogate), name: nil)
 
         // Critic on normalised returns.
@@ -155,8 +172,8 @@ public final class ActorCriticGraph {
         value = predicted
         let valueLoss: MPSGraphTensor
         if let range = c.valueClipRange {
-            let clippedValue = add(oldValues, graph.clamp(sub(predicted, oldValues), min: scalar(-range), max: scalar(range), name: nil))
-            valueLoss = meanAll(graph.maximum(square(sub(predicted, returns)), square(sub(clippedValue, returns)), name: nil))
+            let clippedValue = add(oldValues, clamp(sub(predicted, oldValues), scalar(-range), scalar(range)))
+            valueLoss = meanAll(tieMaximum(square(sub(predicted, returns)), square(sub(clippedValue, returns))))
         } else {
             valueLoss = meanAll(square(sub(predicted, returns)))
         }
@@ -232,39 +249,39 @@ public final class ActorCriticGraph {
                       actionCount: configuration.actionCount)
     }
 
-    private func feeds(_ batch: Minibatch) -> [MPSGraphTensor: MPSGraphTensorData] {
+    private func feeds(_ batch: Minibatch, learningRate lr: Float, clipRange clip: Float) -> [MPSGraphTensor: MPSGraphTensorData] {
         precondition(batch.observationCount == configuration.observationCount && batch.actionCount == configuration.actionCount,
                      "minibatch shape does not match the graph")
         let r = batch.rows
         func data(_ buffer: MTLBuffer, _ width: Int) -> MPSGraphTensorData {
             MPSGraphTensorData(buffer, shape: [r, width].ns, dataType: .float32)
         }
+        func scalar(_ buffer: MTLBuffer, _ value: Float) -> MPSGraphTensorData {
+            buffer.contents().storeBytes(of: value, as: Float.self)
+            return MPSGraphTensorData(buffer, shape: [1], dataType: .float32)
+        }
         return [observations: data(batch.observationBuffer, configuration.observationCount),
                 preTanh: data(batch.preTanhBuffer, configuration.actionCount),
                 oldLogProbabilities: data(batch.oldLogProbabilityBuffer, 1),
                 advantages: data(batch.advantageBuffer, 1),
                 returns: data(batch.returnBuffer, 1),
-                oldValues: data(batch.oldValueBuffer, 1)]
-    }
-
-    private func scalarFeeds(learningRate lr: Float, clipRange clip: Float) -> [MPSGraphTensor: MPSGraphTensorData] {
-        learningRateBuffer.contents().storeBytes(of: lr, as: Float.self)
-        clipRangeBuffer.contents().storeBytes(of: clip, as: Float.self)
-        return [learningRate: MPSGraphTensorData(learningRateBuffer, shape: [1], dataType: .float32),
-                clipRange: MPSGraphTensorData(clipRangeBuffer, shape: [1], dataType: .float32)]
+                oldValues: data(batch.oldValueBuffer, 1),
+                learningRate: scalar(learningRateBuffer, lr),
+                clipRange: scalar(clipRangeBuffer, clip),
+                inverseRowCount: scalar(inverseRowCountBuffer, 1 / Float(r))]
     }
 
     /// One PPO step on `batch`: measures the diagnostics at the current parameters, then applies one clipped-gradient
     /// Adam step with `learningRate` (skipped if anything is non-finite).
     public func update(_ batch: Minibatch, learningRate lr: Float, clipRange clip: Float) -> MinibatchDiagnostics {
-        let all = feeds(batch).merging(scalarFeeds(learningRate: lr, clipRange: clip)) { a, _ in a }
+        let all = feeds(batch, learningRate: lr, clipRange: clip)
         let out = graph.run(with: queue, feeds: all, targetTensors: [diagnostics], targetOperations: updates)
         return Self.decode(out[diagnostics].map(read) ?? [])
     }
 
     /// The diagnostics and raw gradients (by variable name) at the current parameters, without updating.
     func evaluate(_ batch: Minibatch, clipRange clip: Float) -> (MinibatchDiagnostics, [String: [Float]]) {
-        let all = feeds(batch).merging(scalarFeeds(learningRate: 0, clipRange: clip)) { a, _ in a }
+        let all = feeds(batch, learningRate: 0, clipRange: clip)
         let out = graph.run(with: queue, feeds: all, targetTensors: [diagnostics] + gradients, targetOperations: nil)
         var named: [String: [Float]] = [:]
         for (v, g) in zip(parameterVariables, gradients) { named[v.name] = out[g].map(read) ?? [] }

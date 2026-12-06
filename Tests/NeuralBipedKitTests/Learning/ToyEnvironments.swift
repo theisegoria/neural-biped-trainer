@@ -6,24 +6,27 @@ let gpuTestsEnabled = ProcessInfo.processInfo.environment["NBS_GPU_TESTS"] == "1
 
 /// A 1-D point mass that must reach and hold a target. Observation `[target − x, v]`, action a force in [−1, 1],
 /// dense reward `−(target − x)² − 0.01·a²`. Leaving |x| > 3 terminates (reward −10); 100 steps truncate.
+/// With `rightwardOnly`, every episode starts left of its target, so only half of the symmetric task is seen.
 final class PointMassEnvironment: VectorEnvironment {
     let environmentCount: Int
     let observationCount = 2
     let actionCount = 1
+    let rightwardOnly: Bool
     static let timeLimit = 100
     private var x: [Float], v: [Float], target: [Float], steps: [Int]
     private var generator = SeededGenerator(seed: 0)
 
-    init(environmentCount: Int) {
+    init(environmentCount: Int, rightwardOnly: Bool = false) {
         self.environmentCount = environmentCount
+        self.rightwardOnly = rightwardOnly
         x = .init(repeating: 0, count: environmentCount)
         v = x; target = x
         steps = .init(repeating: 0, count: environmentCount)
     }
 
     private func start(_ e: Int) {
-        x[e] = Float.random(in: -1...1, using: &generator)
-        target[e] = Float.random(in: -1...1, using: &generator)
+        x[e] = Float.random(in: rightwardOnly ? -1...0 : -1...1, using: &generator)
+        target[e] = Float.random(in: rightwardOnly ? 0.2...1 : -1...1, using: &generator)
         v[e] = 0
         steps[e] = 0
     }

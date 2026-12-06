@@ -37,9 +37,11 @@ public struct SignedPermutation: Codable, Sendable, Equatable {
 /// Mirror-symmetry augmentation: every minibatch is extended with its mirrored copy (observation and pre-tanh
 /// action mapped, same advantages and returns). Because `tanh` is odd, mirroring `u` mirrors the action.
 ///
-/// The observation map applies to raw observations; the trainer un-normalises, mirrors and re-normalises, so the
-/// normaliser need not be symmetric. Mirrored samples get the collecting policy's own log-probability of the
-/// mirrored action at the mirrored observation, so their PPO ratio starts at 1 like any other sample.
+/// The observation map applies to raw observations; the trainer un-normalises, mirrors and re-normalises. The
+/// observation normaliser absorbs the mirrored observations as well as the real ones: measured on a task seen from
+/// one side only, a normaliser fitted to real data alone put the mirrored inputs several standard deviations out
+/// and the policy learned the wrong sign there. Mirrored samples get the collecting policy's own log-probability of
+/// the mirrored action at the mirrored observation, so their PPO ratio starts at 1 like any other sample.
 public struct MirrorSymmetry: Codable, Sendable, Equatable {
     public var observation: SignedPermutation
     public var action: SignedPermutation

@@ -27,8 +27,9 @@ public struct PPOTrainerState: Codable, Sendable, Equatable {
 /// raw observations for the next one. The critic predicts normalised returns; GAE runs in return units; the return
 /// normaliser is updated with the new returns before the value targets are normalised.
 ///
-/// Reproducibility: collection, GAE, shuffling and minibatch assembly are deterministic from the seed. The GPU
-/// update is deterministic as long as MPSGraph's reductions are (same machine, same OS); see the tests.
+/// Reproducibility: collection, GAE, shuffling and minibatch assembly are deterministic from the seed. Two runs
+/// from one seed on the same machine and OS were bit-identical through the GPU update (tested); MPSGraph makes no
+/// such promise across GPU families or OS versions, so runs on different machines may drift apart in the last bits.
 ///
 /// Not thread-safe; use from one thread. The environment is driven only by this trainer while it runs.
 public final class PPOTrainer {
@@ -226,6 +227,15 @@ public final class PPOTrainer {
             }
             for i in 0..<(n * A) { rollout.preTanhActions[base * A + i] = preTanh[i] }
             observationNormalizer.update(batch: step.observations, rows: n)
+            if let mirror = c.mirror {
+                // The normaliser sees the augmented distribution, so mirrored samples are not out of range for it.
+                step.observations.withUnsafeBufferPointer { src in
+                    scratchObservations.withUnsafeMutableBufferPointer { dst in
+                        if let s = src.baseAddress, let d = dst.baseAddress { mirror.observation.apply(s, d, rows: n) }
+                    }
+                }
+                observationNormalizer.update(batch: scratchObservations, rows: n)
+            }
 
             environment.step(actions: actions, into: step)
             environmentSteps += n
