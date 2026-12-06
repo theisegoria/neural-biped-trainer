@@ -28,10 +28,11 @@ public final class MetricsLog<Record: Codable> {
 
     deinit { close(descriptor) }
 
+    /// Makes the file end at a line boundary: a last line without its newline is kept (newline added) if it is a
+    /// complete record, as `read` would count it, and cut off otherwise.
     private static func cutTornTail(_ fd: Int32, name: String) throws {
         let size = lseek(fd, 0, SEEK_END)
         guard size > 0 else { return }
-        // Walk back from the end to the last newline.
         var end = size
         var byte: UInt8 = 0
         while end > 0 {
@@ -39,8 +40,14 @@ public final class MetricsLog<Record: Codable> {
             if byte == 0x0A { break }
             end -= 1
         }
-        if end < size, ftruncate(fd, end) != 0 {
-            throw BipedError("Could not repair the torn last line of \(name): \(String(cString: strerror(errno))).")
+        guard end < size else { return }
+        var tail = [UInt8](repeating: 0, count: Int(size - end))
+        guard pread(fd, &tail, tail.count, end) == tail.count else { throw BipedError("Could not read \(name).") }
+        if (try? FormatsJSON.decoder().decode(Record.self, from: Data(tail))) != nil {
+            var newline: UInt8 = 0x0A
+            guard write(fd, &newline, 1) == 1 else { throw BipedError("Could not repair the last line of \(name).") }
+        } else if ftruncate(fd, end) != 0 {
+            throw BipedError("Could not remove the torn last line of \(name): \(String(cString: strerror(errno))).")
         }
     }
 

@@ -1,5 +1,9 @@
 import Foundation
+import Testing
 @testable import NeuralBipedKit
+
+/// Every Formats suite is nested here, so `swift test --filter Formats` selects them all.
+@Suite enum FormatsTests {}
 
 /// Shared helpers for the Formats tests: seeded policies, a private scalar reference forward pass, temporary folders.
 enum FormatsTestSupport {

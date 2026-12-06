@@ -9,7 +9,7 @@ import Foundation
 //    4  u32 body count B           8  u32 reward term count R
 //   12  u32 command count K       16  u32 shape count S
 //   20  B body names, then R reward term names: each u16 byte length + UTF-8
-//       S shapes, 44 bytes each: u32 body index, u8 kind (0 capsule, 1 box, 2 sphere), 3 zero bytes,
+//       S shapes, 48 bytes each: u32 body index, u8 kind (0 capsule, 1 box, 2 sphere), 3 zero bytes,
 //       f32 size xyz (capsule: radius, half length, 0; box: half extents; sphere: radius, 0, 0),
 //       f32 local position xyz, f32 local orientation wxyz
 //
@@ -219,7 +219,7 @@ public struct FrameHeader: Sendable, Equatable {
         for shape in shapes where !bodyNames.indices.contains(shape.bodyIndex) {
             throw BipedError("A frame header shape refers to body \(shape.bodyIndex), which does not exist.")
         }
-        var w = WireWriter(capacity: 20 + 44 * shapes.count + 32 * (bodyNames.count + rewardTermNames.count))
+        var w = WireWriter(capacity: 20 + 48 * shapes.count + 32 * (bodyNames.count + rewardTermNames.count))
         w.u8(FramePacketKind.header.rawValue)
         w.u8(FrameWire.version)
         w.u16(0)
@@ -250,7 +250,7 @@ public struct FrameHeader: Sendable, Equatable {
             guard commands <= FrameLimits.maxCommands else { throw FrameWireErrors.limit("commands", commands, FrameLimits.maxCommands) }
             guard shapeCount <= FrameLimits.maxShapes else { throw FrameWireErrors.limit("shapes", shapeCount, FrameLimits.maxShapes) }
             // Each name takes at least its two-byte length: reject impossible counts before allocating.
-            try r.need(2 * (bodies + terms) + 44 * shapeCount)
+            try r.need(2 * (bodies + terms) + 48 * shapeCount)
             var bodyNames: [String] = []
             bodyNames.reserveCapacity(bodies)
             for _ in 0..<bodies { bodyNames.append(try r.name()) }

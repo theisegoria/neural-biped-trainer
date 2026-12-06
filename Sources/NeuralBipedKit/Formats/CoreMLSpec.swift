@@ -95,8 +95,6 @@ enum CoreMLSpec {
         case string = 2
         case float16 = 10
         case float32 = 11
-
-        var milName: String { self == .float16 ? "fp16" : "fp32" }
     }
 
     /// A tensor dimension: fixed, or unknown (flexible batch).

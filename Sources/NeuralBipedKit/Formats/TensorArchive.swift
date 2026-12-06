@@ -249,7 +249,9 @@ public struct TensorArchive: Sendable, Equatable {
     /// Reads an archive, checking magic, version, lengths, checksum and the tensor table before any value is used.
     public init(data: Data) throws {
         let bytes = [UInt8](data)
-        guard bytes.count >= 4 else { throw bytes.isEmpty ? Errors.truncated : Errors.notAnArchive }
+        guard bytes.count >= 4 else {
+            throw Self.magic.starts(with: bytes) ? Errors.truncated : Errors.notAnArchive
+        }
         guard Array(bytes[0..<4]) == Self.magic else { throw Errors.notAnArchive }
         guard bytes.count >= Self.prefixBytes else { throw Errors.truncated }
         func u64(_ at: Int) -> UInt64 { (0..<8).reduce(UInt64(0)) { $0 | UInt64(bytes[at + $1]) << (8 * UInt64($1)) } }

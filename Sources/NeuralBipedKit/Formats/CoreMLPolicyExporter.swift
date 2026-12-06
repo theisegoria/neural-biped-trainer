@@ -5,7 +5,8 @@ import Foundation
 /// `clip((x - mean) * (1 / sqrt(variance + epsilon)), -clip, clip)`.
 ///
 /// Input `observation`: Float32 `[batch, observationCount]`. Output `action`: Float32 `[batch, actionCount]`, in
-/// [-1, 1]. With `.float16` precision the input is cast to Float16 inside the graph, every weight is stored and
+/// [-1, 1]. With a fixed batch both shapes are stated in the model description; with an enumerated or flexible batch
+/// the input lists its allowed shapes and the output's shape is left to the program, as Core ML requires. With `.float16` precision the input is cast to Float16 inside the graph, every weight is stored and
 /// computed in Float16, and the result is cast back, so callers always exchange Float32.
 public enum CoreMLPolicyExporter {
     /// Core ML specification version 8 (macOS 14 / iOS 17), with MIL opset `CoreML7`.
