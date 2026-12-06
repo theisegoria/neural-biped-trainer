@@ -1,0 +1,46 @@
+import Foundation
+
+/// The configuration resolved against a character: step counts, weights in term order, observation offsets. Shared
+/// read-only by every environment.
+struct EnvironmentSettings: Sendable {
+    let configuration: BipedEnvironmentConfiguration
+    let topology: CharacterTopology
+    let layout: ObservationLayout
+    let randomizer: DomainRandomizer?
+    /// Reward weights in `RewardTerm.allCases` order.
+    let weights: [Double]
+    let physicsTimestep: Double
+    let controlTimestep: Double
+    let episodeSteps: Int
+    let commandResampleSteps: Int
+    let pushDurationSteps: Int
+    let gravity: Double
+
+    init(model: MuJoCoModel, roles: CharacterRoles, configuration: BipedEnvironmentConfiguration) throws {
+        try configuration.validate()
+        self.configuration = configuration
+        topology = try CharacterTopology(model: model, roles: roles)
+        layout = ObservationLayout(jointCount: topology.observedJoints.count, actionCount: topology.actuatedJoints.count,
+                                   footCount: topology.footBodies.count)
+        randomizer = configuration.randomization.isIdentity
+            ? nil : DomainRandomizer(original: model, ranges: configuration.randomization)
+        weights = RewardTerm.allCases.map { configuration.rewardWeights[$0.rawValue] ?? 0 }
+        physicsTimestep = model.timestep
+        let dt = model.timestep * Double(configuration.controlDecimation)
+        controlTimestep = dt
+        func steps(_ seconds: Double) -> Int { Self.steps(seconds, controlTimestep: dt) }
+        episodeSteps = steps(configuration.episodeSeconds)
+        commandResampleSteps = steps(configuration.commands.resampleSeconds)
+        pushDurationSteps = steps(configuration.pushes.durationSeconds)
+        let g = model.pointer.pointee.opt.gravity
+        let magnitude = (g.0 * g.0 + g.1 * g.1 + g.2 * g.2).squareRoot()
+        gravity = magnitude > 0 ? magnitude : 9.81
+    }
+
+    /// Whole control steps in `seconds`, at least one.
+    static func steps(_ seconds: Double, controlTimestep: Double) -> Int {
+        max(1, Int((seconds / controlTimestep).rounded()))
+    }
+
+    func controlSteps(_ seconds: Double) -> Int { Self.steps(seconds, controlTimestep: controlTimestep) }
+}
