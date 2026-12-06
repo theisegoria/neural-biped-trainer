@@ -1,7 +1,120 @@
+import Dispatch
 import Foundation
 import NeuralBipedKit
+import Synchronization
 
-/// `neural-biped train`. Placeholder until the command is implemented.
+private let trainUsage = """
+    usage: neural-biped train --run <folder> [--config <run.json>] [--character <name>] [--environments N]
+                              [--budget-steps N] [--budget-minutes N] [--seed N] [--preflight-only] [--resume] [--no-serve]
+
+    Creates the run folder with default settings for the character when no configuration is given, runs the dry run
+    (aborting on a failed check), then trains until an evaluation passes, a budget ends, or the run is stopped.
+    Exit status: 0 passed or finished, 2 stopped by the supervisor, 3 dry run failed, 1 other errors.
+    """
+
+/// `neural-biped train`: run a training job in a run folder, or resume one.
 func trainCommand(arguments: [String]) throws -> Int32 {
-    throw BipedError("'train' is not implemented yet.")
+    var folder: String?, configPath: String?, character: String?
+    var environments: Int?, budgetSteps: Int?, budgetMinutes: Double?, seed: UInt64?
+    var preflightOnly = false, resume = false, serve = true
+    var remaining = arguments[...]
+    func value(_ flag: String) throws -> String {
+        guard let next = remaining.popFirst() else { throw BipedError("\(flag) needs a value.", recovery: trainUsage) }
+        return next
+    }
+    func number<T: LosslessStringConvertible>(_ flag: String, _ type: T.Type) throws -> T {
+        let text = try value(flag)
+        guard let parsed = T(text) else { throw BipedError("\(flag) expects a number, not \"\(text)\".") }
+        return parsed
+    }
+    while let argument = remaining.popFirst() {
+        switch argument {
+        case "--run": folder = try value(argument)
+        case "--config": configPath = try value(argument)
+        case "--character": character = try value(argument)
+        case "--environments": environments = try number(argument, Int.self)
+        case "--budget-steps": budgetSteps = try number(argument, Int.self)
+        case "--budget-minutes": budgetMinutes = try number(argument, Double.self)
+        case "--seed": seed = try number(argument, UInt64.self)
+        case "--preflight-only": preflightOnly = true
+        case "--resume": resume = true
+        case "--no-serve": serve = false
+        case "--help", "-h":
+            print(trainUsage)
+            return 0
+        default: throw BipedError("Unknown option \"\(argument)\".", recovery: trainUsage)
+        }
+    }
+    guard let folder else { throw BipedError("--run <folder> is required.", recovery: trainUsage) }
+    let run = URL(fileURLWithPath: folder).standardizedFileURL
+    let runFile = RunLayout.url(RunLayout.configuration, in: run)
+    let exists = FileManager.default.fileExists(atPath: runFile.path)
+
+    var configuration: RunConfiguration
+    if resume {
+        guard exists else { throw BipedError("There is no run to resume in \(run.path).", recovery: "Start one without --resume.") }
+        guard configPath == nil, character == nil, environments == nil, budgetSteps == nil, budgetMinutes == nil, seed == nil else {
+            throw BipedError("A resumed run keeps its configuration; --config, --character, --environments, --budget-* and --seed "
+                             + "cannot be combined with --resume.", recovery: "Edit run.json instead, or start a new run.")
+        }
+        configuration = try RunConfiguration.read(from: runFile)
+    } else {
+        guard !exists else {
+            throw BipedError("\(run.path) already holds a run.", recovery: "Pass --resume to continue it, or choose another folder.")
+        }
+        if let configPath {
+            configuration = try RunConfiguration.read(from: URL(fileURLWithPath: configPath))
+        } else {
+            configuration = try RunConfiguration.defaults(
+                character: .builtIn(name: character ?? CharacterRegistry.defaultName, options: [:]),
+                environmentCount: environments ?? 64, seed: seed ?? 0, relativeTo: run)
+        }
+        if let environments { configuration.environmentCount = environments }
+        if let budgetSteps { configuration.budget.maximumSamples = budgetSteps }
+        if let budgetMinutes { configuration.budget.maximumMinutes = budgetMinutes }
+        if let seed { configuration.seed = seed }
+    }
+
+    try FileManager.default.createDirectory(at: run, withIntermediateDirectories: true)
+    let log = try RunLog(run: run) { print($0) }
+    log.write("Dry run for \(run.path)…")
+    let report = TrainingRun.preflight(configuration, folder: run)
+    try FormatsJSON.write(report, to: run.appendingPathComponent("preflight.json"))
+    for line in report.summary.split(separator: "\n") { log.write(String(line)) }
+    guard report.outcome != .fail else {
+        log.write("Dry run failed; not training.")
+        return 3
+    }
+    if preflightOnly { return 0 }
+
+    let training = resume ? try TrainingRun.resume(from: run) : try TrainingRun(creating: run, configuration: configuration)
+    // SIGINT and SIGTERM stop the run after a checkpoint; a second signal exits at once.
+    let signals = Atomic<Int>(0)
+    var sources: [any DispatchSourceSignal] = []
+    for number in [SIGINT, SIGTERM] {
+        signal(number, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
+        source.setEventHandler {
+            if signals.add(1, ordering: .relaxed).newValue > 1 { exit(130) }
+            log.write("Signal received: checkpointing and stopping.")
+            training.control.stop()
+        }
+        source.resume()
+        sources.append(source)
+    }
+    defer { sources.forEach { $0.cancel() } }
+    if serve {
+        log.write("Control socket \(RunLayout.controlSocket(for: run).path); viewer socket \(RunLayout.viewerSocket(for: run).path).")
+    }
+    try training.start(serve: serve) { print($0) }
+    switch training.wait() {
+    case .passed, .finished, .stopped:
+        return 0
+    case let .stoppedBySupervisor(diagnosis):
+        FileHandle.standardError.write(Data("Stopped by the supervisor: \(diagnosis)\n".utf8))
+        return 2
+    case let .failed(message):
+        FileHandle.standardError.write(Data("Training failed: \(message)\n".utf8))
+        return 1
+    }
 }
