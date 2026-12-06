@@ -1,0 +1,266 @@
+# Neural Biped Studio — roadmap
+
+Written 2026-12-07 from a build of the repository as cloned (commit `61cc870`) and two read-only audits (app and
+worker). Findings marked *unverified* were read from code by an audit agent and have not been reproduced by a test yet;
+Phase 0 reproduces each one before fixing it.
+
+## Where it stands
+
+It builds and its tests pass (44 Python, 6 Swift), and a worker environment with MPS is set up. But it is a
+prototype in three ways:
+
+- **The trainer probably does not produce a usable policy.** A hidden balance assist pushes and re-orients the pelvis
+  on every step in training and in evaluation, and the exported policy doesn't have it. 48 of the 145 action
+  dimensions do nothing. Timeouts are treated as falls. There is no observation normalisation. With the default single
+  environment, the episode appears never to reset (*unverified*). Most domain-randomisation ranges are never applied.
+- **Throughput is low.** At most 8 environments, stepped by Python threads, with Python lists on the hot path.
+  MuJoCo's batched `rollout` is installed and unused. The Brax/JAX and Core ML paths are stubs.
+- **The app is a shell.** The viewport is a 2D drawing with no depth buffer, anti-aliasing or colour management.
+  Several controls never reach the worker (body, PD gains, policy picker, timeline scrubber). Every button blocks the
+  main thread on a Python subprocess. There are no charts, run history, settings, menus or saved state. Launched from
+  Finder it would treat its own bundle as the repository. The build script copies `.build` into the bundle (139 MB of
+  a 148 MB app).
+
+## What it becomes
+
+**Neural Biped Studio**: a macOS 27 app, in the family of Neural Cloth Studio and Neural Texture Studio, that trains
+physics-based locomotion policies for humanoid characters on a Mac and exports them for game engines. Train, watch it
+learn in a real 3D viewport, evaluate against a fixed test suite, compare runs, export ONNX and Core ML.
+
+## Decisions
+
+1. **Training core: native Swift** (owner, 2026-12-07). No Python in the product. MuJoCo's C library does the physics;
+   the networks, PPO and export are Swift. The Python worker stays in the repository only as a reference until the
+   native trainer matches it, then it is deleted.
+2. **Optimise around Apple silicon** (owner, 2026-12-07): the Neural Engine, and the neural accelerators in the M5 and
+   M6 GPU cores. See "Compute plan" below.
+3. **Name and identity** — open. Recommended: product "Neural Biped Studio", bundle id
+   `io.github.theisegoria.neuralbipedstudio`, repository renamed to `neural-biped-studio`, a licence added (the
+   repository has none; Cloth Studio is Apache 2.0).
+4. **Viewport technology** — open. Recommended: RealityKit through `RealityView`, as Cloth Studio does. Fallback: a
+   Metal 4 renderer if ~100 bodies at 60 Hz are not smooth.
+5. **Scope: more complex bipeds too** (owner, 2026-12-07). The trainer is not tied to the canonical humanoid. The
+   core is written against a character description, and fast, self-correcting training has to hold up as the
+   character gets harder: more joints, fingers and toes, tails or wings, digitigrade legs, heavy or lopsided
+   proportions. The canonical humanoid is the first test character, not the only one.
+
+## Native core
+
+Measured on the dev M5 (2026-12-07) with a throwaway Swift program linking `libmujoco` 3.17 and the project's own
+97-actuator humanoid model: **6,400 physics steps/s on one thread, 28,500 with 10 threads and 60 environments**
+(24,600 with 4 threads, so the performance cores do most of it). At two physics steps per control step that is about
+14,000 control steps/s before policy and observation cost: 100 million samples in roughly two hours. The Python
+worker's rate was not measured; its ceiling is 8 environments on Python threads.
+
+- **Physics:** MuJoCo (Apache 2.0) as the one third-party dependency, built from source into an arm64 XCFramework and
+  wrapped by a small `CMuJoCo` module. Environments are stepped in Swift across a thread pool sized to the performance
+  cores; observation and reward packing is written against raw `mjData` buffers with Accelerate, no per-step
+  allocation.
+- **Model:** the canonical biped JSON is turned into MJCF in Swift (port of `mujoco_model_builder.py`, 576 lines).
+- **Learning:** actor and critic as MPSGraph graphs with Adam, in the pattern of `NeuralClothTrainer`. PPO, GAE,
+  normalisers and the rollout buffer in Swift.
+- **Formats:** checkpoints in a deterministic binary format with a JSON header (as Cloth Studio's models). Export
+  writes Core ML and ONNX directly from Swift; both are small protobuf writers for an MLP, with a parity check against
+  the trainer's own forward pass.
+- **Process model:** training runs in a separate helper process (the `neural-biped` CLI), so a run survives closing
+  the window and a crash in physics cannot take the app down. The app talks to it over XPC or a local socket with
+  typed messages; frames arrive as binary.
+
+## Compute plan for Apple silicon
+
+What is settled by the platform, and what will be decided by benchmark:
+
+- **The Neural Engine runs inference only.** Core ML and Core AI (new in macOS 27) can place a model on it; there is
+  no public API to train on it. So the ANE's roles are: (a) policy inference during rollouts, batched over all
+  environments each control tick; (b) evaluation runs; (c) the exported policy, validated on the ANE in 16-bit
+  floats, since that is how a shipped game would run it.
+- **Rollout inference is a three-way race**, decided per chip by a built-in benchmark: Accelerate/BNNS on the CPU,
+  MPSGraph on the GPU, Core ML on the ANE. For a 64-row batch through a small MLP the CPU may win because it has no
+  dispatch cost; the ANE's advantage grows with batch and network size. If the ANE wins it also frees the
+  performance cores for physics, which is the real bottleneck, so the benchmark measures whole-loop samples per
+  second, not inference in isolation. Using the ANE mid-training means recompiling the policy after each update;
+  that cost is part of the measurement.
+- **Updates run on the GPU** through MPSGraph. That is the public route to the GPU's neural accelerators on M5 and
+  M6; whether MPSGraph, MLX or Metal 4 tensor operations use them best for this workload is *not established* and is
+  a Phase 1 benchmark, not an assumption.
+- **Physics stays on the CPU**, on the performance cores, with efficiency cores left for the app and the encoder.
+- **Unified memory:** rollout buffers are shared CPU/GPU storage, so nothing is copied between collection and update.
+- **Hardware presets** per chip family are generated by the benchmark and stored, not hard-coded. Budgets respect
+  24 GB shared memory and one heavy job at a time.
+
+## Fast, self-correcting training
+
+Owner, 2026-12-07: training should be as fast as possible, and should catch errors quickly and adjust, so a finished
+result arrives sooner. The measure is **time to a policy that passes evaluation**, not samples per second: a run that
+fails at hour three and is restarted by hand is the slowest run there is. Three layers, all in the native core:
+
+**1. Fail in seconds, not hours (before the run).**
+- A dry run before every training job, as Cloth Studio does: build the model, step every environment, run one full
+  update at tiny scale, export and re-import the policy, and check shapes, finiteness and determinism. Any
+  configuration error surfaces here.
+- A configuration check that rejects settings known to fail (a reward weight on a term that doesn't exist, a
+  curriculum stage that can't be reached, a batch that doesn't fit in memory) with the reason and the fix.
+- A physics check on the model: it stands under a zero action, joints are within limits, no initial penetration.
+
+**2. Catch divergence as it starts, and recover without a person (during the run).**
+- A supervisor watches every update for: non-finite losses, gradients or weights; KL beyond its bound; value loss
+  or gradient norm exploding; policy standard deviation collapsing or saturating; actions pinned at their limits;
+  physics instability (MuJoCo warnings, velocities beyond bounds); return or episode length falling off a cliff;
+  samples per second dropping (thermal or memory pressure).
+- Each signal has a graded response: skip the bad minibatch; stop the epoch early (KL); lower the learning rate;
+  **roll back to the last healthy checkpoint** with a smaller step and a fresh optimiser state; reset an unstable
+  environment without poisoning the batch. Every intervention is logged with its cause and shown in the app.
+- Healthy checkpoints are kept on a short rolling window so a rollback costs minutes. Checkpoints are written
+  atomically and a run resumes exactly (weights, optimiser, normalisers, curriculum, random state) after a crash,
+  a quit or a restart.
+- A run that cannot be recovered stops itself early with a diagnosis, instead of spending its budget.
+
+**3. Spend samples where they teach the most (throughout).**
+- The learning rate adapts to measured KL instead of following a fixed schedule.
+- The curriculum advances on measured competence (evaluation, assist off), and steps back when a stage regresses,
+  instead of following a clock.
+- Environments are reset into states the policy fails from, and into reference poses once imitation exists, so time
+  isn't spent re-walking what already works.
+- Mirror symmetry of the humanoid doubles the data per sample.
+- Evaluation runs concurrently on idle cores or the Neural Engine, so the best checkpoint is known continuously and
+  the run **stops as soon as it passes**, not at a fixed step count.
+- Optional, later: several short runs with different seeds or settings in the queue, with the weakest stopped early
+  and their budget given to the strongest.
+
+**Robust results.** The finished policy is held to a robustness suite, not only nominal walking: pushes of graded
+size, friction and mass outside the training range, uneven ground, observation noise and action delay. The export is
+refused or flagged if it fails, and the report ships in the bundle.
+
+**More complex bipeds.** All of the above has to work without hand-tuning per character:
+- Nothing in the core assumes 97 joints or a 442-value observation. Observation and action layouts, reward terms
+  (feet, pelvis, upright axis), mirror symmetry and termination are derived from the character description, and the
+  dry run reports what it derived.
+- Defaults scale with the character: network width, batch size, environment count, PD gains and action scale from
+  joint count, masses and inertias, so a 150-joint character starts from sane settings instead of the humanoid's.
+- The physics check does more work: it finds a stable standing pose, flags joints whose limits or strength make
+  standing impossible, and estimates physics cost per step so the time budget is honest before the run.
+- Harder characters lean on the curriculum: more balance assist at first, annealed on competence; fingers and other
+  non-locomotion joints can start locked or driven by a simple controller and be released in stages.
+- The supervisor's thresholds are relative (to running statistics), not constants tuned on the humanoid.
+- A small zoo of test characters (canonical humanoid, a heavy long-armed one, a digitigrade one, a high-joint-count
+  one with hands) runs the same fixed-seed benchmark, so a speed-up on one that breaks another is caught.
+
+Each mechanism has to earn its place: Phase 1 records time-to-pass with and without it on fixed seeds.
+
+## Phases
+
+Phases 1 and 2–4 touch disjoint code (core and app) and can run in parallel once Phase 0 fixes the contracts.
+
+### Phase 0 — Foundation
+
+- New house layout at the repository root: `Sources/NeuralBipedKit` (physics, environment, training, formats),
+  `Sources/NeuralBipedStudio` (app), `Sources/neural-biped` (CLI and training helper), `Vendor/MuJoCo` (build script
+  and XCFramework), `Tests/`, `UITests/`, `Scripts/`, `docs/`, `project.yml`. Deployment target macOS 27, Swift 6.
+- The Python tree moves to `Reference/` unchanged, with its tests, as the behaviour to match.
+- MuJoCo XCFramework from source, pinned by version and checksum; `CMuJoCo` module; model builder port with a test
+  that the generated MJCF matches the Python builder's output.
+- Environment port with golden tests against the Python environment: same state and action in, same observation and
+  reward out, for the parts being kept. The audit's defects are *not* ported: each gets a failing test in the
+  reference first (to confirm it is real), then the native version is written correctly (auto-reset, truncation
+  versus termination, impulse axis, no silent reward names).
+- Versioned schemas with golden files for status, metrics, frames, checkpoints and the export bundle.
+- CI: build, Swift tests, reference pytest.
+
+### Phase 1 — A trainer that learns
+
+- Native PPO: 97-dimensional action (the joint targets that are applied), tanh-Gaussian head, GAE with bootstrap on
+  truncation, running observation and reward normalisation baked into the exported graph, learning-rate schedule, KL
+  early stop, value normalisation, full seeding.
+- Observations in the root frame; constants and episode-clock inputs removed.
+- Balance assist as an explicit curriculum aid that anneals to zero; evaluation and acceptance always with it off.
+- Rewards: add action-rate, foot-slip, joint-limit and feet-air-time terms; drop the double-support bonus.
+- Domain randomisation applied to the model (mass, motor strength, gains, friction). Terrain as a height field that
+  follows the character.
+- The compute benchmark from the plan above, and the presets it generates.
+- The dry run, the supervisor with rollback, exact resume, competence-based curriculum, adaptive learning rate and
+  stop-on-pass from "Fast, self-correcting training". Fault-injection tests prove each recovery path: a forced NaN,
+  a forced KL spike, a killed process, an unstable environment.
+- A deterministic evaluation suite (fixed seeds, per-stage survival, velocity tracking, energy) that gates promotion.
+- **Exit:** the humanoid walks and turns on flat ground with assist off, reproducibly from a seed, with wall-clock
+  time and samples per second recorded.
+
+### Phase 2 — App architecture
+
+- In `NeuralBipedKit`: a run library (every run on disk, not only `latest`), a project format for saved
+  configurations, and a client for the training helper.
+- The client is an actor: nothing waits on the main thread, the helper outlives the window, errors are typed and
+  kept, and one long-lived channel carries every command.
+- Frames as a compact binary stream with reconnect; the app interpolates to display rate. Rollouts recorded so the
+  timeline can scrub and replay.
+- `@Observable` models split by concern (library, active run, viewport, settings) so a frame update redraws only the
+  viewport.
+- Behavioural tests with a fake helper; the string-matching tests are deleted.
+
+### Phase 3 — Interface redesign
+
+One window, built from system structure so Liquid Glass, toolbar grouping and sidebar behaviour come from the system:
+
+- **Sidebar:** projects and their runs, with state (training, finished, failed), best score and duration. Search, and
+  comparison of selected runs.
+- **Stage:** the 3D viewport fills the detail area on an always-dark backdrop that extends under the sidebar and
+  inspector. Floating glass controls sit over it: transport and scrubber, camera (orbit, pan, zoom, follow), overlay
+  toggles (contacts, centre of mass, target velocity, forces, terrain).
+- **Inspector**, in four tabs: *Setup* (task, rewards, terrain, curriculum, randomisation, optimiser; numeric entry,
+  reset to default, only controls that do something), *Training* (live charts: return, episode length, losses, reward
+  terms, steps per second, time remaining), *Evaluation* (suite results per stage, pass or fail against the gate),
+  *Export* (ONNX and Core ML, validation report, destination).
+- **Run health:** a status item on the stage and a section in *Training* showing the supervisor's state in plain
+  words (healthy, adjusted, rolled back, stopped), the list of interventions with their causes, time to pass so far,
+  and a pre-flight sheet that shows the dry run's checks before a long run starts.
+- **Toolbar:** Train / Pause / Stop as the primary group, then Evaluate, Export, Queue, Inspector. Every item is also
+  a menu command with a shortcut. Controls are enabled by run state.
+- **Other scenes:** Training Queue window; Settings (hardware preset and benchmark, viewport, notifications). No
+  environment setup: the app is self-contained.
+- Shared `Theme` tokens (spacing, radii, chart colours, motion) matching Cloth Studio; light and dark for the chrome;
+  Reduce Motion, Reduce Transparency, VoiceOver labels; completion notifications.
+
+### Phase 4 — Viewport
+
+- Real 3D: capsule and box bodies from the model, shadows, ground and terrain mesh, depth and anti-aliasing.
+- Colour-managed, adapting to the window's screen: SDR on the Studio Display, extended range only where the display
+  has headroom.
+- Follow camera, ghost of the reference motion, side-by-side checkpoints, perturbation by dragging a body.
+- Screenshot and video capture of the viewport.
+
+### Phase 5 — Studio features
+
+- Checkpoint browser with per-checkpoint evaluation; promote, compare, resume from any.
+- Run comparison: overlaid charts and a configuration diff.
+- Training queue with per-job overrides.
+- Export panel showing where the policy runs (CPU, GPU, Neural Engine) and its measured latency on each.
+- A small Swift runtime and one engine sample (Unreal or Godot) that drives a character from an exported bundle.
+- `neural-biped` CLI: `benchmark`, `train`, `evaluate`, `export`, `inspect`.
+
+### Phase 6 — Custom characters and motion imitation
+
+- Character import: a skinned rig from glTF or USD, or MJCF directly. The app proposes collision shapes, joint
+  limits, masses and actuator strengths, and the user corrects them in the viewport before training.
+- Import reference motion (glTF and BVH), retarget onto the character's skeleton, preview in the viewport.
+- Tracking rewards with reference-state initialisation (DeepMimic), then an adversarial motion prior (AMP) for style
+  without frame-exact tracking.
+- A small bundled motion set with clear licensing, so the app trains something good-looking out of the box.
+
+### Phase 7 — Release
+
+- Hardened runtime, Developer ID signing, DMG, notarisation. The bundle holds the app, the helper and the MuJoCo
+  framework; `Reference/` is deleted once the native trainer has passed Phase 1's exit.
+- README, documentation, a UI screenshot tour as a test, sample project, changelog, licence and notices.
+- Rename the GitHub repository and publish.
+
+## Risks
+
+- **Learning quality is research, not engineering.** Phase 1's exit may take several iterations; imitation (Phase 6)
+  is the most reliable route to natural motion and can be pulled forward if pure reward shaping stalls.
+- **The native port is a rewrite of about 9,000 lines of Python**, and the Python trainer is not a trustworthy
+  oracle for learning quality, only for mechanics (model, observation layout, export contract). Golden tests cover
+  the mechanics; learning quality is judged by the evaluation suite alone.
+- **No autodiff framework.** MPSGraph differentiates the networks, but anything outside the graph (advantage
+  estimation, normalisers) is hand-written and needs its own numerical tests.
+- **The ANE may not help rollouts** for networks this small. The plan measures it and uses it where it wins; it is
+  certain to be used for evaluation and for validating the exported policy.
+- **Memory and thermals** on a 24 GB machine limit environment count; the benchmark sets the presets.

@@ -1,0 +1,61 @@
+# Neural Biped Studio — project instructions
+
+## Subagents (owner, 2026-12-07)
+
+- **Subagents in this project run on Opus 5.5 at medium effort** (`model: "opus"`, `effort: "medium"` on every Agent
+  call and every workflow agent). Owner, 2026-12-07: "use opus 5.5 med sub agents. standing rule for the project".
+  This is a project rule and overrides the global "inherit the session's model" default for this repository only.
+- **The main session (Fable 5.2) does orchestration, planning and the difficult problems itself** (owner, 2026-12-07:
+  "opus 5.5 med for sub agents and workflows, you (fable 5.2) for orchestration, planning, and difficult challenges").
+  Delegate well-specified implementation, audits and searches; keep design decisions, integration, review of agent
+  code before it lands, and anything hard in the main session.
+- Every agent prompt carries the usage rules: use the codebase-memory-mcp tools (`search_graph`, `get_code_snippet`,
+  `trace_path`) for code discovery before grep/Read; read only targeted ranges; be economical.
+
+## Product direction (owner, 2026-12-07)
+
+- **macOS 27 native app with a redesigned UI**: "refactor the UI into a beautiful, native macOS 27 UI". Design
+  language follows Neural Cloth Studio and Neural Texture Studio.
+- **Native Swift training core, no Python in the product** (owner chose "Go native Swift" over keeping the Python
+  worker). MuJoCo's C library is the one third-party dependency. The Python worker is reference only.
+- **Optimise around Apple silicon**: "the ANE, plus the neural cores in the M5/M6 chips". The ANE runs inference only
+  (no public training API), so device choices are made by benchmark, not assumed.
+- **Fast, robust, self-correcting training** (owner: "as fast as possible, and quickly catch errors and adjust so it
+  gets finished training results faster"; also robustness of the finished result). The metric is time to a policy
+  that passes evaluation. Training changes are judged against it, with fault-injection tests for recovery paths.
+- **More complex bipeds too** (owner: "on more complex bipeds, too"): nothing in the core may assume the canonical
+  humanoid's joint count or layouts; speed and self-correction are tested on a zoo of harder characters.
+- The plan is `docs/ROADMAP.md`; keep it current when a decision changes.
+
+## Agents write the code (owner, 2026-12-07)
+
+- "for max velocity, you can orchestrate opus 5.5 med agents to write all the code". Implementation goes to Opus 5.5
+  medium agents, each in its own git worktree with explicit file ownership. The main session writes the shared
+  contracts (`Sources/NeuralBipedKit/Core`), reviews every diff, runs the GPU tests, merges into `main`, then deletes
+  the branch and removes the worktree in the same turn.
+- Agents build and run CPU tests. Tests that use the GPU (MPSGraph, Metal) are gated behind the environment variable
+  `NBS_GPU_TESTS=1` and are run by the main session only, one heavy job at a time.
+- Agents never change `Package.swift`, `Sources/NeuralBipedKit/Core`, `CLAUDE.md` or `docs/ROADMAP.md`; they report
+  what they need changed.
+
+## Code discovery
+
+- Index the repository root as project **`neural-biped-studio`** (`index_repository`, mode `fast`). Re-index after
+  merges. The Python reference is under `Reference/tools/evo_motion_trainer`; the indexer skips a folder named
+  `tools`, so index that folder separately as **`neural-biped-reference`** when reading the reference.
+
+## Layout and setup
+
+- Origin: `https://github.com/theisegoria/neural-biped-trainer` (public, `main`). **Commit locally and push to GitHub
+  as work lands** (owner, 2026-12-07: "as you go, commit locally and push publicly to github"). The repository is
+  public: before each push, check the diff for secrets, personal details and machine-specific paths.
+- `Sources/NeuralBipedKit` (library: `Core` contracts, `Character`, `Physics`, `Environment`, `Learning`, `Formats`),
+  `Sources/neural-biped` (CLI and training helper), `Tests/NeuralBipedKitTests` (Swift Testing; fixtures in
+  `Fixtures/`), `Vendor/MuJoCo/CMuJoCo.xcframework` (MuJoCo 3.17.0, arm64, from the official Python wheel;
+  `import CMuJoCo`). Build with `swift build`; test with `swift test`. Deployment target macOS 27, Swift 6 mode.
+- `Reference/tools/evo_motion_trainer`: the original Python worker and SwiftUI app, kept as the behaviour to match
+  for mechanics (model, layouts, export contract), not for learning quality. Run its tests from `Reference/` with
+  the main checkout's environment: `<repo>/.venv/evo_motion_py311/bin/python -m pytest tools/evo_motion_trainer/tests`.
+  The environment is created by `Reference/tools/evo_motion_trainer/scripts/bootstrap_worker_env.sh` (its `ROOT_DIR`
+  now resolves to `Reference/`; the existing `.venv` is at the repository root).
+- `runs/`, `.venv/`, `.build/` and `dist/` are regenerable and are not backed up.

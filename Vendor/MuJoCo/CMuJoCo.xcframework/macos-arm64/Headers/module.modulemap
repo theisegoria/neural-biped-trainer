@@ -1,0 +1,4 @@
+module CMuJoCo {
+    header "mujoco/mujoco.h"
+    export *
+}

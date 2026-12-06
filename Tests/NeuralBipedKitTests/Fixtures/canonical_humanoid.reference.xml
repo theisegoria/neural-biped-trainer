@@ -1,0 +1,470 @@
+<mujoco model="evo_motion_canonical_human_biped_v2_full_humanoid">
+  <option timestep="0.0083333333" gravity="0 0 -9.81" integrator="Euler"/>
+  <default>
+    <joint damping="3.0" armature="0.025" limited="true"/>
+    <geom condim="4" friction="0.95 0.035 0.002" solref="0.012 1.0" solimp="0.92 0.98 0.001"/>
+    <position ctrllimited="true" kp="120"/>
+  </default>
+	  <worldbody>
+	    <light name="key" pos="0 -3 4" dir="0 1 -1"/>
+	    <light name="fill" pos="3 2 3" dir="-1 -1 -1"/>
+	    <geom name="ground" type="plane" size="12 12 0.1" contype="1" conaffinity="2" rgba="0.22 0.25 0.24 1"/>
+	    <geom name="terrain_patch_00" type="box" pos="-0.60 -0.60 -0.055" size="0.28 0.28 0.045" contype="1" conaffinity="2" rgba="0.18 0.22 0.20 1"/>
+	    <geom name="terrain_patch_01" type="box" pos="0.00 -0.60 -0.055" size="0.28 0.28 0.045" contype="1" conaffinity="2" rgba="0.19 0.23 0.21 1"/>
+	    <geom name="terrain_patch_02" type="box" pos="0.60 -0.60 -0.055" size="0.28 0.28 0.045" contype="1" conaffinity="2" rgba="0.20 0.24 0.22 1"/>
+	    <geom name="terrain_patch_03" type="box" pos="-0.60 0.00 -0.055" size="0.28 0.28 0.045" contype="1" conaffinity="2" rgba="0.18 0.22 0.20 1"/>
+	    <geom name="terrain_patch_04" type="box" pos="0.00 0.00 -0.055" size="0.28 0.28 0.045" contype="1" conaffinity="2" rgba="0.19 0.23 0.21 1"/>
+	    <geom name="terrain_patch_05" type="box" pos="0.60 0.00 -0.055" size="0.28 0.28 0.045" contype="1" conaffinity="2" rgba="0.20 0.24 0.22 1"/>
+	    <geom name="terrain_patch_06" type="box" pos="-0.60 0.60 -0.055" size="0.28 0.28 0.045" contype="1" conaffinity="2" rgba="0.18 0.22 0.20 1"/>
+	    <geom name="terrain_patch_07" type="box" pos="0.00 0.60 -0.055" size="0.28 0.28 0.045" contype="1" conaffinity="2" rgba="0.19 0.23 0.21 1"/>
+	    <geom name="terrain_patch_08" type="box" pos="0.60 0.60 -0.055" size="0.28 0.28 0.045" contype="1" conaffinity="2" rgba="0.20 0.24 0.22 1"/>
+	    <body name="root" pos="0.0000 0.0000 0.9523">
+      <freejoint name="root"/>
+      <inertial pos="0 0 0" mass="0.001" diaginertia="0.0001 0.0001 0.0001"/>
+      <body name="pelvis" pos="0.0000 0.0000 0.0000">
+        <joint name="pelvis_flexion" type="hinge" axis="0 1 0" range="-25.000 25.000"/>
+        <joint name="pelvis_abduction" type="hinge" axis="1 0 0" range="-12.000 12.000"/>
+        <geom name="pelvis_to_spine_lower" type="capsule" fromto="0.0000 0.0000 0.0000 0.0000 0.0000 0.1691" size="0.1250" mass="12.0900" contype="0" conaffinity="0"/>
+        <geom name="pelvis_to_left_upper_leg" type="capsule" fromto="0.0000 0.0000 0.0000 -0.1054 0.0000 -0.0356" size="0.0780" mass="4.8360" contype="0" conaffinity="0"/>
+        <geom name="pelvis_to_right_upper_leg" type="capsule" fromto="0.0000 0.0000 0.0000 0.1054 0.0000 -0.0356" size="0.0780" mass="4.8360" contype="0" conaffinity="0"/>
+        <geom name="pelvis_core_contact" type="sphere" size="0.1050" mass="11.0760" contype="2" conaffinity="1"/>
+        <body name="spine_lower" pos="0.0000 0.0000 0.1691">
+          <joint name="spine_lower_flexion" type="hinge" axis="0 1 0" range="-25.000 25.000"/>
+          <joint name="spine_lower_abduction" type="hinge" axis="1 0 0" range="-12.000 12.000"/>
+          <geom name="spine_lower_to_spine_mid" type="capsule" fromto="0.0000 0.0000 0.0000 0.0000 0.0000 0.1335" size="0.1250" mass="12.0900" contype="0" conaffinity="0"/>
+          <body name="spine_mid" pos="0.0000 0.0000 0.1335">
+            <joint name="spine_mid_flexion" type="hinge" axis="0 1 0" range="-25.000 25.000"/>
+            <joint name="spine_mid_abduction" type="hinge" axis="1 0 0" range="-12.000 12.000"/>
+            <geom name="spine_mid_to_spine_upper" type="capsule" fromto="0.0000 0.0000 0.0000 0.0000 0.0000 0.1424" size="0.1400" mass="15.6000" contype="0" conaffinity="0"/>
+            <body name="spine_upper" pos="0.0000 0.0000 0.1424">
+              <joint name="spine_upper_flexion" type="hinge" axis="0 1 0" range="-25.000 25.000"/>
+              <joint name="spine_upper_abduction" type="hinge" axis="1 0 0" range="-12.000 12.000"/>
+              <geom name="spine_upper_to_neck" type="capsule" fromto="0.0000 0.0000 0.0000 0.0000 0.0000 0.1299" size="0.1400" mass="15.6000" contype="0" conaffinity="0"/>
+              <geom name="spine_upper_to_left_clavicle" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0874 -0.0050 0.0267" size="0.0400" mass="0.4000" contype="0" conaffinity="0"/>
+              <geom name="spine_upper_to_right_clavicle" type="capsule" fromto="0.0000 0.0000 0.0000 0.0874 -0.0050 0.0267" size="0.0400" mass="0.4000" contype="0" conaffinity="0"/>
+              <body name="neck" pos="0.0000 0.0000 0.1299">
+                <joint name="neck_flexion" type="hinge" axis="0 1 0" range="-25.000 25.000"/>
+                <joint name="neck_abduction" type="hinge" axis="1 0 0" range="-12.000 12.000"/>
+                <geom name="neck_to_head" type="capsule" fromto="0.0000 0.0000 0.0000 0.0000 0.0120 0.1376" size="0.0900" mass="5.6940" contype="0" conaffinity="0"/>
+                <body name="head" pos="0.0000 0.0120 0.1376">
+                  <joint name="head_flexion" type="hinge" axis="0 1 0" range="-25.000 25.000"/>
+                  <joint name="head_abduction" type="hinge" axis="1 0 0" range="-12.000 12.000"/>
+                  <geom name="head_to_jaw" type="capsule" fromto="0.0000 0.0000 0.0000 0.0000 -0.0500 -0.0600" size="0.0350" mass="0.6240" contype="0" conaffinity="0"/>
+                  <body name="jaw" pos="0.0000 -0.0500 -0.0600">
+                    <joint name="jaw_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                    <geom name="jaw_terminal_contact" type="sphere" size="0.0350" mass="0.6240" contype="0" conaffinity="0"/>
+                  </body>
+                </body>
+              </body>
+              <body name="left_clavicle" pos="-0.0874 -0.0050 0.0267">
+                <joint name="l_clavicle_flexion" type="hinge" axis="0 1 0" range="-70.000 120.000"/>
+                <joint name="l_clavicle_abduction" type="hinge" axis="1 0 0" range="-45.000 45.000"/>
+                <joint name="l_clavicle_twist" type="hinge" axis="0 0 1" range="-55.000 55.000"/>
+                <geom name="left_clavicle_to_left_scapula" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0782 0.0650 -0.0267" size="0.0400" mass="0.4000" contype="0" conaffinity="0"/>
+                <body name="left_scapula" pos="-0.0782 0.0650 -0.0267">
+                  <joint name="l_scapula_flexion" type="hinge" axis="0 1 0" range="-70.000 120.000"/>
+                  <joint name="l_scapula_abduction" type="hinge" axis="1 0 0" range="-45.000 45.000"/>
+                  <joint name="l_scapula_twist" type="hinge" axis="0 0 1" range="-55.000 55.000"/>
+                  <geom name="left_scapula_to_left_upper_arm" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0644 -0.0600 -0.0178" size="0.0550" mass="1.5600" contype="0" conaffinity="0"/>
+                  <body name="left_upper_arm" pos="-0.0644 -0.0600 -0.0178">
+                    <joint name="l_upper_arm_flexion" type="hinge" axis="0 1 0" range="-70.000 120.000"/>
+                    <joint name="l_upper_arm_abduction" type="hinge" axis="1 0 0" range="-45.000 45.000"/>
+                    <joint name="l_upper_arm_twist" type="hinge" axis="0 0 1" range="-55.000 55.000"/>
+                    <geom name="left_upper_arm_to_left_upper_arm_twist" type="capsule" fromto="0.0000 0.0000 0.0000 -0.1601 0.0000 -0.0555" size="0.0480" mass="0.6240" contype="0" conaffinity="0"/>
+                    <body name="left_upper_arm_twist" pos="-0.1601 0.0000 -0.0555">
+                      <joint name="l_upper_arm_twist_flexion" type="hinge" axis="0 1 0" range="-70.000 120.000"/>
+                      <joint name="l_upper_arm_twist_abduction" type="hinge" axis="1 0 0" range="-45.000 45.000"/>
+                      <joint name="l_upper_arm_twist_twist" type="hinge" axis="0 0 1" range="-55.000 55.000"/>
+                      <geom name="left_upper_arm_twist_to_left_lower_arm" type="capsule" fromto="0.0000 0.0000 0.0000 -0.1478 0.0000 -0.0513" size="0.0400" mass="0.7800" contype="0" conaffinity="0"/>
+                      <body name="left_lower_arm" pos="-0.1478 0.0000 -0.0513">
+                        <joint name="l_lower_arm_flexion" type="hinge" axis="0 1 0" range="0.000 145.000"/>
+                        <geom name="left_lower_arm_to_left_lower_arm_twist" type="capsule" fromto="0.0000 0.0000 0.0000 -0.1517 -0.0027 -0.0587" size="0.0330" mass="0.4680" contype="0" conaffinity="0"/>
+                        <body name="left_lower_arm_twist" pos="-0.1517 -0.0027 -0.0587">
+                          <joint name="l_lower_arm_twist_flexion" type="hinge" axis="0 1 0" range="0.000 145.000"/>
+                          <geom name="left_lower_arm_twist_to_left_hand" type="capsule" fromto="0.0000 0.0000 0.0000 -0.1242 -0.0023 -0.0481" size="0.0350" mass="0.2340" contype="0" conaffinity="0"/>
+                          <body name="left_hand" pos="-0.1242 -0.0023 -0.0481">
+                            <joint name="l_hand_flexion" type="hinge" axis="0 1 0" range="-25.000 25.000"/>
+                            <joint name="l_hand_abduction" type="hinge" axis="1 0 0" range="-12.000 12.000"/>
+                            <geom name="left_hand_to_left_thumb_proximal" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0522 -0.0204 -0.0146" size="0.0130" mass="0.0702" contype="0" conaffinity="0"/>
+                            <geom name="left_hand_to_left_index_proximal" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0176 -0.0285 -0.0067" size="0.0100" mass="0.0546" contype="0" conaffinity="0"/>
+                            <geom name="left_hand_to_left_middle_proximal" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0301 -0.0085 -0.0117" size="0.0105" mass="0.0546" contype="0" conaffinity="0"/>
+                            <geom name="left_hand_to_left_ring_proximal" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0279 0.0115 -0.0128" size="0.0095" mass="0.0351" contype="0" conaffinity="0"/>
+                            <geom name="left_hand_to_left_little_proximal" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0335 0.0306 -0.0141" size="0.0085" mass="0.0195" contype="0" conaffinity="0"/>
+                            <geom name="left_hand_to_left_thumb_metacarpal" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0300 -0.0200 -0.0060" size="0.0130" mass="0.0702" contype="0" conaffinity="0"/>
+                            <geom name="left_hand_to_left_index_metacarpal" type="capsule" fromto="0.0000 0.0000 0.0000 0.0100 -0.0280 0.0040" size="0.0100" mass="0.0546" contype="0" conaffinity="0"/>
+                            <geom name="left_hand_to_left_little_metacarpal" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0100 0.0310 -0.0050" size="0.0085" mass="0.0195" contype="0" conaffinity="0"/>
+                            <geom name="left_palm_contact" type="box" pos="0.0000 0.0000 0.0000" size="0.0500 0.0200 0.0700" mass="0.1600" contype="2" conaffinity="1"/>
+                            <body name="left_thumb_proximal" pos="-0.0522 -0.0204 -0.0146">
+                              <joint name="l_thumb_proximal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                              <geom name="left_thumb_proximal_to_left_thumb_middle" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0215 -0.0004 -0.0083" size="0.0130" mass="0.0702" contype="0" conaffinity="0"/>
+                              <body name="left_thumb_middle" pos="-0.0215 -0.0004 -0.0083">
+                                <joint name="l_thumb_middle_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                <geom name="left_thumb_middle_to_left_thumb_distal" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0215 -0.0004 -0.0083" size="0.0130" mass="0.0702" contype="0" conaffinity="0"/>
+                                <body name="left_thumb_distal" pos="-0.0215 -0.0004 -0.0083">
+                                  <joint name="l_thumb_distal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                  <geom name="left_thumb_distal_terminal_contact" type="sphere" size="0.0130" mass="0.0702" contype="0" conaffinity="0"/>
+                                </body>
+                              </body>
+                            </body>
+                            <body name="left_index_proximal" pos="-0.0176 -0.0285 -0.0067">
+                              <joint name="l_index_proximal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                              <geom name="left_index_proximal_to_left_index_middle" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0268 -0.0005 -0.0104" size="0.0100" mass="0.0546" contype="0" conaffinity="0"/>
+                              <body name="left_index_middle" pos="-0.0268 -0.0005 -0.0104">
+                                <joint name="l_index_middle_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                <geom name="left_index_middle_to_left_index_distal" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0268 -0.0005 -0.0104" size="0.0100" mass="0.0546" contype="0" conaffinity="0"/>
+                                <body name="left_index_distal" pos="-0.0268 -0.0005 -0.0104">
+                                  <joint name="l_index_distal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                  <geom name="left_index_distal_terminal_contact" type="sphere" size="0.0100" mass="0.0546" contype="0" conaffinity="0"/>
+                                </body>
+                              </body>
+                            </body>
+                            <body name="left_middle_proximal" pos="-0.0301 -0.0085 -0.0117">
+                              <joint name="l_middle_proximal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                              <geom name="left_middle_proximal_to_left_middle_middle" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0292 -0.0005 -0.0113" size="0.0105" mass="0.0546" contype="0" conaffinity="0"/>
+                              <body name="left_middle_middle" pos="-0.0292 -0.0005 -0.0113">
+                                <joint name="l_middle_middle_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                <geom name="left_middle_middle_to_left_middle_distal" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0292 -0.0005 -0.0113" size="0.0105" mass="0.0546" contype="0" conaffinity="0"/>
+                                <body name="left_middle_distal" pos="-0.0292 -0.0005 -0.0113">
+                                  <joint name="l_middle_distal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                  <geom name="left_middle_distal_terminal_contact" type="sphere" size="0.0105" mass="0.0546" contype="0" conaffinity="0"/>
+                                </body>
+                              </body>
+                            </body>
+                            <body name="left_ring_proximal" pos="-0.0279 0.0115 -0.0128">
+                              <joint name="l_ring_proximal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                              <geom name="left_ring_proximal_to_left_ring_middle" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0271 -0.0005 -0.0105" size="0.0095" mass="0.0351" contype="0" conaffinity="0"/>
+                              <body name="left_ring_middle" pos="-0.0271 -0.0005 -0.0105">
+                                <joint name="l_ring_middle_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                <geom name="left_ring_middle_to_left_ring_distal" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0271 -0.0005 -0.0105" size="0.0095" mass="0.0351" contype="0" conaffinity="0"/>
+                                <body name="left_ring_distal" pos="-0.0271 -0.0005 -0.0105">
+                                  <joint name="l_ring_distal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                  <geom name="left_ring_distal_terminal_contact" type="sphere" size="0.0095" mass="0.0351" contype="0" conaffinity="0"/>
+                                </body>
+                              </body>
+                            </body>
+                            <body name="left_little_proximal" pos="-0.0335 0.0306 -0.0141">
+                              <joint name="l_little_proximal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                              <geom name="left_little_proximal_to_left_little_middle" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0228 -0.0004 -0.0088" size="0.0085" mass="0.0195" contype="0" conaffinity="0"/>
+                              <body name="left_little_middle" pos="-0.0228 -0.0004 -0.0088">
+                                <joint name="l_little_middle_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                <geom name="left_little_middle_to_left_little_distal" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0228 -0.0004 -0.0088" size="0.0085" mass="0.0195" contype="0" conaffinity="0"/>
+                                <body name="left_little_distal" pos="-0.0228 -0.0004 -0.0088">
+                                  <joint name="l_little_distal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                  <geom name="left_little_distal_terminal_contact" type="sphere" size="0.0085" mass="0.0195" contype="0" conaffinity="0"/>
+                                </body>
+                              </body>
+                            </body>
+                            <body name="left_thumb_metacarpal" pos="-0.0300 -0.0200 -0.0060">
+                              <geom name="left_thumb_metacarpal_terminal_contact" type="sphere" size="0.0130" mass="0.0702" contype="0" conaffinity="0"/>
+                            </body>
+                            <body name="left_index_metacarpal" pos="0.0100 -0.0280 0.0040">
+                              <geom name="left_index_metacarpal_terminal_contact" type="sphere" size="0.0100" mass="0.0546" contype="0" conaffinity="0"/>
+                            </body>
+                            <body name="left_middle_metacarpal" pos="0.0000 -0.0080 0.0000">
+                              <geom name="left_middle_metacarpal_terminal_contact" type="sphere" size="0.0105" mass="0.0546" contype="0" conaffinity="0"/>
+                            </body>
+                            <body name="left_ring_metacarpal" pos="0.0000 0.0120 -0.0020">
+                              <geom name="left_ring_metacarpal_terminal_contact" type="sphere" size="0.0095" mass="0.0351" contype="0" conaffinity="0"/>
+                            </body>
+                            <body name="left_little_metacarpal" pos="-0.0100 0.0310 -0.0050">
+                              <geom name="left_little_metacarpal_terminal_contact" type="sphere" size="0.0085" mass="0.0195" contype="0" conaffinity="0"/>
+                            </body>
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+              <body name="right_clavicle" pos="0.0874 -0.0050 0.0267">
+                <joint name="r_clavicle_flexion" type="hinge" axis="0 1 0" range="-70.000 120.000"/>
+                <joint name="r_clavicle_abduction" type="hinge" axis="1 0 0" range="-45.000 45.000"/>
+                <joint name="r_clavicle_twist" type="hinge" axis="0 0 1" range="-55.000 55.000"/>
+                <geom name="right_clavicle_to_right_scapula" type="capsule" fromto="0.0000 0.0000 0.0000 0.0782 0.0650 -0.0267" size="0.0400" mass="0.4000" contype="0" conaffinity="0"/>
+                <body name="right_scapula" pos="0.0782 0.0650 -0.0267">
+                  <joint name="r_scapula_flexion" type="hinge" axis="0 1 0" range="-70.000 120.000"/>
+                  <joint name="r_scapula_abduction" type="hinge" axis="1 0 0" range="-45.000 45.000"/>
+                  <joint name="r_scapula_twist" type="hinge" axis="0 0 1" range="-55.000 55.000"/>
+                  <geom name="right_scapula_to_right_upper_arm" type="capsule" fromto="0.0000 0.0000 0.0000 0.0644 -0.0600 -0.0178" size="0.0550" mass="1.5600" contype="0" conaffinity="0"/>
+                  <body name="right_upper_arm" pos="0.0644 -0.0600 -0.0178">
+                    <joint name="r_upper_arm_flexion" type="hinge" axis="0 1 0" range="-70.000 120.000"/>
+                    <joint name="r_upper_arm_abduction" type="hinge" axis="1 0 0" range="-45.000 45.000"/>
+                    <joint name="r_upper_arm_twist" type="hinge" axis="0 0 1" range="-55.000 55.000"/>
+                    <geom name="right_upper_arm_to_right_upper_arm_twist" type="capsule" fromto="0.0000 0.0000 0.0000 0.1601 0.0000 -0.0555" size="0.0480" mass="0.6240" contype="0" conaffinity="0"/>
+                    <body name="right_upper_arm_twist" pos="0.1601 0.0000 -0.0555">
+                      <joint name="r_upper_arm_twist_flexion" type="hinge" axis="0 1 0" range="-70.000 120.000"/>
+                      <joint name="r_upper_arm_twist_abduction" type="hinge" axis="1 0 0" range="-45.000 45.000"/>
+                      <joint name="r_upper_arm_twist_twist" type="hinge" axis="0 0 1" range="-55.000 55.000"/>
+                      <geom name="right_upper_arm_twist_to_right_lower_arm" type="capsule" fromto="0.0000 0.0000 0.0000 0.1478 0.0000 -0.0513" size="0.0400" mass="0.7800" contype="0" conaffinity="0"/>
+                      <body name="right_lower_arm" pos="0.1478 0.0000 -0.0513">
+                        <joint name="r_lower_arm_flexion" type="hinge" axis="0 1 0" range="0.000 145.000"/>
+                        <geom name="right_lower_arm_to_right_lower_arm_twist" type="capsule" fromto="0.0000 0.0000 0.0000 0.1517 -0.0027 -0.0587" size="0.0330" mass="0.4680" contype="0" conaffinity="0"/>
+                        <body name="right_lower_arm_twist" pos="0.1517 -0.0027 -0.0587">
+                          <joint name="r_lower_arm_twist_flexion" type="hinge" axis="0 1 0" range="0.000 145.000"/>
+                          <geom name="right_lower_arm_twist_to_right_hand" type="capsule" fromto="0.0000 0.0000 0.0000 0.1242 -0.0023 -0.0481" size="0.0350" mass="0.2340" contype="0" conaffinity="0"/>
+                          <body name="right_hand" pos="0.1242 -0.0023 -0.0481">
+                            <joint name="r_hand_flexion" type="hinge" axis="0 1 0" range="-25.000 25.000"/>
+                            <joint name="r_hand_abduction" type="hinge" axis="1 0 0" range="-12.000 12.000"/>
+                            <geom name="right_hand_to_right_thumb_proximal" type="capsule" fromto="0.0000 0.0000 0.0000 0.0522 -0.0204 -0.0146" size="0.0130" mass="0.0702" contype="0" conaffinity="0"/>
+                            <geom name="right_hand_to_right_index_proximal" type="capsule" fromto="0.0000 0.0000 0.0000 0.0376 -0.0285 -0.0067" size="0.0100" mass="0.0546" contype="0" conaffinity="0"/>
+                            <geom name="right_hand_to_right_middle_proximal" type="capsule" fromto="0.0000 0.0000 0.0000 0.0301 -0.0085 -0.0117" size="0.0105" mass="0.0546" contype="0" conaffinity="0"/>
+                            <geom name="right_hand_to_right_ring_proximal" type="capsule" fromto="0.0000 0.0000 0.0000 0.0279 0.0115 -0.0128" size="0.0095" mass="0.0351" contype="0" conaffinity="0"/>
+                            <geom name="right_hand_to_right_little_proximal" type="capsule" fromto="0.0000 0.0000 0.0000 0.0135 0.0306 -0.0141" size="0.0085" mass="0.0195" contype="0" conaffinity="0"/>
+                            <geom name="right_hand_to_right_thumb_metacarpal" type="capsule" fromto="0.0000 0.0000 0.0000 0.0300 -0.0200 -0.0060" size="0.0130" mass="0.0702" contype="0" conaffinity="0"/>
+                            <geom name="right_hand_to_right_index_metacarpal" type="capsule" fromto="0.0000 0.0000 0.0000 0.0100 -0.0280 0.0040" size="0.0100" mass="0.0546" contype="0" conaffinity="0"/>
+                            <geom name="right_hand_to_right_little_metacarpal" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0100 0.0310 -0.0050" size="0.0085" mass="0.0195" contype="0" conaffinity="0"/>
+                            <geom name="right_palm_contact" type="box" pos="0.0000 0.0000 0.0000" size="0.0500 0.0200 0.0700" mass="0.1600" contype="2" conaffinity="1"/>
+                            <body name="right_thumb_proximal" pos="0.0522 -0.0204 -0.0146">
+                              <joint name="r_thumb_proximal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                              <geom name="right_thumb_proximal_to_right_thumb_middle" type="capsule" fromto="0.0000 0.0000 0.0000 0.0215 -0.0004 -0.0083" size="0.0130" mass="0.0702" contype="0" conaffinity="0"/>
+                              <body name="right_thumb_middle" pos="0.0215 -0.0004 -0.0083">
+                                <joint name="r_thumb_middle_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                <geom name="right_thumb_middle_to_right_thumb_distal" type="capsule" fromto="0.0000 0.0000 0.0000 0.0215 -0.0004 -0.0083" size="0.0130" mass="0.0702" contype="0" conaffinity="0"/>
+                                <body name="right_thumb_distal" pos="0.0215 -0.0004 -0.0083">
+                                  <joint name="r_thumb_distal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                  <geom name="right_thumb_distal_terminal_contact" type="sphere" size="0.0130" mass="0.0702" contype="0" conaffinity="0"/>
+                                </body>
+                              </body>
+                            </body>
+                            <body name="right_index_proximal" pos="0.0376 -0.0285 -0.0067">
+                              <joint name="r_index_proximal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                              <geom name="right_index_proximal_to_right_index_middle" type="capsule" fromto="0.0000 0.0000 0.0000 0.0268 -0.0005 -0.0104" size="0.0100" mass="0.0546" contype="0" conaffinity="0"/>
+                              <body name="right_index_middle" pos="0.0268 -0.0005 -0.0104">
+                                <joint name="r_index_middle_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                <geom name="right_index_middle_to_right_index_distal" type="capsule" fromto="0.0000 0.0000 0.0000 0.0268 -0.0005 -0.0104" size="0.0100" mass="0.0546" contype="0" conaffinity="0"/>
+                                <body name="right_index_distal" pos="0.0268 -0.0005 -0.0104">
+                                  <joint name="r_index_distal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                  <geom name="right_index_distal_terminal_contact" type="sphere" size="0.0100" mass="0.0546" contype="0" conaffinity="0"/>
+                                </body>
+                              </body>
+                            </body>
+                            <body name="right_middle_proximal" pos="0.0301 -0.0085 -0.0117">
+                              <joint name="r_middle_proximal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                              <geom name="right_middle_proximal_to_right_middle_middle" type="capsule" fromto="0.0000 0.0000 0.0000 0.0292 -0.0005 -0.0113" size="0.0105" mass="0.0546" contype="0" conaffinity="0"/>
+                              <body name="right_middle_middle" pos="0.0292 -0.0005 -0.0113">
+                                <joint name="r_middle_middle_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                <geom name="right_middle_middle_to_right_middle_distal" type="capsule" fromto="0.0000 0.0000 0.0000 0.0292 -0.0005 -0.0113" size="0.0105" mass="0.0546" contype="0" conaffinity="0"/>
+                                <body name="right_middle_distal" pos="0.0292 -0.0005 -0.0113">
+                                  <joint name="r_middle_distal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                  <geom name="right_middle_distal_terminal_contact" type="sphere" size="0.0105" mass="0.0546" contype="0" conaffinity="0"/>
+                                </body>
+                              </body>
+                            </body>
+                            <body name="right_ring_proximal" pos="0.0279 0.0115 -0.0128">
+                              <joint name="r_ring_proximal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                              <geom name="right_ring_proximal_to_right_ring_middle" type="capsule" fromto="0.0000 0.0000 0.0000 0.0271 -0.0005 -0.0105" size="0.0095" mass="0.0351" contype="0" conaffinity="0"/>
+                              <body name="right_ring_middle" pos="0.0271 -0.0005 -0.0105">
+                                <joint name="r_ring_middle_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                <geom name="right_ring_middle_to_right_ring_distal" type="capsule" fromto="0.0000 0.0000 0.0000 0.0271 -0.0005 -0.0105" size="0.0095" mass="0.0351" contype="0" conaffinity="0"/>
+                                <body name="right_ring_distal" pos="0.0271 -0.0005 -0.0105">
+                                  <joint name="r_ring_distal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                  <geom name="right_ring_distal_terminal_contact" type="sphere" size="0.0095" mass="0.0351" contype="0" conaffinity="0"/>
+                                </body>
+                              </body>
+                            </body>
+                            <body name="right_little_proximal" pos="0.0135 0.0306 -0.0141">
+                              <joint name="r_little_proximal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                              <geom name="right_little_proximal_to_right_little_middle" type="capsule" fromto="0.0000 0.0000 0.0000 0.0228 -0.0004 -0.0088" size="0.0085" mass="0.0195" contype="0" conaffinity="0"/>
+                              <body name="right_little_middle" pos="0.0228 -0.0004 -0.0088">
+                                <joint name="r_little_middle_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                <geom name="right_little_middle_to_right_little_distal" type="capsule" fromto="0.0000 0.0000 0.0000 0.0228 -0.0004 -0.0088" size="0.0085" mass="0.0195" contype="0" conaffinity="0"/>
+                                <body name="right_little_distal" pos="0.0228 -0.0004 -0.0088">
+                                  <joint name="r_little_distal_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                                  <geom name="right_little_distal_terminal_contact" type="sphere" size="0.0085" mass="0.0195" contype="0" conaffinity="0"/>
+                                </body>
+                              </body>
+                            </body>
+                            <body name="right_thumb_metacarpal" pos="0.0300 -0.0200 -0.0060">
+                              <geom name="right_thumb_metacarpal_terminal_contact" type="sphere" size="0.0130" mass="0.0702" contype="0" conaffinity="0"/>
+                            </body>
+                            <body name="right_index_metacarpal" pos="0.0100 -0.0280 0.0040">
+                              <geom name="right_index_metacarpal_terminal_contact" type="sphere" size="0.0100" mass="0.0546" contype="0" conaffinity="0"/>
+                            </body>
+                            <body name="right_middle_metacarpal" pos="0.0000 -0.0080 0.0000">
+                              <geom name="right_middle_metacarpal_terminal_contact" type="sphere" size="0.0105" mass="0.0546" contype="0" conaffinity="0"/>
+                            </body>
+                            <body name="right_ring_metacarpal" pos="0.0000 0.0120 -0.0020">
+                              <geom name="right_ring_metacarpal_terminal_contact" type="sphere" size="0.0095" mass="0.0351" contype="0" conaffinity="0"/>
+                            </body>
+                            <body name="right_little_metacarpal" pos="-0.0100 0.0310 -0.0050">
+                              <geom name="right_little_metacarpal_terminal_contact" type="sphere" size="0.0085" mass="0.0195" contype="0" conaffinity="0"/>
+                            </body>
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+        <body name="left_upper_leg" pos="-0.1054 0.0000 -0.0356">
+          <joint name="l_upper_leg_flexion" type="hinge" axis="0 1 0" range="-70.000 120.000"/>
+          <joint name="l_upper_leg_abduction" type="hinge" axis="1 0 0" range="-45.000 45.000"/>
+          <joint name="l_upper_leg_twist" type="hinge" axis="0 0 1" range="-55.000 55.000"/>
+          <geom name="left_upper_leg_to_left_upper_leg_twist" type="capsule" fromto="0.0000 0.0000 0.0000 0.0114 0.0058 -0.1965" size="0.0780" mass="4.8360" contype="0" conaffinity="0"/>
+          <body name="left_upper_leg_twist" pos="0.0114 0.0058 -0.1965">
+            <joint name="l_upper_leg_twist_flexion" type="hinge" axis="0 1 0" range="-70.000 120.000"/>
+            <joint name="l_upper_leg_twist_abduction" type="hinge" axis="1 0 0" range="-45.000 45.000"/>
+            <joint name="l_upper_leg_twist_twist" type="hinge" axis="0 0 1" range="-55.000 55.000"/>
+            <geom name="left_upper_leg_twist_to_left_lower_leg" type="capsule" fromto="0.0000 0.0000 0.0000 0.0124 0.0062 -0.2129" size="0.0660" mass="2.9640" contype="0" conaffinity="0"/>
+            <body name="left_lower_leg" pos="0.0124 0.0062 -0.2129">
+              <joint name="l_lower_leg_flexion" type="hinge" axis="0 1 0" range="0.000 145.000"/>
+              <geom name="left_lower_leg_to_left_lower_leg_twist" type="capsule" fromto="0.0000 0.0000 0.0000 0.0027 0.0068 -0.2129" size="0.0520" mass="2.1840" contype="0" conaffinity="0"/>
+              <body name="left_lower_leg_twist" pos="0.0027 0.0068 -0.2129">
+                <joint name="l_lower_leg_twist_flexion" type="hinge" axis="0 1 0" range="0.000 145.000"/>
+                <geom name="left_lower_leg_twist_to_left_foot" type="capsule" fromto="0.0000 0.0000 0.0000 0.0024 0.0062 -0.1965" size="0.0430" mass="1.4430" contype="0" conaffinity="0"/>
+                <body name="left_foot" pos="0.0024 0.0062 -0.1965">
+                  <joint name="l_foot_flexion" type="hinge" axis="0 1 0" range="-25.000 25.000"/>
+                  <joint name="l_foot_abduction" type="hinge" axis="1 0 0" range="-12.000 12.000"/>
+                  <geom name="left_foot_to_left_toe" type="capsule" fromto="0.0000 0.0000 0.0000 0.0000 -0.2278 -0.0356" size="0.0440" mass="1.1310" contype="0" conaffinity="0"/>
+                  <geom name="left_heel_contact" type="box" pos="0.0000 -0.0950 -0.0830" size="0.0880 0.0450 0.0240" mass="0.2262" contype="2" conaffinity="1"/>
+                  <geom name="left_midfoot_contact" type="box" pos="0.0000 -0.0100 -0.0830" size="0.0980 0.0500 0.0240" mass="0.3393" contype="2" conaffinity="1"/>
+                  <geom name="left_forefoot_contact" type="box" pos="0.0000 0.0750 -0.0830" size="0.1040 0.0520 0.0240" mass="0.2828" contype="2" conaffinity="1"/>
+                  <site name="left_sole_probe" pos="-0.0150 0.0500 -0.1150" size="0.0150"/>
+                  <body name="left_toe" pos="0.0000 -0.2278 -0.0356">
+                    <joint name="l_toe_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                    <geom name="left_toe_tip_contact" type="sphere" pos="0.0000 0.0200 -0.0220" size="0.0240" mass="0.0700" contype="2" conaffinity="1"/>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+        <body name="right_upper_leg" pos="0.1054 0.0000 -0.0356">
+          <joint name="r_upper_leg_flexion" type="hinge" axis="0 1 0" range="-70.000 120.000"/>
+          <joint name="r_upper_leg_abduction" type="hinge" axis="1 0 0" range="-45.000 45.000"/>
+          <joint name="r_upper_leg_twist" type="hinge" axis="0 0 1" range="-55.000 55.000"/>
+          <geom name="right_upper_leg_to_right_upper_leg_twist" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0114 0.0058 -0.1965" size="0.0780" mass="4.8360" contype="0" conaffinity="0"/>
+          <body name="right_upper_leg_twist" pos="-0.0114 0.0058 -0.1965">
+            <joint name="r_upper_leg_twist_flexion" type="hinge" axis="0 1 0" range="-70.000 120.000"/>
+            <joint name="r_upper_leg_twist_abduction" type="hinge" axis="1 0 0" range="-45.000 45.000"/>
+            <joint name="r_upper_leg_twist_twist" type="hinge" axis="0 0 1" range="-55.000 55.000"/>
+            <geom name="right_upper_leg_twist_to_right_lower_leg" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0124 0.0062 -0.2129" size="0.0660" mass="2.9640" contype="0" conaffinity="0"/>
+            <body name="right_lower_leg" pos="-0.0124 0.0062 -0.2129">
+              <joint name="r_lower_leg_flexion" type="hinge" axis="0 1 0" range="0.000 145.000"/>
+              <geom name="right_lower_leg_to_right_lower_leg_twist" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0027 0.0068 -0.2129" size="0.0520" mass="2.1840" contype="0" conaffinity="0"/>
+              <body name="right_lower_leg_twist" pos="-0.0027 0.0068 -0.2129">
+                <joint name="r_lower_leg_twist_flexion" type="hinge" axis="0 1 0" range="0.000 145.000"/>
+                <geom name="right_lower_leg_twist_to_right_foot" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0024 0.0062 -0.1965" size="0.0430" mass="1.4430" contype="0" conaffinity="0"/>
+                <body name="right_foot" pos="-0.0024 0.0062 -0.1965">
+                  <joint name="r_foot_flexion" type="hinge" axis="0 1 0" range="-25.000 25.000"/>
+                  <joint name="r_foot_abduction" type="hinge" axis="1 0 0" range="-12.000 12.000"/>
+                  <geom name="right_foot_to_right_toe" type="capsule" fromto="0.0000 0.0000 0.0000 0.0000 -0.2278 -0.0356" size="0.0440" mass="1.1310" contype="0" conaffinity="0"/>
+                  <geom name="right_heel_contact" type="box" pos="0.0000 -0.0950 -0.0830" size="0.0880 0.0450 0.0240" mass="0.2262" contype="2" conaffinity="1"/>
+                  <geom name="right_midfoot_contact" type="box" pos="0.0000 -0.0100 -0.0830" size="0.0980 0.0500 0.0240" mass="0.3393" contype="2" conaffinity="1"/>
+                  <geom name="right_forefoot_contact" type="box" pos="0.0000 0.0750 -0.0830" size="0.1040 0.0520 0.0240" mass="0.2828" contype="2" conaffinity="1"/>
+                  <site name="right_sole_probe" pos="0.0150 0.0500 -0.1150" size="0.0150"/>
+                  <body name="right_toe" pos="0.0000 -0.2278 -0.0356">
+                    <joint name="r_toe_flexion" type="hinge" axis="0 1 0" range="-5.000 85.000"/>
+                    <geom name="right_toe_tip_contact" type="sphere" pos="0.0000 0.0200 -0.0220" size="0.0240" mass="0.0700" contype="2" conaffinity="1"/>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="pelvis_flexion_pd" joint="pelvis_flexion" kp="90.0000" ctrlrange="-0.43633 0.43633"/>
+    <position name="pelvis_abduction_pd" joint="pelvis_abduction" kp="64.8000" ctrlrange="-0.20944 0.20944"/>
+    <position name="spine_lower_flexion_pd" joint="spine_lower_flexion" kp="125.0000" ctrlrange="-0.43633 0.43633"/>
+    <position name="spine_lower_abduction_pd" joint="spine_lower_abduction" kp="125.0000" ctrlrange="-0.20944 0.20944"/>
+    <position name="spine_mid_flexion_pd" joint="spine_mid_flexion" kp="125.0000" ctrlrange="-0.43633 0.43633"/>
+    <position name="spine_mid_abduction_pd" joint="spine_mid_abduction" kp="125.0000" ctrlrange="-0.20944 0.20944"/>
+    <position name="spine_upper_flexion_pd" joint="spine_upper_flexion" kp="125.0000" ctrlrange="-0.43633 0.43633"/>
+    <position name="spine_upper_abduction_pd" joint="spine_upper_abduction" kp="125.0000" ctrlrange="-0.20944 0.20944"/>
+    <position name="neck_flexion_pd" joint="neck_flexion" kp="90.0000" ctrlrange="-0.43633 0.43633"/>
+    <position name="neck_abduction_pd" joint="neck_abduction" kp="64.8000" ctrlrange="-0.20944 0.20944"/>
+    <position name="head_flexion_pd" joint="head_flexion" kp="90.0000" ctrlrange="-0.43633 0.43633"/>
+    <position name="head_abduction_pd" joint="head_abduction" kp="64.8000" ctrlrange="-0.20944 0.20944"/>
+    <position name="jaw_flexion_pd" joint="jaw_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="l_clavicle_flexion_pd" joint="l_clavicle_flexion" kp="95.0000" ctrlrange="-1.22173 2.09440"/>
+    <position name="l_clavicle_abduction_pd" joint="l_clavicle_abduction" kp="68.4000" ctrlrange="-0.78540 0.78540"/>
+    <position name="l_clavicle_twist_pd" joint="l_clavicle_twist" kp="55.1000" ctrlrange="-0.95993 0.95993"/>
+    <position name="l_scapula_flexion_pd" joint="l_scapula_flexion" kp="95.0000" ctrlrange="-1.22173 2.09440"/>
+    <position name="l_scapula_abduction_pd" joint="l_scapula_abduction" kp="68.4000" ctrlrange="-0.78540 0.78540"/>
+    <position name="l_scapula_twist_pd" joint="l_scapula_twist" kp="55.1000" ctrlrange="-0.95993 0.95993"/>
+    <position name="l_upper_arm_flexion_pd" joint="l_upper_arm_flexion" kp="95.0000" ctrlrange="-1.22173 2.09440"/>
+    <position name="l_upper_arm_abduction_pd" joint="l_upper_arm_abduction" kp="68.4000" ctrlrange="-0.78540 0.78540"/>
+    <position name="l_upper_arm_twist_pd" joint="l_upper_arm_twist" kp="55.1000" ctrlrange="-0.95993 0.95993"/>
+    <position name="l_upper_arm_twist_flexion_pd" joint="l_upper_arm_twist_flexion" kp="95.0000" ctrlrange="-1.22173 2.09440"/>
+    <position name="l_upper_arm_twist_abduction_pd" joint="l_upper_arm_twist_abduction" kp="68.4000" ctrlrange="-0.78540 0.78540"/>
+    <position name="l_upper_arm_twist_twist_pd" joint="l_upper_arm_twist_twist" kp="55.1000" ctrlrange="-0.95993 0.95993"/>
+    <position name="l_lower_arm_flexion_pd" joint="l_lower_arm_flexion" kp="70.0000" ctrlrange="0.00000 2.53073"/>
+    <position name="l_lower_arm_twist_flexion_pd" joint="l_lower_arm_twist_flexion" kp="70.0000" ctrlrange="0.00000 2.53073"/>
+    <position name="l_hand_flexion_pd" joint="l_hand_flexion" kp="90.0000" ctrlrange="-0.43633 0.43633"/>
+    <position name="l_hand_abduction_pd" joint="l_hand_abduction" kp="64.8000" ctrlrange="-0.20944 0.20944"/>
+    <position name="l_thumb_proximal_flexion_pd" joint="l_thumb_proximal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="l_thumb_middle_flexion_pd" joint="l_thumb_middle_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="l_thumb_distal_flexion_pd" joint="l_thumb_distal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="l_index_proximal_flexion_pd" joint="l_index_proximal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="l_index_middle_flexion_pd" joint="l_index_middle_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="l_index_distal_flexion_pd" joint="l_index_distal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="l_middle_proximal_flexion_pd" joint="l_middle_proximal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="l_middle_middle_flexion_pd" joint="l_middle_middle_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="l_middle_distal_flexion_pd" joint="l_middle_distal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="l_ring_proximal_flexion_pd" joint="l_ring_proximal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="l_ring_middle_flexion_pd" joint="l_ring_middle_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="l_ring_distal_flexion_pd" joint="l_ring_distal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="l_little_proximal_flexion_pd" joint="l_little_proximal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="l_little_middle_flexion_pd" joint="l_little_middle_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="l_little_distal_flexion_pd" joint="l_little_distal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="r_clavicle_flexion_pd" joint="r_clavicle_flexion" kp="95.0000" ctrlrange="-1.22173 2.09440"/>
+    <position name="r_clavicle_abduction_pd" joint="r_clavicle_abduction" kp="68.4000" ctrlrange="-0.78540 0.78540"/>
+    <position name="r_clavicle_twist_pd" joint="r_clavicle_twist" kp="55.1000" ctrlrange="-0.95993 0.95993"/>
+    <position name="r_scapula_flexion_pd" joint="r_scapula_flexion" kp="95.0000" ctrlrange="-1.22173 2.09440"/>
+    <position name="r_scapula_abduction_pd" joint="r_scapula_abduction" kp="68.4000" ctrlrange="-0.78540 0.78540"/>
+    <position name="r_scapula_twist_pd" joint="r_scapula_twist" kp="55.1000" ctrlrange="-0.95993 0.95993"/>
+    <position name="r_upper_arm_flexion_pd" joint="r_upper_arm_flexion" kp="95.0000" ctrlrange="-1.22173 2.09440"/>
+    <position name="r_upper_arm_abduction_pd" joint="r_upper_arm_abduction" kp="68.4000" ctrlrange="-0.78540 0.78540"/>
+    <position name="r_upper_arm_twist_pd" joint="r_upper_arm_twist" kp="55.1000" ctrlrange="-0.95993 0.95993"/>
+    <position name="r_upper_arm_twist_flexion_pd" joint="r_upper_arm_twist_flexion" kp="95.0000" ctrlrange="-1.22173 2.09440"/>
+    <position name="r_upper_arm_twist_abduction_pd" joint="r_upper_arm_twist_abduction" kp="68.4000" ctrlrange="-0.78540 0.78540"/>
+    <position name="r_upper_arm_twist_twist_pd" joint="r_upper_arm_twist_twist" kp="55.1000" ctrlrange="-0.95993 0.95993"/>
+    <position name="r_lower_arm_flexion_pd" joint="r_lower_arm_flexion" kp="70.0000" ctrlrange="0.00000 2.53073"/>
+    <position name="r_lower_arm_twist_flexion_pd" joint="r_lower_arm_twist_flexion" kp="70.0000" ctrlrange="0.00000 2.53073"/>
+    <position name="r_hand_flexion_pd" joint="r_hand_flexion" kp="90.0000" ctrlrange="-0.43633 0.43633"/>
+    <position name="r_hand_abduction_pd" joint="r_hand_abduction" kp="64.8000" ctrlrange="-0.20944 0.20944"/>
+    <position name="r_thumb_proximal_flexion_pd" joint="r_thumb_proximal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="r_thumb_middle_flexion_pd" joint="r_thumb_middle_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="r_thumb_distal_flexion_pd" joint="r_thumb_distal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="r_index_proximal_flexion_pd" joint="r_index_proximal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="r_index_middle_flexion_pd" joint="r_index_middle_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="r_index_distal_flexion_pd" joint="r_index_distal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="r_middle_proximal_flexion_pd" joint="r_middle_proximal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="r_middle_middle_flexion_pd" joint="r_middle_middle_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="r_middle_distal_flexion_pd" joint="r_middle_distal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="r_ring_proximal_flexion_pd" joint="r_ring_proximal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="r_ring_middle_flexion_pd" joint="r_ring_middle_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="r_ring_distal_flexion_pd" joint="r_ring_distal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="r_little_proximal_flexion_pd" joint="r_little_proximal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="r_little_middle_flexion_pd" joint="r_little_middle_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="r_little_distal_flexion_pd" joint="r_little_distal_flexion" kp="55.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="l_upper_leg_flexion_pd" joint="l_upper_leg_flexion" kp="220.0000" ctrlrange="-1.22173 2.09440"/>
+    <position name="l_upper_leg_abduction_pd" joint="l_upper_leg_abduction" kp="220.0000" ctrlrange="-0.78540 0.78540"/>
+    <position name="l_upper_leg_twist_pd" joint="l_upper_leg_twist" kp="220.0000" ctrlrange="-0.95993 0.95993"/>
+    <position name="l_upper_leg_twist_flexion_pd" joint="l_upper_leg_twist_flexion" kp="220.0000" ctrlrange="-1.22173 2.09440"/>
+    <position name="l_upper_leg_twist_abduction_pd" joint="l_upper_leg_twist_abduction" kp="220.0000" ctrlrange="-0.78540 0.78540"/>
+    <position name="l_upper_leg_twist_twist_pd" joint="l_upper_leg_twist_twist" kp="220.0000" ctrlrange="-0.95993 0.95993"/>
+    <position name="l_lower_leg_flexion_pd" joint="l_lower_leg_flexion" kp="205.0000" ctrlrange="0.00000 2.53073"/>
+    <position name="l_lower_leg_twist_flexion_pd" joint="l_lower_leg_twist_flexion" kp="205.0000" ctrlrange="0.00000 2.53073"/>
+    <position name="l_foot_flexion_pd" joint="l_foot_flexion" kp="155.0000" ctrlrange="-0.43633 0.43633"/>
+    <position name="l_foot_abduction_pd" joint="l_foot_abduction" kp="155.0000" ctrlrange="-0.20944 0.20944"/>
+    <position name="l_toe_flexion_pd" joint="l_toe_flexion" kp="70.0000" ctrlrange="-0.08727 1.48353"/>
+    <position name="r_upper_leg_flexion_pd" joint="r_upper_leg_flexion" kp="220.0000" ctrlrange="-1.22173 2.09440"/>
+    <position name="r_upper_leg_abduction_pd" joint="r_upper_leg_abduction" kp="220.0000" ctrlrange="-0.78540 0.78540"/>
+    <position name="r_upper_leg_twist_pd" joint="r_upper_leg_twist" kp="220.0000" ctrlrange="-0.95993 0.95993"/>
+    <position name="r_upper_leg_twist_flexion_pd" joint="r_upper_leg_twist_flexion" kp="220.0000" ctrlrange="-1.22173 2.09440"/>
+    <position name="r_upper_leg_twist_abduction_pd" joint="r_upper_leg_twist_abduction" kp="220.0000" ctrlrange="-0.78540 0.78540"/>
+    <position name="r_upper_leg_twist_twist_pd" joint="r_upper_leg_twist_twist" kp="220.0000" ctrlrange="-0.95993 0.95993"/>
+    <position name="r_lower_leg_flexion_pd" joint="r_lower_leg_flexion" kp="205.0000" ctrlrange="0.00000 2.53073"/>
+    <position name="r_lower_leg_twist_flexion_pd" joint="r_lower_leg_twist_flexion" kp="205.0000" ctrlrange="0.00000 2.53073"/>
+    <position name="r_foot_flexion_pd" joint="r_foot_flexion" kp="155.0000" ctrlrange="-0.43633 0.43633"/>
+    <position name="r_foot_abduction_pd" joint="r_foot_abduction" kp="155.0000" ctrlrange="-0.20944 0.20944"/>
+    <position name="r_toe_flexion_pd" joint="r_toe_flexion" kp="70.0000" ctrlrange="-0.08727 1.48353"/>
+  </actuator>
+</mujoco>

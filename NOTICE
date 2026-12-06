@@ -1,0 +1,9 @@
+Neural Biped Studio
+Copyright 2026 Benjamin Haire.
+
+This product includes MuJoCo (https://github.com/google-deepmind/mujoco), version 3.17.0,
+Copyright DeepMind Technologies Limited, licensed under the Apache License, Version 2.0.
+The library in Vendor/MuJoCo/CMuJoCo.xcframework is the arm64 slice of libmujoco from the
+official `mujoco` 3.17.0 Python wheel, with its install name changed to @rpath/libmujoco.dylib
+and an ad-hoc signature. SHA-256 of the vendored library:
+e24832c4469396c4bdde47f5496eda0797fd6478607b3288ab85bfa6d96f4908
