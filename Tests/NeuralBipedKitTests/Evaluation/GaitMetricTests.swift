@@ -65,7 +65,7 @@ import Testing
         #expect(abs(small.legLength - 0.19) < 1e-9)
         #expect(abs(large.legLength / small.legLength - 1.5) < 1e-9)
         #expect(abs(large.mass / small.mass - 3.375) < 1e-9)
-        let humanoid = try CharacterRegistry.resolve("reference-humanoid")
+        let humanoid = try EvaluationCharacters.resolve("reference-humanoid")
         let scales = try humanoid.gaitScales()
         #expect(scales.legLength > 0.5 * humanoid.nominalHeight && scales.legLength < humanoid.nominalHeight)
     }

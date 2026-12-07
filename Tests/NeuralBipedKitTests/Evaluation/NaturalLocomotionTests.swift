@@ -100,7 +100,7 @@ import Testing
 
     /// On the humanoid the probe picks the shoulder and hip flexion hinges, signed so forward swing is positive.
     @Test func probeFindsTheHumanoidsFlexionJoints() throws {
-        let character = try CharacterRegistry.resolve("humanoid")
+        let character = try EvaluationCharacters.resolve("humanoid")
         let model = try character.makeModel()
         let env = try BipedVectorEnvironment(model: model, roles: character.roles, configuration: character.environment,
                                              environmentCount: 1, threadCount: 1)

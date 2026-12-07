@@ -54,7 +54,7 @@ extension CharacterRoles {
             .map { MirrorPair(left: $0.left, right: $0.right) }
         self.init(rootBody: roles.up.body, footBodies: roles.feet.map(\.body), mirrorPairs: pairs,
                   nominalHeight: roles.standingRootHeight + (upPosition.z - basePosition.z), upAxis: upAxis,
-                  forwardAxis: forwardRoot)
+                  forwardAxis: forwardRoot, upReferenceBody: roles.up.body, upReferenceAxis: upAxis)
     }
 }
 

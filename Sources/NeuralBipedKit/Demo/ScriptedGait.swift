@@ -192,9 +192,12 @@ public final class ScriptedGait {
         let s = sin(phase), c2 = cos(2 * phase)
         // Plausible reward term values for a policy that walks well, in `RewardTerm` order.
         let touchdown = abs(sin(phase)) > 0.995 ? Float(0.12) : 0
-        let rewards: [Float] = [Float(0.9 + 0.04 * c2), Float(0.86 + 0.02 * s), Float(0.985 + 0.01 * c2),
+        var rewards: [Float] = [Float(0.9 + 0.04 * c2), Float(0.86 + 0.02 * s), Float(0.985 + 0.01 * c2),
                                 Float(0.93 + 0.03 * c2), 1, Float(-0.05 - 0.02 * abs(s)), -0.012,
                                 Float(-0.42 - 0.12 * abs(s)), Float(-0.02 - 0.01 * c2), touchdown]
+        // The natural-gait terms that follow have zero weight in a default run, so they report zero.
+        let termCount = Self.rewardTermNames.count
+        rewards = Array(rewards.prefix(termCount)) + Array(repeating: 0, count: max(0, termCount - rewards.count))
         return FramePacket(step: step, time: time, centerOfMass: SIMD3(Float(com[0]), Float(com[1]), Float(com[2])),
                            bodyPositions: positions, bodyOrientations: orientations, contacts: contacts,
                            command: [command.x, command.y, command.z], rewardTerms: rewards)
