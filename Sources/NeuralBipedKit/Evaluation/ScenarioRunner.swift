@@ -79,15 +79,19 @@ struct ScenarioRunner {
                                    environmentCount: scenario.episodes, threadCount: threadCount)
     }
 
-    /// Runs every episode of `scenario` (every push level, for a push scenario).
+    /// Runs every episode of `scenario` (every push level, for a push scenario). With `gait` options (and no push
+    /// levels), it also records each episode's gait and adds the `gait.*` metrics.
     func run(_ scenario: EvaluationScenario, policy: some EvaluationPolicy,
-             recorder: EvaluationRecorder?) throws -> ScenarioMeasurement {
+             recorder: EvaluationRecorder?, gait: GaitAnalysisOptions? = nil) throws -> ScenarioMeasurement {
         guard let levels = scenario.pushLevels else {
-            let total = try runEpisodes(scenario, push: nil, seed: scenario.seed, policy: policy, recorder: recorder)
-            return ScenarioMeasurement(
-                metrics: total.metrics(duration: scenario.durationSeconds, standing: scenario.isStanding,
-                                       scales: scenario.scoreScales),
-                notes: [])
+            let total = try runEpisodes(scenario, push: nil, seed: scenario.seed, policy: policy, recorder: recorder,
+                                        captureGait: gait != nil)
+            var metrics = total.metrics(duration: scenario.durationSeconds, standing: scenario.isStanding,
+                                        scales: scenario.scoreScales)
+            if let gait, let scales = total.gaitScales {
+                metrics.merge(GaitAnalyzer(scales: scales, options: gait).metrics(total.gaitTraces)) { _, new in new }
+            }
+            return ScenarioMeasurement(metrics: metrics, notes: [])
         }
         var total = MetricAccumulator()
         var largest: PushLevel?
@@ -112,7 +116,7 @@ struct ScenarioRunner {
 
     /// Runs `scenario.episodes` episodes side by side for the scenario's duration and sums what they measured.
     func runEpisodes(_ scenario: EvaluationScenario, push: PushLevel?, seed: UInt64, policy: some EvaluationPolicy,
-                     recorder: EvaluationRecorder?) throws -> MetricAccumulator {
+                     recorder: EvaluationRecorder?, captureGait: Bool = false) throws -> MetricAccumulator {
         let env = try makeEnvironment(scenario, push: push)
         guard policy.observationCount == env.observationCount, policy.actionCount == env.actionCount else {
             throw BipedError("The policy takes \(policy.observationCount) observations and gives \(policy.actionCount) actions; "
@@ -138,6 +142,8 @@ struct ScenarioRunner {
         var lived = [Int](repeating: 0, count: count)
         var failed = [Bool](repeating: false, count: count)
         var velocity = [Double](repeating: 0, count: 6)
+        let probe = captureGait ? try GaitProbe(character: character, model: env.instance(0).model, topology: topology) : nil
+        var traces = probe == nil ? [] : [GaitTrace](repeating: GaitTrace(timestep: env.controlTimestep), count: count)
 
         if let recorder {
             try recorder.prepare(model: env.instance(0).model)
@@ -212,6 +218,10 @@ struct ScenarioRunner {
                 }
                 total.limitSamples += limited.count
                 total.measuredSteps += 1
+                if let probe {
+                    traces[e].frames.append(probe.frame(instance, time: Double(step + 1) * env.controlTimestep,
+                                                        actions: actions[(e * actionCount)..<((e + 1) * actionCount)]))
+                }
             }
             previous = actions
             if let recorder, alive[0] {
@@ -226,6 +236,8 @@ struct ScenarioRunner {
             let dx = last[e].x - start[e].x, dy = last[e].y - start[e].y
             total.drift += (dx * dx + dy * dy).squareRoot()
         }
+        total.gaitTraces = traces
+        total.gaitScales = probe?.scales
         return total
     }
 }

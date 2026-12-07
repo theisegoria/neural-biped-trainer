@@ -1,0 +1,101 @@
+import Foundation
+import Testing
+@testable import NeuralBipedKit
+
+@Suite struct GaitMetricTests {
+    /// Every metric of the hand-built walk against its known value.
+    @Test func everyMetricOnAHandBuiltWalk() throws {
+        var gait = SyntheticGait()
+        gait.slipSpeed = 0.01
+        let m = gait.analyze(episodes: 2)
+        func value(_ metric: GaitMetric) throws -> Double { try #require(m[metric], "\(metric) not measured") }
+        func near(_ metric: GaitMetric, _ expected: Double, _ tolerance: Double = 1e-9) throws {
+            let measured = try value(metric)
+            #expect(abs(measured - expected) <= tolerance, "\(metric): \(measured), expected \(expected)")
+        }
+        try near(.strides, 32) // 8 per foot per episode, analysed from the second stride
+        try near(.flightFraction, 0)
+        try near(.froude, gait.speed * gait.speed)
+        try near(.costOfTransport, gait.costOfTransport)
+        try near(.strideFrequency, 1 / gait.strideTime)
+        try near(.strideLength, gait.speed * gait.strideTime)
+        try near(.dutyFactor, 0.6)
+        try near(.doubleSupportFraction, 0.2)
+        try near(.stepLengthAsymmetry, 0)
+        try near(.stepTimeAsymmetry, 0)
+        try near(.stepWidth, gait.stepWidth)
+        // The middle third of a 24-frame swing spans s = 1/3 to 2/3 of the sole's sine arc.
+        try near(.swingClearance, gait.clearance * sin(Double.pi / 3))
+        // 36 stance frames at the slip speed.
+        try near(.stanceSlip, gait.slipSpeed * 36 / Double(gait.framesPerStride) * gait.strideTime)
+        // The sole's downward speed one frame before touchdown (s = 23/24), per sqrt(g L).
+        let swingTime = 0.4 * gait.strideTime
+        try near(.touchdownSpeed, -gait.clearance * .pi * cos(.pi * 23 / 24) / swingTime)
+        try near(.comExcursion, 2 * gait.comAmplitude)
+        // Vertical head acceleration amplitude A (2ω)², RMS amplitude / √2; finite differences shave a little.
+        let omega = 2 * Double.pi / gait.strideTime
+        try near(.headAcceleration, gait.comAmplitude * 4 * omega * omega / 2.squareRoot(), 0.005)
+        try near(.trunkPitchRange, 2 * gait.trunkPitch, 1e-6)
+        try near(.trunkRollRange, 2 * gait.trunkRoll, 1e-6)
+        try near(.armSwing, 2 * gait.shoulderAmplitude, 1e-6)
+        try near(.armLegCoordination, 1, 1e-9)
+        // Second channel at 15 cycles per stride with amplitude a: high fraction a² / (1 + a²).
+        let a = gait.jitterAmplitude
+        try near(.actionJitter, a * a / (1 + a * a), 1e-6)
+        try near(.torqueJitter, a * a / (1 + a * a), 1e-6)
+        try near(.strideTimeVariability, 0, 1e-9)
+    }
+
+    /// The same gait on a character 1.5 times longer (and 3.375 times heavier) measures the same.
+    @Test func normalisedMetricsAreScaleFree() {
+        let base = SyntheticGait()
+        let small = base.analyze(), large = base.scaled(by: 1.5).analyze()
+        #expect(Set(small.keys) == Set(GaitMetric.allCases))
+        #expect(Set(large.keys) == Set(small.keys))
+        for (metric, value) in small {
+            let other = large[metric] ?? .nan
+            #expect(abs(other - value) <= 1e-9 * max(1, abs(value)), "\(metric): \(value) vs \(other)")
+        }
+    }
+
+    @Test func legLengthIsTheHipHeightAndScalesWithTheCharacter() throws {
+        // The box's legs hang from 0.08 below a torso standing at 0.27: hips at 0.19.
+        let small = try StableBox.character().gaitScales()
+        let large = try StableBox.character(scale: 1.5).gaitScales()
+        #expect(abs(small.legLength - 0.19) < 1e-9)
+        #expect(abs(large.legLength / small.legLength - 1.5) < 1e-9)
+        #expect(abs(large.mass / small.mass - 3.375) < 1e-9)
+        let humanoid = try CharacterRegistry.resolve("reference-humanoid")
+        let scales = try humanoid.gaitScales()
+        #expect(scales.legLength > 0.5 * humanoid.nominalHeight && scales.legLength < humanoid.nominalHeight)
+    }
+
+    @Test func armsSwingingWithTheSameLegCorrelateNegatively() {
+        var gait = SyntheticGait()
+        gait.armsWithOppositeLeg = false
+        #expect(abs((gait.analyze()[.armLegCoordination] ?? 0) + 1) < 1e-9)
+        gait.hasArms = false
+        let m = gait.analyze()
+        #expect(m[.armLegCoordination] == nil && m[.armSwing] == nil)
+    }
+
+    @Test func spectrumSplitsPowerAtTheCutoff() {
+        let n = 600, dt = 1.0 / 60
+        let spectrum = GaitSpectrum(count: n, timestep: dt)
+        let slow = (0..<n).map { sin(2 * Double.pi * 1 * Double($0) * dt) }
+        let mixed = (0..<n).map { slow[$0] + 0.5 * sin(2 * Double.pi * 15 * Double($0) * dt) }
+        #expect(spectrum.power(slow, cutoff: 6).highFraction < 1e-12)
+        #expect(abs(spectrum.power(mixed, cutoff: 6).highFraction - 0.2) < 1e-9)
+        #expect(spectrum.power([Double](repeating: 3, count: n), cutoff: 6).highFraction == 0)
+    }
+
+    @Test func helpersHandleDegenerateInput() {
+        #expect(GaitAnalyzer.median([3, 1, 2]) == 2 && GaitAnalyzer.median([4, 1, 2, 3]) == 2.5)
+        #expect(GaitAnalyzer.median([]) == nil)
+        #expect(GaitAnalyzer.asymmetry([[1, 1], []]) == nil)
+        #expect(GaitAnalyzer.correlation([1, 1, 1], [1, 2, 3]) == nil)
+        let analyzer = GaitAnalyzer(scales: GaitScales(legLength: 1, mass: 1, gravity: 9.81))
+        #expect(analyzer.analyze([]) == [.strides: 0])
+        #expect(analyzer.analyze([GaitTrace(timestep: 0.01)]) == [.strides: 0])
+    }
+}

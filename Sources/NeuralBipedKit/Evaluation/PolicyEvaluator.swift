@@ -66,8 +66,15 @@ public struct PolicyEvaluator: PolicyEvaluating {
         let recorder = options.recordingURL.map(EvaluationRecorder.init(url:))
         var results: [EvaluationReport.ScenarioResult] = []
         var details: [EvaluationRun.ScenarioDetail] = []
+        var assessments: [NaturalnessAssessment] = []
         for scenario in scenarios {
-            let measured = try runner.run(scenario, policy: policy, recorder: recorder)
+            let criteria = suite.naturalness.flatMap { $0.applies(to: scenario.name) ? $0 : nil }
+            var measured = try runner.run(scenario, policy: policy, recorder: recorder, gait: criteria?.analysis)
+            let assessment = criteria?.assess(scenario: scenario.name, metrics: measured.metrics)
+            if let assessment {
+                measured.metrics[GaitMetric.naturalnessScoreKey] = assessment.score
+                assessments.append(assessment)
+            }
             let failed = scenario.thresholds.filter { !$0.isMet(by: measured.metrics[$0.metric]) }
             var note = scenario.summary
             let f = EvaluationFormat.number
@@ -80,7 +87,12 @@ public struct PolicyEvaluator: PolicyEvaluating {
                     "\(t.metric) = \(measured.metrics[t.metric].map(f) ?? "not measured"), needs \(t.description)"
                 }.joined(separator: "; ") + "."
             }
-            results.append(.init(name: scenario.name, passed: failed.isEmpty, metrics: measured.metrics, note: note))
+            if let assessment {
+                note += " " + assessment.summary
+                if !assessment.passed { note += " Naturalness failed: " + assessment.failures.joined(separator: "; ") + "." }
+            }
+            let passed = failed.isEmpty && (assessment?.passed ?? true)
+            results.append(.init(name: scenario.name, passed: passed, metrics: measured.metrics, note: note))
             details.append(.init(name: scenario.name, stage: scenario.stage, kind: scenario.kind,
                                  durationSeconds: scenario.durationSeconds, episodes: scenario.episodes,
                                  thresholds: scenario.thresholds, failedThresholds: failed.map(\.description)))
@@ -91,7 +103,8 @@ public struct PolicyEvaluator: PolicyEvaluating {
             / Double(results.count)
         return EvaluationRun(report: report, stage: stage, characterName: character.name, score: score,
                              scenarios: details, notEvaluated: suite.notEvaluated, recording: recording,
-                             elapsedSeconds: (clock.now - started) / .seconds(1))
+                             elapsedSeconds: (clock.now - started) / .seconds(1),
+                             naturalness: suite.naturalness == nil ? nil : assessments)
     }
 
     /// Approximate bytes an evaluation holds at its peak: one MuJoCo model copy and one simulation state per episode
@@ -127,6 +140,9 @@ public struct EvaluationRun: Codable, Sendable, Equatable {
     public var recording: RecordingIndex?
     /// Wall-clock time; the only field that differs between two evaluations of the same policy.
     public var elapsedSeconds: Double
+    /// Each judged scenario's naturalness, when the suite has a naturalness layer; `nil` (and absent from the JSON)
+    /// otherwise.
+    public var naturalness: [NaturalnessAssessment]? = nil
 
     public var passed: Bool { report.passed }
 }

@@ -9,10 +9,13 @@ extension EvaluationSuite {
 
     /// A built-in suite by name, adapted to `character`.
     public static func named(_ name: String, for character: EvaluationCharacter) throws -> EvaluationSuite {
-        guard name == locomotionName else {
-            throw BipedError("There is no built-in evaluation suite named '\(name)'.", recovery: "Use '\(locomotionName)'.")
+        switch name {
+        case locomotionName: return locomotion(for: character)
+        case naturalLocomotionName: return naturalLocomotion(for: character)
+        default:
+            throw BipedError("There is no built-in evaluation suite named '\(name)'.",
+                             recovery: "Use '\(locomotionName)' or '\(naturalLocomotionName)'.")
         }
-        return locomotion(for: character)
     }
 
     /// The default suite, scaled to `character`.

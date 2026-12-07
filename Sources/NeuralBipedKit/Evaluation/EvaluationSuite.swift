@@ -10,12 +10,17 @@ public struct EvaluationSuite: Codable, Sendable, Equatable {
     public var scenarios: [EvaluationScenario]
     /// Conditions the suite would test but cannot yet, with the reason. Reported, never faked.
     public var notEvaluated: [String]
+    /// The naturalness layer: gait metrics, reference bands and a gate for the scenarios it names. `nil` (the
+    /// default) measures and judges no gait, and the suite's reports are exactly those without the layer.
+    public var naturalness: NaturalnessCriteria?
 
-    public init(name: String, stages: [String], scenarios: [EvaluationScenario], notEvaluated: [String] = []) {
+    public init(name: String, stages: [String], scenarios: [EvaluationScenario], notEvaluated: [String] = [],
+                naturalness: NaturalnessCriteria? = nil) {
         self.name = name
         self.stages = stages
         self.scenarios = scenarios
         self.notEvaluated = notEvaluated
+        self.naturalness = naturalness
     }
 
     /// The scenarios of `stage`, or all of them for `nil`. An unknown stage is an error naming the known ones.
@@ -47,6 +52,17 @@ public struct EvaluationSuite: Codable, Sendable, Equatable {
                 guard !levels.isEmpty, levels.allSatisfy({ $0.newtons > 0 }) else {
                     throw fail("scenario \(s.name) needs positive push levels.")
                 }
+            }
+        }
+        if let naturalness {
+            for name in naturalness.scenarios {
+                guard let scenario = scenarios.first(where: { $0.name == name }) else {
+                    throw fail("the naturalness layer names unknown scenario '\(name)'.")
+                }
+                guard scenario.pushLevels == nil else { throw fail("naturalness cannot judge push scenario \(name).") }
+            }
+            guard naturalness.bands.allSatisfy({ !$0.points.isEmpty && $0.tolerance > 0 && $0.weight >= 0 }) else {
+                throw fail("every naturalness band needs points, a positive tolerance and a non-negative weight.")
             }
         }
     }
