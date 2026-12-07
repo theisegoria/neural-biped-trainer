@@ -1,0 +1,205 @@
+import Foundation
+import Testing
+@testable import NeuralBipedKit
+
+/// Whole runs on the GPU: the toy task end to end, fault injection, exact resume and a humanoid smoke run.
+@Suite("Training (GPU)", .serialized, .enabled(if: gpuTestsEnabled, "set NBS_GPU_TESTS=1 to run GPU tests"),
+       .timeLimit(.minutes(3)))
+struct TrainingGPUTests {
+    typealias F = TrainingFixtures
+
+    /// Runs to the end without serving, with `faults` injected first.
+    static func run(_ folder: URL, _ configuration: RunConfiguration, task: CueTask = CueTask(),
+                    evaluator: (any PolicyEvaluating)? = nil, faults: [InjectedFault] = []) throws -> RunOutcome {
+        let run = try TrainingRun(creating: folder, configuration: configuration, task: task, evaluator: evaluator)
+        for fault in faults { run.inject(fault) }
+        try run.start(serve: false)
+        return run.wait()
+    }
+
+    static func resume(_ folder: URL, task: CueTask = CueTask()) throws -> RunOutcome {
+        let run = try TrainingRun.resume(from: folder, task: task)
+        try run.start(serve: false)
+        return run.wait()
+    }
+
+    static func isFinished(_ outcome: RunOutcome) -> Bool {
+        if case .finished = outcome { return true }
+        return false
+    }
+
+    static func latest(_ folder: URL) throws -> Checkpoint {
+        try Checkpoint.read(from: CheckpointStore(run: folder, healthyWindow: 5).latestURL)
+    }
+
+    @Test func toyRunPassesEvaluationAndStopsWhileServing() throws {
+        let folder = F.folder("toy")
+        var configuration = F.cueConfiguration(updates: 300)
+        configuration.evaluation = EvaluationPolicy(everyUpdates: 2)
+        // Passing needs |action| ≥ 0.4 towards a target of ±0.5, which takes some training.
+        let run = try TrainingRun(creating: folder, configuration: configuration, task: CueTask(), evaluator: CueEvaluator(margin: 0.4))
+        try run.start(serve: true)
+
+        let control = try SocketClient(RunLayout.controlSocket(for: folder))
+        #expect(try control.command(.view(environment: 3)).accepted)
+        #expect(try !control.command(.view(environment: 99)).accepted)
+        let viewer = try SocketClient(RunLayout.viewerSocket(for: folder))
+        let packets = viewer.packets(upTo: 3, quiet: 3)
+        #expect(packets.first.map { FramePacketKind.of($0) } == .header)
+        #expect(packets.count >= 2)
+
+        // status.json and metrics.jsonl stay valid while the run writes them.
+        var statusReads = 0
+        while run.outcome == nil {
+            if let status = try? FormatsJSON.read(RunStatus.self, from: RunLayout.url(RunLayout.status, in: folder)) {
+                #expect(status.updateIndex >= 0)
+                statusReads += 1
+            }
+            _ = try F.metrics(folder)
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        let outcome = run.wait()
+        #expect(outcome == .passed)
+        let metrics = try F.metrics(folder)
+        print("Toy run passed after \(metrics.count) updates (\(statusReads) status reads while running).")
+        #expect(metrics.count < 300)
+        #expect(metrics.map(\.updateIndex) == Array(1...metrics.count))
+        let status = try FormatsJSON.read(RunStatus.self, from: RunLayout.url(RunLayout.status, in: folder))
+        #expect(status.state == .finished)
+        let evaluations = RunLayout.url(RunLayout.evaluations, in: folder)
+        #expect(try FormatsJSON.read(EvaluationReport.self, from: evaluations.appendingPathComponent("latest.json")).passed)
+        let store = CheckpointStore(run: folder, healthyWindow: 5)
+        #expect(FileManager.default.fileExists(atPath: store.bestURL.path))
+        #expect(try Self.latest(folder).progress.updatesPerformed == metrics.count)
+        // The run has ended: its sockets are closed and removed.
+        #expect(throws: (any Error).self) { _ = try control.command(.pause) }
+        #expect(!FileManager.default.fileExists(atPath: RunLayout.controlSocket(for: folder).path))
+        #expect(!FileManager.default.fileExists(atPath: RunLayout.viewerSocket(for: folder).path))
+    }
+
+    /// (a) NaN weights roll back to a healthy checkpoint and the run carries on.
+    @Test func nonFiniteWeightsRollBack() throws {
+        let folder = F.folder("nan")
+        let outcome = try Self.run(folder, F.cueConfiguration(updates: 10), faults: [.nonFiniteParameters(afterUpdate: 3)])
+        #expect(Self.isFinished(outcome), "\(outcome)")
+        let interventions = try F.interventions(folder)
+        print("NaN weights:", interventions.map { "\($0.updateIndex) \($0.signal) → \($0.action)" })
+        #expect(interventions.contains { $0.action == "rollback" && $0.updateIndex >= 3 })
+        let latest = try Self.latest(folder)
+        #expect(latest.trainer.parameters.allFinite)
+        #expect(latest.progress.discardedSamples > 0)
+    }
+
+    /// (b) An absurd learning rate is lowered or rolled back.
+    @Test func absurdLearningRateIsCorrected() throws {
+        let folder = F.folder("lr")
+        let outcome = try Self.run(folder, F.cueConfiguration(updates: 14), faults: [.learningRate(50, afterUpdate: 3)])
+        #expect(Self.isFinished(outcome), "\(outcome)")
+        let interventions = try F.interventions(folder)
+        print("Absurd learning rate:", interventions.map { "\($0.updateIndex) \($0.signal) → \($0.action)" })
+        #expect(interventions.contains { ["rollback", "lower-learning-rate"].contains($0.action) && $0.updateIndex >= 3 })
+        let latest = try Self.latest(folder)
+        #expect(latest.trainer.parameters.allFinite)
+        #expect(latest.trainer.learningRate < 50)
+    }
+
+    /// (c) Abandoned mid-update, then resumed: the learner state at the last checkpoint matches an uninterrupted run
+    /// bit for bit, update indices never repeat, and resuming twice from one checkpoint gives identical runs.
+    /// (d) An unreadable `latest` falls back to the newest healthy checkpoint, with an intervention.
+    @Test func abandonedRunsResumeExactlyAndCorruptCheckpointsFallBack() throws {
+        let configuration = F.cueConfiguration(updates: 8, checkpointEvery: 2)
+        let a = F.folder("resume-a"), b = F.folder("resume-b"), c = F.folder("resume-c")
+        #expect(Self.isFinished(try Self.run(a, configuration)))
+
+        let abandoned = try Self.run(b, configuration, faults: [.abandon(afterUpdate: 4)])
+        guard case let .failed(message) = abandoned else {
+            Issue.record("expected the abandoned run to fail, got \(abandoned)")
+            return
+        }
+        #expect(message.contains("abandoned"))
+        let atAbandon = try Self.latest(b)
+        #expect(atAbandon.progress.updatesPerformed == 4)
+        let uninterrupted = try Checkpoint.read(from: CheckpointStore(run: a, healthyWindow: 5).healthyURL(update: 4))
+        #expect(atAbandon.trainer == uninterrupted.trainer) // bit-exact learner state, normalisers and generator
+
+        // C resumes from a copy of A's update-4 checkpoint; B resumes from its own. Both run updates 5...8.
+        try FileManager.default.removeItem(at: c)
+        try FileManager.default.copyItem(at: a, to: c)
+        let storeC = CheckpointStore(run: c, healthyWindow: 5)
+        try FileManager.default.removeItem(at: storeC.latestURL)
+        try FileManager.default.copyItem(at: storeC.healthyURL(update: 4), to: storeC.latestURL)
+        #expect(Self.isFinished(try Self.resume(b)))
+        #expect(Self.isFinished(try Self.resume(c)))
+        let metricsB = try F.metrics(b), metricsC = try F.metrics(c)
+        #expect(metricsB.map(\.updateIndex) == Array(1...8))
+        #expect(metricsC.map(\.updateIndex) == Array(1...8))
+        #expect(metricsB.map(\.policyLoss) == metricsC.map(\.policyLoss))
+        #expect(try Self.latest(b).trainer == Self.latest(c).trainer)
+
+        // (d) Corrupt C's latest and newest healthy checkpoint: it resumes from update 6 and finishes again.
+        let latestData = try Data(contentsOf: storeC.latestURL)
+        try latestData.prefix(100).write(to: storeC.latestURL)
+        try Data().write(to: storeC.healthyURL(update: 8))
+        #expect(Self.isFinished(try Self.resume(c)))
+        let interventions = try F.interventions(c)
+        #expect(interventions.contains { $0.signal == "checkpoint-unreadable" && $0.action == "fallback-checkpoint"
+                && $0.detail.contains("update-000006") })
+        #expect(try F.metrics(c).map(\.updateIndex) == Array(1...8))
+        #expect(try Self.latest(c).progress.updatesPerformed == 8)
+    }
+
+    /// (e) An environment that sometimes produces NaN observations: they are sanitised, noted, and the run goes on.
+    @Test func unstableEnvironmentIsSurvived() throws {
+        let folder = F.folder("unstable")
+        let outcome = try Self.run(folder, F.cueConfiguration(updates: 6), task: CueTask(unstable: true))
+        #expect(Self.isFinished(outcome), "\(outcome)")
+        let interventions = try F.interventions(folder)
+        #expect(interventions.contains { $0.signal == "environment-instability" })
+        #expect(try Self.latest(folder).trainer.parameters.allFinite)
+        #expect(try F.metrics(folder).count == 6)
+    }
+
+    @Test func referenceHumanoidSmoke() throws {
+        let folder = F.folder("humanoid")
+        var configuration = try RunConfiguration.defaults(character: .builtIn(name: "reference-humanoid", options: [:]),
+                                                          environmentCount: 8, threadCount: 4, seed: 1)
+        configuration.ppo.network.actorHidden = [256, 256]
+        configuration.ppo.network.criticHidden = [256, 256]
+        let samplesPerUpdate = configuration.environmentCount * configuration.ppo.stepsPerRollout
+        configuration.budget = RunBudget(maximumSamples: 3 * samplesPerUpdate, maximumMinutes: 2)
+
+        let report = TrainingRun.preflight(configuration, options: PreflightOptions(runUpdate: true, measurementSeconds: 0.5))
+        print(report.summary)
+        #expect(report.outcome != .fail)
+
+        let run = try TrainingRun(creating: folder, configuration: configuration)
+        try run.start(serve: true)
+        let viewer = try SocketClient(RunLayout.viewerSocket(for: folder))
+        let packets = viewer.packets(upTo: 4, quiet: 20)
+        let outcome = run.wait()
+        #expect(Self.isFinished(outcome), "\(outcome)")
+        #expect(packets.first.map { FramePacketKind.of($0) } == .header)
+        let frames = try packets.dropFirst().map { try FramePacket(decoding: $0) }
+        #expect(!frames.isEmpty)
+        let header = try FrameHeader(decoding: try #require(packets.first))
+        #expect(frames.allSatisfy { $0.bodyCount == header.bodyNames.count })
+
+        let metrics = try F.metrics(folder)
+        #expect(metrics.map(\.updateIndex) == [1, 2, 3])
+        if let last = metrics.last {
+            print(String(format: "Humanoid smoke: collection %.0f samples/s, update %.0f samples/s (8 environments, 256-wide)",
+                         last.collectSamplesPerSecond, last.updateSamplesPerSecond))
+        }
+        for name in [RunLayout.configuration, RunLayout.status, RunLayout.log, RunLayout.interventions] {
+            #expect(FileManager.default.fileExists(atPath: RunLayout.url(name, in: folder).path), "\(name)")
+        }
+
+        // Resume with one more update's budget.
+        configuration.budget = RunBudget(maximumSamples: 4 * samplesPerUpdate, maximumMinutes: 2)
+        try configuration.write(to: RunLayout.url(RunLayout.configuration, in: folder))
+        let resumed = try TrainingRun.resume(from: folder)
+        try resumed.start(serve: false)
+        #expect(Self.isFinished(resumed.wait()))
+        #expect(try F.metrics(folder).map(\.updateIndex) == [1, 2, 3, 4])
+    }
+}
