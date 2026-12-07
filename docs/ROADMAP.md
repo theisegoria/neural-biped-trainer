@@ -126,6 +126,17 @@ for 10 s and survives the 8 s walking scenarios, without yet tracking the comman
 - One dry run aborted inside MPSGraph ("multi-device variable handling"); it has not recurred and the cause is
   unknown.
 
+**The figure on the stage is a body, not capsules (2026-12-07).** The stage is told only body names, collision
+shapes and poses. From the first pose it now works out the skeleton (each body's parent is the body whose bone its
+joint is nearest), lays anatomical volumes over the collision shapes (tapered limbs, muscle masses, a trunk, a head,
+hands and feet, all sized from the character's own shapes), blends them into one implicit surface, meshes it
+(surface nets, 6 mm cells; 12 mm in debug builds) and binds each vertex to the bodies near it. Each frame the mesh
+is re-posed on the CPU. A body whose name is not recognised keeps its collision shapes inside the same surface, and
+a character whose bodies cannot be read as one tree is drawn as shapes, as before. The selected body's collision
+shapes glow through the skin. Checked in offscreen renders and in the running app on the built-in humanoid; the
+other built-in characters have not been looked at. The forms are an artist's simplification, not measured anatomy:
+the hands are mittens and the head has no face.
+
 **Compute benchmark, GPU and Neural Engine stages run (2026-12-07, M5, 4 + 6 cores, humanoid, 256×256 network).**
 Another job was using two to three cores throughout, so the absolute numbers are low and vary by up to 40% between
 runs; the ordering did not change between three runs.
@@ -145,7 +156,7 @@ runs; the ordering did not change between three runs.
   its thread count from it; `--threads` overrides it. The environment count is not applied, since it sets the batch
   size. No preset has been saved on the development Mac yet: it should come from a benchmark on a quiet machine.
 
-Not done yet: a full training run that passes evaluation (only smoke runs so far, by the owner's choice); push forces and joint locking from the app; a benchmark on a quiet machine and a saved hardware preset; choosing the preset and running the benchmark from Settings; a skinned body mesh and contact shadows on the stage; an accessibility pass (Reduce Motion, Reduce
+Not done yet: a full training run that passes evaluation (only smoke runs so far, by the owner's choice); push forces and joint locking from the app; a benchmark on a quiet machine and a saved hardware preset; choosing the preset and running the benchmark from Settings; contact shadows on the stage, and fingers, a face and per-side colour on the body mesh; an accessibility pass (Reduce Motion, Reduce
 Transparency, Increase Contrast, keyboard navigation); making the natural preset and realistic humanoid defaults.
 
 ## What it becomes

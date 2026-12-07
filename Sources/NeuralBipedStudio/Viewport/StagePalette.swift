@@ -24,7 +24,10 @@ enum StagePalette {
     static let trail = SIMD3<Float>(0.92, 0.93, 0.96)         // white dots, fading with age
     static let selection = SIMD3<Float>(1.0, 0.86, 0.55)      // warm glow on the selected body
 
-    /// Base colour of a body by side and part.
+    /// The body mesh: a warm, light clay, like a sculptor's figure.
+    static let skin = SIMD3<Float>(0.90, 0.73, 0.63)
+
+    /// Base colour of a collision shape by side and part.
     static func body(side: StageBodySide, part: StageBodyPart) -> SIMD3<Float> {
         let neutral: SIMD3<Float>
         switch part {

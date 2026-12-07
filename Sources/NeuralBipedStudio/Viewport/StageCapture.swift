@@ -46,6 +46,7 @@ final class StageCapture {
         self.texture = texture
         output = try RealityRenderer.CameraOutput(.singleProjection(colorTexture: texture))
         renderer = try RealityRenderer()
+        driver.scene.buildsSkinSynchronously = true
         renderer.entities.append(driver.scene.root)
         renderer.activeCamera = driver.scene.camera
         // The backdrop gradient is written into the texture before each render and kept as the background.

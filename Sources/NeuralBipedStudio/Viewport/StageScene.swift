@@ -2,9 +2,10 @@ import NeuralBipedKit
 import RealityKit
 import simd
 
-/// The RealityKit scene of the stage: camera, a light rig that turns with the view, the ground, one entity per
-/// header shape under one pivot per body, and the overlays. It is built from a `StageScenePlan` and then only has
-/// transforms written into it.
+/// The RealityKit scene of the stage: camera, a light rig that turns with the view, the ground, the figure and the
+/// overlays. The figure is a skin (`StageSkin`): one continuous body mesh, built from the first pose and re-posed
+/// every frame. Until it is ready, and for a character it cannot be built for, the figure is its collision shapes:
+/// one entity per header shape under one pivot per body.
 @MainActor
 final class StageScene {
     let root = Entity()
@@ -24,6 +25,22 @@ final class StageScene {
     private(set) var shapeEntities: [ModelEntity] = []
     private var materials: [MaterialKey: PhysicallyBasedMaterial] = [:]
     private var highlighted: Int?
+
+    /// The body mesh, once built.
+    private(set) var skin: StageSkin?
+    private var skinMesh: LowLevelMesh?
+    private var skinScratch: [simd_float3x3] = []
+    private var skinEntity: ModelEntity?
+    /// Counts figures built, so a skin that finishes after its figure was replaced is dropped.
+    private var figureGeneration = 0
+    private var skinRequested = false
+    /// Build the skin inside `apply(_:)` instead of in the background: for offscreen captures and tests, where the
+    /// first frame must already show it.
+    var buildsSkinSynchronously = false
+    /// Draw the collision shapes instead of the skin.
+    var showsCollisionShapes = false {
+        didSet { if showsCollisionShapes != oldValue { updateFigureVisibility() } }
+    }
     private var lastCamera: StageCamera?
     private var lastGroundCell = SIMD2<Int>(Int.min, Int.min)
 
@@ -107,6 +124,7 @@ final class StageScene {
     /// Builds the figure for a plan, replacing any previous one. Bodies stay hidden until `apply(_:)`.
     func build(_ plan: StageScenePlan) {
         for child in Array(figure.children) { child.removeFromParent() }
+        dropSkin()
         self.plan = plan
         highlighted = nil
         bodyEntities = Array(repeating: nil, count: plan.bodyCount)
@@ -136,6 +154,7 @@ final class StageScene {
     /// Removes the figure (no character).
     func clear() {
         for child in Array(figure.children) { child.removeFromParent() }
+        dropSkin()
         plan = nil
         bodyEntities = []
         shapeEntities = []
@@ -170,20 +189,116 @@ final class StageScene {
             if !e.isEnabled { e.isEnabled = true }
             e.transform = Transform(scale: .one, rotation: pose.orientations[b], translation: pose.positions[b])
         }
+        if skin == nil, !skinRequested, let plan, pose.bodyCount >= plan.bodyCount { requestSkin(plan: plan, pose: pose) }
+        poseSkin(pose)
     }
+
+    // MARK: Skin
+
+    private func dropSkin() {
+        figureGeneration += 1
+        skinRequested = false
+        skin = nil
+        skinMesh = nil
+        skinEntity?.removeFromParent()
+        skinEntity = nil
+    }
+
+    private func requestSkin(plan: StageScenePlan, pose: StagePose) {
+        skinRequested = true
+        if buildsSkinSynchronously {
+            if let built = StageSkin.build(plan: plan, pose: pose) { install(built) }
+            return
+        }
+        let generation = figureGeneration
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let built = StageSkin.build(plan: plan, pose: pose)
+            await MainActor.run {
+                guard let self, let built, self.figureGeneration == generation else { return }
+                self.install(built)
+            }
+        }
+    }
+
+    private func install(_ built: StageSkin) {
+        var descriptor = LowLevelMesh.Descriptor()
+        descriptor.vertexCapacity = built.vertexCount
+        descriptor.indexCapacity = built.indices.count
+        descriptor.indexType = .uint32
+        descriptor.vertexAttributes = [
+            .init(semantic: .position, format: .float3, offset: 0),
+            .init(semantic: .normal, format: .float3, offset: 12),
+        ]
+        descriptor.vertexLayouts = [.init(bufferIndex: 0, bufferStride: StageSkin.vertexStride)]
+        guard let mesh = try? LowLevelMesh(descriptor: descriptor) else { return }
+        mesh.withUnsafeMutableIndices { raw in
+            built.indices.withUnsafeBytes { raw.copyMemory(from: $0) }
+        }
+        // The vertices are written relative to the root body, which the entity follows, so one box about the root
+        // holds the figure in every pose.
+        let reach = SIMD3<Float>(repeating: built.reach * 1.05)
+        mesh.parts.replaceAll([LowLevelMesh.Part(indexCount: built.indices.count, topology: .triangle,
+                                                 bounds: BoundingBox(min: -reach, max: reach))])
+        guard let resource = try? MeshResource(from: mesh) else { return }
+        var material = PhysicallyBasedMaterial()
+        material.baseColor = .init(tint: StagePalette.nsColor(StagePalette.skin))
+        material.roughness = 0.55
+        material.metallic = 0.0
+        let entity = ModelEntity(mesh: resource, materials: [material])
+        entity.name = "skin"
+        entity.components.set(GroundingShadowComponent(castsShadow: true))
+        if let imageLight { entity.components.set(ImageBasedLightReceiverComponent(imageBasedLight: imageLight)) }
+        entity.isEnabled = false
+        figure.addChild(entity)
+        skin = built
+        skinMesh = mesh
+        skinEntity = entity
+        updateFigureVisibility()
+    }
+
+    private func poseSkin(_ pose: StagePose) {
+        guard let skin, let skinMesh, let skinEntity, skin.root < pose.bodyCount, !showsCollisionShapes else { return }
+        let origin = pose.positions[skin.root]
+        skinMesh.withUnsafeMutableBytes(bufferIndex: 0) { skin.write(pose: pose, origin: origin, into: $0, scratch: &skinScratch) }
+        skinEntity.position = origin
+        if !skinEntity.isEnabled { skinEntity.isEnabled = true }
+    }
+
+    /// With the skin shown, the collision shapes are hidden, except those of the selected body, which glow through
+    /// it slightly enlarged.
+    private func updateFigureVisibility() {
+        guard let plan else { return }
+        let skinned = skin != nil && !showsCollisionShapes
+        if !skinned { skinEntity?.isEnabled = false }
+        for (i, s) in plan.shapes.enumerated() {
+            let selected = s.bodyIndex == highlighted
+            shapeEntities[i].isEnabled = !skinned || selected
+            shapeEntities[i].scale = SIMD3(repeating: skinned && selected ? 1.12 : 1)
+            shapeEntities[i].model?.materials = [skinned && selected ? selectionShell : material(side: s.side, part: s.part, selected: selected)]
+        }
+    }
+
+    private lazy var selectionShell: PhysicallyBasedMaterial = {
+        var m = PhysicallyBasedMaterial()
+        m.baseColor = .init(tint: StagePalette.nsColor(StagePalette.selection))
+        m.emissiveColor = .init(color: StagePalette.nsColor(StagePalette.selection))
+        m.emissiveIntensity = 0.6
+        m.roughness = 1.0
+        m.blending = .transparent(opacity: 0.35)
+        return m
+    }()
 
     /// Hides every body until the next pose.
     func hideBodies() {
         for case let e? in bodyEntities where e.isEnabled { e.isEnabled = false }
+        skinEntity?.isEnabled = false
     }
 
     /// Glows the selected body's shapes.
     func highlight(body: Int?) {
-        guard body != highlighted, let plan else { return }
-        for (i, s) in plan.shapes.enumerated() where s.bodyIndex == highlighted || s.bodyIndex == body {
-            shapeEntities[i].model?.materials = [material(side: s.side, part: s.part, selected: s.bodyIndex == body)]
-        }
+        guard body != highlighted, plan != nil else { return }
         highlighted = body
+        updateFigureVisibility()
     }
 
     /// Moves the camera, the light rig and the ground for a camera pose. A no-op when the camera did not change.

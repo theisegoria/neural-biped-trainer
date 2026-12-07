@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import NeuralBipedKit
 import Testing
@@ -42,5 +43,40 @@ import Testing
         try await stage.saveClip(to: folder.appendingPathComponent("clip.mov"), seconds: 1, width: 640, height: 360)
         let clip = try FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent("clip.mov").path)
         #expect((clip[.size] as? Int ?? 0) > 1000)
+    }
+
+    /// The built-in humanoid on the scripted gait, with its body mesh, from three sides and at four moments.
+    @Test func rendersTheHumanoidBody() async throws {
+        let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["NBS_RENDER_FOLDER"]
+            ?? FileManager.default.temporaryDirectory.appendingPathComponent("BodyRenders-\(UUID().uuidString.prefix(8))").path)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        print("Body renders: \(folder.path)")
+        let (header, packets) = try DemoRecording.packets(seed: 1, duration: 4)
+        let stage = StageModel()
+        stage.header = header
+        let capture = try StageCapture(width: 900, height: 1100)
+        let mirror = StageCapture.mirror(of: stage)
+        mirror.showsContacts = false
+        mirror.showsVelocity = false
+        mirror.showsTrail = false
+        func show(_ index: Int) async throws -> CGImage {
+            mirror.frame = packets[min(index, packets.count - 1)]
+            _ = try await capture.render(mirror, dt: 1.0 / 30)
+            return try await capture.render(mirror, dt: 1.0)
+        }
+        _ = try await show(0)
+        for preset in [StageCameraPreset.threeQuarter, .front, .side] {
+            mirror.camera.apply(preset, reduceMotion: true)
+            mirror.camera.distance = 3.1
+            try StageCapture.writePNG(try await show(0), to: folder.appendingPathComponent("stand_\(preset.rawValue).png"))
+        }
+        mirror.camera.apply(.threeQuarter, reduceMotion: true)
+        mirror.camera.distance = 3.1
+        mirror.camera.yaw += .pi
+        try StageCapture.writePNG(try await show(0), to: folder.appendingPathComponent("stand_back.png"))
+        mirror.camera.yaw -= .pi
+        for index in [40, 55, 70] {
+            try StageCapture.writePNG(try await show(index), to: folder.appendingPathComponent("walk_\(index).png"))
+        }
     }
 }

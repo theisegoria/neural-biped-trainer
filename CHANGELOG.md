@@ -3,6 +3,29 @@
 Newest first. Each entry is also published as a GitHub release. Versions before 1.0 are development snapshots:
 they build and pass their tests, but no training run has yet produced a policy that passes evaluation.
 
+## 0.1.0-alpha.2 — 2026-12-07
+
+### New
+
+- **The figure on the stage is a human body instead of capsules and boxes.** The app builds one continuous body
+  mesh for the character (tapered limbs, muscle masses, a trunk, a head, hands and feet) from its collision shapes
+  and joint layout, and moves it with the skeleton every frame. It is sized from the character's own shapes, so
+  other proportions get their own body. A character it cannot read is drawn as its collision shapes, as before.
+  Selecting a body shows its collision shapes glowing through the skin.
+- **README** rewritten for the native app and command-line tool.
+
+### Changed
+
+- **Evaluation tab:** one line per scenario with its score and result, which opens to its measurements. Failed
+  scenarios start open, and the report says how many scenarios passed.
+
+### Known limits
+
+- The body is a sculpted figure, not a scanned human: mitten hands, no face, one colour. Its forms are an artist's
+  simplification of anatomy.
+- It has been checked on the built-in humanoid only, not on the other built-in characters.
+- The limits listed under 0.1.0-alpha.1 still apply, except the README and the primitive-shape figure.
+
 ## 0.1.0-alpha.1 — 2026-12-07
 
 The first snapshot of the native rewrite. The Python worker and the earlier SwiftUI shell are kept under
