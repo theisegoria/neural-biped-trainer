@@ -3,6 +3,30 @@
 Newest first. Each entry is also published as a GitHub release. Versions before 1.0 are development snapshots:
 they build and pass their tests, but no training run has yet produced a policy that passes evaluation.
 
+## Unreleased
+
+### New
+
+- **A test of the mirror maps against the physics** (`MirrorDynamicsTests`). For each built-in humanoid
+  (`humanoid`, `-realistic`, `-minimal`, `-fingered`, `-heavy`) it starts a random asymmetric state and its
+  hand-built mirror image in two environments, airborne, standing and standing with the balance assist, and steps
+  them with an action and its mirror. At every step each body of the image must sit, turn and move as the
+  reflection of its partner, each servo target must be the mirror of its partner's, and the image's observation
+  must equal `mirror.observation` of the original's; a disagreement is reported per body, per action and per
+  observation field. CPU only.
+
+### Measured
+
+- The derived maps pass on all five characters and all three scenarios (also checked over 20 seeds and 20 control
+  steps); none of them has a joint whose mirrored observation is approximate. The test catches a single wrong sign:
+  flipping hip internal rotation fails at the thighs at once and at the root after one step. So the policy's
+  asymmetry after about 500 updates (1 to 1.9 standard deviations per joint) is not caused by wrong mirror maps.
+
+### Known limits
+
+- The test runs the default environment, not the natural-motion options: with muscle actuation the servo-target
+  check does not apply, and the derived observation map has no gait-clock entries.
+
 ## 0.1.0-alpha.4 — 2026-12-07
 
 ### Fixed
