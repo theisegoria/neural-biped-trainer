@@ -9,6 +9,7 @@ let commands: [(name: String, summary: String, run: ([String]) throws -> Int32)]
     ("export", "Write a policy bundle (Core ML, ONNX) from a checkpoint.", exportCommand),
     ("benchmark", "Measure this Mac: physics, inference on CPU, GPU and Neural Engine, updates.", benchmarkCommand),
     ("inspect", "Describe a character, a run folder, a checkpoint or a policy bundle.", inspectCommand),
+    ("demo", "Write demo run folders for every state the app shows, without training.", demoCommand),
 ]
 
 @MainActor func usage() -> String {
