@@ -386,6 +386,8 @@ public final class PPOTrainer {
             }
         }
         minibatch.rows = size * (configuration.mirror == nil ? 1 : 2)
+        // The KL that sets the learning rate and stops an update early is measured on the collected rows only.
+        minibatch.onPolicyRows = size
     }
 
     private func explainedVariance() -> Float {

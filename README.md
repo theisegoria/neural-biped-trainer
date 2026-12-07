@@ -6,7 +6,7 @@ exported to Core ML and ONNX for use in a game or other host.
 
 Everything is Swift. MuJoCo's C library is the only third-party dependency.
 
-> **Status: 0.1.0-alpha.3, a development snapshot.** It builds and its tests pass, but no training run has yet
+> **Status: 0.1.0-alpha.4, a development snapshot.** It builds and its tests pass, but no training run has yet
 > produced a policy that passes evaluation: only 90-second runs have been made, after which the policy stands and
 > stays up but does not yet walk. See [CHANGELOG.md](CHANGELOG.md) for what works and what does not, and
 > [docs/ROADMAP.md](docs/ROADMAP.md) for the plan.

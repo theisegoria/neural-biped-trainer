@@ -4,15 +4,18 @@ import MetalPerformanceShadersGraph
 
 /// What one minibatch update measured, before the update was applied.
 public struct MinibatchDiagnostics: Codable, Sendable, Equatable {
-    /// Clipped surrogate loss, `−mean(min(ρÂ, clip(ρ)Â))` with per-minibatch normalised advantages `Â`.
+    /// Clipped surrogate loss, `−mean(max(min(ρÂ, clip(ρ)Â), c·min(Â, 0)))` with per-minibatch normalised
+    /// advantages `Â` and the dual-clip bound `c` (`ActorCriticGraph.dualClipRatio`).
     public var policyLoss: Float
     /// Mean squared error of the critic against normalised returns (clipped form when configured).
     public var valueLoss: Float
     /// Gaussian entropy of the policy (state-independent).
     public var entropy: Float
-    /// `mean((ρ − 1) − log ρ)`, the low-variance KL(old‖new) estimator.
+    /// `mean((ρ − 1) − log ρ)`, the low-variance KL(old‖new) estimator, over the on-policy rows
+    /// (`Minibatch.onPolicyRows`). A mirrored row's action was not drawn from the policy at the mirrored
+    /// observation, so on those rows the estimator is biased upward by the policy's asymmetry; they are left out.
     public var approximateKL: Float
-    /// Fraction of samples with `|ρ − 1| > clipRange`.
+    /// Fraction of on-policy samples with `|ρ − 1| > clipRange`.
     public var clipFraction: Float
     /// Global gradient norm before clipping.
     public var gradientNorm: Float
@@ -23,15 +26,21 @@ public struct MinibatchDiagnostics: Codable, Sendable, Equatable {
 
 /// Actor and critic MLPs on the GPU (MPSGraph) with the PPO loss and Adam.
 ///
-/// Separate actor and critic networks, a state-independent `logStd` variable, PPO's clipped surrogate, a value
-/// loss on normalised returns (optionally clipped), a Gaussian entropy bonus, global-norm gradient clipping and
-/// per-minibatch advantage normalisation. One `update` call is one minibatch step. If the loss or the gradient
+/// Separate actor and critic networks, a state-independent `logStd` variable, PPO's clipped surrogate (dual-clipped),
+/// a value loss on normalised returns (optionally clipped), a Gaussian entropy bonus, global-norm gradient clipping
+/// and per-minibatch advantage normalisation. One `update` call is one minibatch step. If the loss or the gradient
 /// norm is non-finite, the step is skipped inside the graph: every parameter and Adam moment keeps its value.
 ///
 /// **Single-thread rule:** an instance is not `Sendable`; create and use it on one thread (its owner, normally a
 /// `PPOTrainer`). Each call blocks until the GPU finishes.
 public final class ActorCriticGraph {
     public let configuration: ActorCriticConfiguration
+
+    /// Dual-clip bound `c` (Ye et al., 2020): a sample with a negative advantage stops pulling once its ratio passes
+    /// `c`. Mirrored samples need it: they are scored by the policy at the mirrored observation, which they were not
+    /// drawn from, and their ratios reached 10¹⁰ in a 90-second humanoid run, each such row taking over its
+    /// minibatch's (norm-clipped) step.
+    public static let dualClipRatio: Float = 3
 
     private struct Variable {
         let name: String
@@ -47,9 +56,10 @@ public final class ActorCriticGraph {
     private let optimizerVariables: [Variable]
     private let loaders: [String: (placeholder: MPSGraphTensor, assign: MPSGraphOperation)]
 
-    private let observations, preTanh, oldLogProbabilities, advantages, returns, oldValues: MPSGraphTensor
+    private let observations, preTanh, oldLogProbabilities, advantages, returns, oldValues, onPolicyMask: MPSGraphTensor
     /// Per-call scalars, shape `[1]`. `inverseRowCount` is `1 / rows`: MPSGraph's `mean` has no gradient.
-    private let learningRate, clipRange, inverseRowCount: MPSGraphTensor
+    /// `inverseOnPolicyCount` is `1 / onPolicyRows`.
+    private let learningRate, clipRange, inverseRowCount, inverseOnPolicyCount: MPSGraphTensor
     private let actorMean, value: MPSGraphTensor
     /// `[policyLoss, valueLoss, entropy, approximateKL, clipFraction, gradientNorm, finite, totalLoss]`.
     private let diagnostics: MPSGraphTensor
@@ -59,13 +69,15 @@ public final class ActorCriticGraph {
     private let learningRateBuffer: MTLBuffer
     private let clipRangeBuffer: MTLBuffer
     private let inverseRowCountBuffer: MTLBuffer
+    private let inverseOnPolicyCountBuffer: MTLBuffer
 
     public init(configuration c: ActorCriticConfiguration, parameters: ActorCriticParameters) throws {
         try Self.validate(parameters, against: c)
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
               let lrBuffer = device.makeBuffer(length: 4, options: .storageModeShared),
               let clipBuffer = device.makeBuffer(length: 4, options: .storageModeShared),
-              let rowBuffer = device.makeBuffer(length: 4, options: .storageModeShared) else {
+              let rowBuffer = device.makeBuffer(length: 4, options: .storageModeShared),
+              let onPolicyBuffer = device.makeBuffer(length: 4, options: .storageModeShared) else {
             throw BipedError("No Metal device is available for training.", recovery: "Training needs an Apple silicon GPU.")
         }
         configuration = c
@@ -74,6 +86,7 @@ public final class ActorCriticGraph {
         learningRateBuffer = lrBuffer
         clipRangeBuffer = clipBuffer
         inverseRowCountBuffer = rowBuffer
+        inverseOnPolicyCountBuffer = onPolicyBuffer
         let graph = MPSGraph()
         self.graph = graph
 
@@ -110,6 +123,14 @@ public final class ActorCriticGraph {
         /// Mean over a `[rows, 1]` tensor, as shape `[1]`.
         func meanAll(_ a: MPSGraphTensor) -> MPSGraphTensor {
             mul(graph.reshape(graph.reductionSum(with: a, axes: [0, 1], name: nil), shape: [1], name: nil), inverseRows)
+        }
+        let mask = graph.placeholder(shape: [-1, 1].ns, dataType: .float32, name: "onPolicyMask")
+        onPolicyMask = mask
+        let inverseOnPolicy = graph.placeholder(shape: [1], dataType: .float32, name: "inverseOnPolicyCount")
+        inverseOnPolicyCount = inverseOnPolicy
+        /// Mean over the on-policy rows of a `[rows, 1]` tensor, as shape `[1]`.
+        func meanOnPolicy(_ a: MPSGraphTensor) -> MPSGraphTensor {
+            mul(graph.reshape(graph.reductionSum(with: mul(a, mask), axes: [0, 1], name: nil), shape: [1], name: nil), inverseOnPolicy)
         }
 
         func mlp(_ weights: MLPWeights, prefix: String, _ input: MPSGraphTensor) -> MPSGraphTensor {
@@ -155,7 +176,10 @@ public final class ActorCriticGraph {
                            log(add(scalar(1), exp(graph.negative(with: graph.absolute(with: negTwoU, name: nil), name: nil)))))
         let logTanhDerivative = mul(scalar(2), sub(sub(scalar(0.693_147_2), preTanh), softplus))
         let newLogProbabilities = sumRows(sub(gaussian, logTanhDerivative))
-        let logRatio = sub(newLogProbabilities, oldLogProbabilities)
+        // Capped at e²⁰: beyond `1 + clip` (positive advantage) or the dual-clip bound (negative) a sample passes no
+        // gradient anyway, and `exp` overflows past 88, which would make the whole minibatch non-finite.
+        // (MPSGraph's `minimum` is exact and passes the gradient wherever its inputs differ, as they do below the cap.)
+        let logRatio = graph.minimum(sub(newLogProbabilities, oldLogProbabilities), scalar(20), name: nil)
         let ratio = exp(logRatio)
 
         // Clipped surrogate with per-minibatch normalised advantages.
@@ -165,7 +189,11 @@ public final class ActorCriticGraph {
                                        add(graph.squareRoot(with: advantageVariance, name: nil), scalar(1e-8)))
         let clipped = clamp(ratio, sub(scalar(1), clipRange), add(scalar(1), clipRange))
         let surrogate = tieMinimum(mul(ratio, normalizedAdvantages), mul(clipped, normalizedAdvantages))
-        let policyLoss = graph.negative(with: meanAll(surrogate), name: nil)
+        // Dual clip: with a negative advantage the clipped surrogate is `ρÂ` for any `ρ > 1 + clip`, so its gradient
+        // grows without bound with the ratio. The objective is held at `c·Â` beyond `ρ = c`; with a positive
+        // advantage the floor is 0, which the surrogate never goes below.
+        let dualFloor = mul(scalar(Self.dualClipRatio), tieMinimum(normalizedAdvantages, scalar(0)))
+        let policyLoss = graph.negative(with: meanAll(tieMaximum(surrogate, dualFloor)), name: nil)
 
         // Critic on normalised returns.
         let predicted = mlp(parameters.critic, prefix: "critic", observations)
@@ -182,9 +210,9 @@ public final class ActorCriticGraph {
                           scalar(Float(A) * (0.5 + TanhGaussian.logSquareRootTwoPi)))
         let totalLoss = sub(add(policyLoss, mul(scalar(c.valueLossCoefficient), valueLoss)),
                             mul(scalar(c.entropyCoefficient), entropy))
-        let approximateKL = meanAll(sub(sub(ratio, scalar(1)), logRatio))
-        let clipFraction = meanAll(graph.cast(graph.greaterThan(graph.absolute(with: sub(ratio, scalar(1)), name: nil),
-                                                                clipRange, name: nil), to: .float32, name: "clipped"))
+        let approximateKL = meanOnPolicy(sub(sub(ratio, scalar(1)), logRatio))
+        let clipFraction = meanOnPolicy(graph.cast(graph.greaterThan(graph.absolute(with: sub(ratio, scalar(1)), name: nil),
+                                                                     clipRange, name: nil), to: .float32, name: "clipped"))
 
         // Gradients, global norm, clip, finiteness guard, Adam.
         let gradientMap = graph.gradients(of: totalLoss, with: parameterList.map(\.tensor), name: nil)
@@ -260,15 +288,20 @@ public final class ActorCriticGraph {
             buffer.contents().storeBytes(of: value, as: Float.self)
             return MPSGraphTensorData(buffer, shape: [1], dataType: .float32)
         }
+        let onPolicyRows = min(batch.onPolicyRows ?? r, r)
+        let mask = batch.onPolicyMaskBuffer.contents().assumingMemoryBound(to: Float.self)
+        for i in 0..<r { mask[i] = i < onPolicyRows ? 1 : 0 }
         return [observations: data(batch.observationBuffer, configuration.observationCount),
                 preTanh: data(batch.preTanhBuffer, configuration.actionCount),
                 oldLogProbabilities: data(batch.oldLogProbabilityBuffer, 1),
                 advantages: data(batch.advantageBuffer, 1),
                 returns: data(batch.returnBuffer, 1),
                 oldValues: data(batch.oldValueBuffer, 1),
+                onPolicyMask: data(batch.onPolicyMaskBuffer, 1),
                 learningRate: scalar(learningRateBuffer, lr),
                 clipRange: scalar(clipRangeBuffer, clip),
-                inverseRowCount: scalar(inverseRowCountBuffer, 1 / Float(r))]
+                inverseRowCount: scalar(inverseRowCountBuffer, 1 / Float(r)),
+                inverseOnPolicyCount: scalar(inverseOnPolicyCountBuffer, 1 / Float(onPolicyRows))]
     }
 
     /// One PPO step on `batch`: measures the diagnostics at the current parameters, then applies one clipped-gradient

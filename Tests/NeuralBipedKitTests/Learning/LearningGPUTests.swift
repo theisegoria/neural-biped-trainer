@@ -162,6 +162,66 @@ struct LearningGPUTests {
         #expect(checked == 60)
     }
 
+    /// The KL and clip fraction count only the on-policy rows. Mirrored rows are scored by the policy at the mirrored
+    /// observation but were not drawn from it, so their ratios move far more than the policy does; in a 90-second
+    /// humanoid run they made the measured KL 18 times the on-policy KL and drove the learning rate to its floor.
+    @Test func klAndClipFractionCountOnlyTheOnPolicyRows() throws {
+        let graph = try Self.graph(observations: 6, actions: 3, hidden: [16])
+        let rows = 64, half = rows / 2
+        let batch = try Self.randomMinibatch(graph, rows: rows, seed: 11)
+        let p = graph.parameters()
+        let policy = PolicyInference(snapshot: PolicySnapshot(actor: p.actor, observationNormalizer: .identity(count: 6, clip: 100),
+                                                              logStd: p.logStd), capacity: rows)
+        var current = [Float](repeating: 0, count: rows)
+        policy.logProbabilities(observations: Array(batch.observations.prefix(rows * 6)),
+                                preTanh: Array(batch.preTanhActions.prefix(rows * 3)), count: rows, into: &current)
+        // The first half is the policy's own: ratio 1. The second half disagrees by a factor e: ratio e, KL e − 2.
+        for r in 0..<rows { batch.oldLogProbabilities[r] = current[r] - (r < half ? 0 : 1) }
+
+        let everyRow = graph.evaluate(batch, clipRange: 0.2).0
+        #expect(abs(everyRow.approximateKL - (expf(1) - 2) / 2) < 1e-3, "all rows: KL \(everyRow.approximateKL)")
+        #expect(abs(everyRow.clipFraction - 0.5) < 1e-6)
+
+        batch.onPolicyRows = half
+        let onPolicy = graph.evaluate(batch, clipRange: 0.2).0
+        #expect(abs(onPolicy.approximateKL) < 1e-5, "on-policy rows: KL \(onPolicy.approximateKL)")
+        #expect(onPolicy.clipFraction == 0)
+        // The losses still use every row.
+        #expect(onPolicy.policyLoss == everyRow.policyLoss && onPolicy.valueLoss == everyRow.valueLoss)
+
+        // An update reads the same rows.
+        let step = graph.update(batch, learningRate: 1e-3, clipRange: 0.2)
+        #expect(abs(step.approximateKL) < 1e-5 && step.clipFraction == 0)
+    }
+
+    /// Dual clip: a sample with a negative advantage stops pulling once its ratio passes the bound, as it does once
+    /// clipped below the range. Without it the sample's gradient grows with its ratio (10¹⁰ on mirrored rows in a
+    /// humanoid run) and takes over the minibatch's norm-clipped step.
+    @Test func aNegativeAdvantagePastTheDualClipBoundPassesNoGradient() throws {
+        let graph = try Self.graph(observations: 6, actions: 3, hidden: [16]) { $0.entropyCoefficient = 0 }
+        let rows = 32
+        let batch = try Self.randomMinibatch(graph, rows: rows, seed: 13)
+        let p = graph.parameters()
+        let policy = PolicyInference(snapshot: PolicySnapshot(actor: p.actor, observationNormalizer: .identity(count: 6, clip: 100),
+                                                              logStd: p.logStd), capacity: rows)
+        var current = [Float](repeating: 0, count: rows)
+        policy.logProbabilities(observations: Array(batch.observations.prefix(rows * 6)),
+                                preTanh: Array(batch.preTanhActions.prefix(rows * 3)), count: rows, into: &current)
+        for r in 0..<rows { batch.oldLogProbabilities[r] = current[r] }
+        let k = try #require((0..<rows).min { batch.advantages[$0] < batch.advantages[$1] })
+        #expect(batch.advantages[k] < 0)
+        func actorGradients(ratio: Float) -> [Float] {
+            batch.oldLogProbabilities[k] = current[k] - logf(ratio)
+            let g = graph.evaluate(batch, clipRange: 0.2).1
+            return g.keys.filter { $0.hasPrefix("actor") || $0 == "logStd" }.sorted().flatMap { g[$0]! }
+        }
+        let clippedBelow = actorGradients(ratio: 0.5), beyondBound = actorGradients(ratio: 1e6), between = actorGradients(ratio: 2)
+        func distance(_ a: [Float], _ b: [Float]) -> Float { zip(a, b).map { abs($0 - $1) }.max() ?? 0 }
+        let scale = clippedBelow.map(abs).max() ?? 1
+        #expect(distance(clippedBelow, beyondBound) <= 1e-5 * scale, "far past the bound: \(distance(clippedBelow, beyondBound)) of \(scale)")
+        #expect(distance(clippedBelow, between) > 1e-3 * scale, "between 1 + clip and the bound the sample still pulls")
+    }
+
     @Test func nonFiniteMinibatchIsSkippedWithoutTouchingState() throws {
         let graph = try Self.graph(observations: 6, actions: 3, hidden: [16])
         let batch = try Self.randomMinibatch(graph, rows: 32, seed: 3)

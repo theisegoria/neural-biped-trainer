@@ -13,6 +13,12 @@ public final class Minibatch {
     public var rows: Int {
         didSet { precondition(rows > 0 && rows <= capacity, "minibatch rows must be in 1...capacity") }
     }
+    /// How many of the first rows hold actions the collecting policy drew at those observations; `nil` means all
+    /// of them. The rows after them (mirrored copies) count in the losses but not in the KL and clip fraction,
+    /// whose sample estimates are only valid on the policy's own samples.
+    public var onPolicyRows: Int? {
+        didSet { precondition(onPolicyRows.map { $0 > 0 && $0 <= capacity } ?? true, "on-policy rows must be in 1...capacity") }
+    }
 
     let observationBuffer: MTLBuffer
     let preTanhBuffer: MTLBuffer
@@ -20,6 +26,8 @@ public final class Minibatch {
     let advantageBuffer: MTLBuffer
     let returnBuffer: MTLBuffer
     let oldValueBuffer: MTLBuffer
+    /// 1 for an on-policy row, 0 otherwise; written by the graph from `onPolicyRows` before each run.
+    let onPolicyMaskBuffer: MTLBuffer
 
     init(device: MTLDevice, capacity: Int, observationCount: Int, actionCount: Int) throws {
         precondition(capacity > 0, "a minibatch needs at least one row")
@@ -40,6 +48,7 @@ public final class Minibatch {
         advantageBuffer = try buffer(capacity)
         returnBuffer = try buffer(capacity)
         oldValueBuffer = try buffer(capacity)
+        onPolicyMaskBuffer = try buffer(capacity)
     }
 
     private static func view(_ buffer: MTLBuffer, _ count: Int) -> UnsafeMutableBufferPointer<Float> {

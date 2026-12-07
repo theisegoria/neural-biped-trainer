@@ -99,9 +99,26 @@ After these, 90-second runs with and without the evaluator run to their budget w
   stage, because it could not walk yet, and was sent back. Stepping back is now judged on the scenarios the policy
   was promoted on.
 - *The learning-rate floor was binding.* At 1e-5 the KL per update climbed to 0.018 and the supervisor intervened.
-  The default minimum is now 1e-6; the rate settles near 5e-6 with KL at 0.006 to 0.008. The cause is most likely
-  ordinary: the actor's output layer starts 100 times smaller than the others, so the policy becomes more sensitive
-  to a step as that layer grows. This is an explanation that fits the measurements, not a proven one.
+  The default minimum is now 1e-6. The explanation given at the time (the output layer growing) was wrong; the cause
+  was found later the same day and is described below.
+- *The KL that sets the learning rate was measured on the mirrored samples too (found and fixed 2026-12-07).* A
+  mirrored sample's action was drawn from the mirror image of the policy, not from the policy at the mirrored
+  observation, so the KL estimator on those rows is inflated by about 1 + d² per action dimension, where d is how
+  far the policy is from mirror-symmetric there, in standard deviations. The untrained policy is symmetric (d ≈ 0.1),
+  but after a few hundred updates d was 1 to 1.9 for every joint. At the end of a 90-second run the mirrored rows'
+  KL was 0.0093 against 0.0005 on the collected rows, the rate rule read the sum, and the rate went from 3e-4 to
+  2.3e-6 while the policy barely moved. Measured from the run's checkpoints: with the rate pinned at 1e-12 the KL is
+  exactly 0 (so the CPU rollout and the GPU update agree), and from the late checkpoint at a pinned 2.3e-6 it was
+  0.006 with or without fresh optimiser moments. The KL and clip fraction are now measured on the collected rows
+  only (`Minibatch.onPolicyRows`); the mirrored rows still count in the losses.
+- *Mirrored samples' ratios exploded once the rate held (found and fixed 2026-12-07).* With the rate no longer
+  collapsing, mirrored rows reached probability ratios of 10¹⁰ within one update (the collected rows stayed within
+  e^±1). The clipped surrogate does not bound the pull of a sample with a negative advantage, so a single such row
+  took over its minibatch's norm-clipped step: gradient norms reached 363 times their recent median and the
+  supervisor rolled the run back. The policy loss is now dual-clipped (Ye et al., 2020; c = 3) and the log-ratio is
+  capped at 20, beyond which no sample passes a gradient. In the same 90-second run: no supervisor action, no
+  gradient-norm spike (worst 2 times the median), the rate settles at 1.8e-5 to 2.6e-5, and the velocity-tracking
+  reward per step over updates 400 to 499 is 0.565 against 0.523 before the two fixes. One seed each.
 - Interventions are trimmed on resume like the metrics, the ceiling-recovery streak is saved in checkpoints, and
   the app has plain-word labels for the signal names the trainer writes.
 
@@ -123,6 +140,13 @@ for 10 s and survives the 8 s walking scenarios, without yet tracking the comman
   speed. Whether and how fast walking is learned needs a long run.
 - The log-std collapse rule is absolute (3 nats below the start) and may false-alarm on a precise late policy
   (suspected from reading the code, not reproduced).
+- The starting log-std (-1.2) and the 1e-6 rate floor were chosen while the KL was mismeasured; they have not been
+  re-checked since the fix.
+- The policy drifts far from mirror-symmetric despite the mirrored samples (d of 1 to 1.9 standard deviations per
+  joint after 500 updates). No test checks the mirror maps against the physics (mirror a simulated state and an
+  action, step, and compare with the mirrored next state), so a wrong sign or pairing would go unnoticed.
+- Now that the policy changes faster, both runs after the KL fix once failed the standing check during the walking
+  stage and stepped back a stage (once each in 90 seconds); the run before the fix, which barely changed, did not.
 - One dry run aborted inside MPSGraph ("multi-device variable handling"); it has not recurred and the cause is
   unknown.
 

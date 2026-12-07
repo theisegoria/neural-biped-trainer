@@ -3,6 +3,46 @@
 Newest first. Each entry is also published as a GitHub release. Versions before 1.0 are development snapshots:
 they build and pass their tests, but no training run has yet produced a policy that passes evaluation.
 
+## 0.1.0-alpha.4 — 2026-12-07
+
+### Fixed
+
+- **The learning rate fell to its floor during training** (3e-4 to 2.3e-6 in a 90-second humanoid run). The KL that
+  sets the rate and stops an update early was measured on the mirrored copies of the samples too. A mirrored
+  sample's action was not drawn from the policy at the mirrored observation, so once the policy was no longer
+  mirror-symmetric (after a few dozen updates) the estimate on those rows read many times the real change: 0.0093
+  against 0.0005 on the collected rows at the end of the run. The KL and clip fraction are now measured on the
+  collected rows only; the mirrored rows still count in the losses.
+- **Gradient spikes from mirrored samples.** With the rate held, some mirrored rows reached probability ratios of
+  10¹⁰ within one update. PPO's clipped objective does not bound the pull of a sample with a negative advantage, so
+  one such row took over its minibatch's step: gradient norms reached 363 times their recent median and the
+  supervisor rolled the run back. The policy loss is now dual-clipped (bound 3), and the log-ratio is capped at 20
+  so it cannot overflow.
+
+### Measured (humanoid, 64 environments, seed 0, the same 90-second configuration)
+
+- The learning rate settles at 1.8e-5 to 2.6e-5 instead of sliding to 2.3e-6.
+- Velocity-tracking reward per step over updates 400 to 499: 0.523 before, 0.565 after. Mean return over updates
+  450 to 499: 192 before, 209 after.
+- No supervisor action and no gradient-norm spike (worst 2 times the median of the previous 20 updates). With the KL
+  fix alone there were 7 spikes and a rollback.
+- How the cause was found: with the rate pinned at 1e-12 the measured KL is exactly 0, so the CPU rollout and the
+  GPU update agree; from the run's late checkpoint, at a pinned 2.3e-6, the KL was 0.006 with or without fresh
+  optimiser moments, and 95% of it came from the mirrored rows. After the fix the same measurement reads 0.0002 to
+  0.0005.
+
+### Known limits
+
+- One seed per configuration. The run before the fix was made earlier under a heavier machine load, so the runs are
+  compared per update, not per second (500 updates before, 753 after).
+- The policy now changes faster, and both runs after the KL fix once failed the standing check during the walking
+  stage and stepped back a stage; the run before the fix, which barely changed, did not. No run passes evaluation.
+- The policy drifts far from mirror-symmetric despite the mirrored samples. No test checks the mirror maps against
+  the physics, so a wrong sign or pairing would go unnoticed.
+- The starting log-std (-1.2) and the 1e-6 rate floor were chosen while the KL was mismeasured and have not been
+  re-checked.
+- The limits listed under 0.1.0-alpha.3 still apply.
+
 ## 0.1.0-alpha.3 — 2026-12-07
 
 ### New
