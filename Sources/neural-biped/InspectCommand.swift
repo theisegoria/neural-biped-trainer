@@ -1,7 +1,7 @@
 import Foundation
 import NeuralBipedKit
 
-/// `neural-biped inspect`. Placeholder until the command is implemented.
+/// `neural-biped inspect`. The command is implemented in NeuralBipedKit (`NeuralBipedCommands.inspect`) so it can be tested.
 func inspectCommand(arguments: [String]) throws -> Int32 {
-    throw BipedError("'inspect' is not implemented yet.")
+    try NeuralBipedCommands.inspect(arguments, output: .standard)
 }
