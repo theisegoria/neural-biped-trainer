@@ -3,6 +3,15 @@
 Newest first. Each entry is also published as a GitHub release. Versions before 1.0 are development snapshots:
 they build and pass their tests, but no training run has yet produced a policy that passes evaluation.
 
+## Unreleased
+
+### New
+
+- **Marketing clips of the demo walker** (`MarketingClipTests`): four 10-second 1080p H.264 movies of the scripted
+  gait (three-quarter and side views, male and female bodies, and one with the analysis overlays), written to the
+  folder in `NBS_MARKETING_CLIPS`. Uses the GPU, so it runs only with `NBS_GPU_TESTS=1` as well; about 3½ minutes
+  on the M5. The clips show the scripted gait, not a trained policy.
+
 ## 0.1.0-alpha.5 — 2026-12-08
 
 ### Fixed
