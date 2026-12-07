@@ -65,6 +65,27 @@ struct ScreenRenderTests {
         }
     }
 
+    /// The stage's floating controls must not set the window's minimum size. The project card once asked for 1,460
+    /// points at the narrowest width, so the window was laid out taller than the screen, with the sidebar rows and
+    /// the inspector tabs pushed out of view.
+    @Test("The stage fits the window's minimum height whatever is selected")
+    func stageFitsMinimumHeight() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let studio = try await studio(selecting: nil, in: folder)
+        let run = try #require(studio.library.runs.first { $0.name == "2026-12-07 09.12.40" })
+        for selection: Set<SidebarItem> in [[], [.project("Walking")], [.run(run.id)]] {
+            studio.selection = selection
+            _ = await eventually { selection.isEmpty || studio.editable != nil }
+            let host = NSHostingController(rootView: StageWorkspace().environment(studio).environment(\.drawsGlass, false))
+            let minimum = host.sizeThatFits(in: CGSize(width: 10, height: 10))
+            #expect(minimum.height <= 640, "\(selection): the stage asks for \(minimum.height) points of height")
+        }
+        studio.selection = [.project("Walking")]
+        studio.inspectorTab = .setup
+        _ = try render("main-window-project", size: CGSize(width: 1394, height: 884)) { ContentView().environment(studio) }
+    }
+
     @Test("Inspector tabs")
     func inspectorTabs() async throws {
         let folder = try TemporaryFolder()

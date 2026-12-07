@@ -21,14 +21,20 @@ struct StageWorkspace: View {
                     if studio.currentRun != nil { StageControls(options: studio.stageOptions) }
                 }
                 Spacer(minLength: 0)
-                if studio.currentRun == nil, let project = studio.currentProject {
-                    ProjectReadyCard(project: project)
-                    Spacer(minLength: 0)
-                }
                 if studio.session != nil { TransportBar() }
             }
             .padding(Theme.Space.regular)
             .onStage()
+        }
+        // An overlay, so the card never sets the window's minimum size: laid out in the stack, its wrapping text
+        // asked for 1,460 points of height at the narrowest width, taller than the screen, and the whole window
+        // was then laid out at that height with the sidebar rows and inspector tabs pushed out of view.
+        .overlay {
+            if studio.currentRun == nil, let project = studio.currentProject {
+                ProjectReadyCard(project: project)
+                    .padding(Theme.Space.regular)
+                    .onStage()
+            }
         }
         .onAppear {
             studio.stageOptions.applyOverlays(to: studio.stage)
