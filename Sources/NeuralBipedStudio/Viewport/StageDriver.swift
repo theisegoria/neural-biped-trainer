@@ -1,0 +1,151 @@
+import Foundation
+import NeuralBipedKit
+import simd
+
+/// Runs the stage once per displayed frame: rebuilds the scene when the header changes, feeds new frames to the
+/// interpolator, writes the interpolated pose, steps the camera and updates the overlays.
+///
+/// The per-frame path (`tick`) only copies values into storage sized when the character was built and writes entity
+/// transforms; it creates no entities, arrays, strings or closures. The exceptions are the first frames after a
+/// character change (rings filling up) and the VoiceOver summary, rebuilt once a second.
+@MainActor
+final class StageDriver {
+    let scene = StageScene()
+    private(set) var interpolator = StageInterpolator()
+    private(set) var pose = StagePose(bodyCount: 0)
+    private(set) var trail = StageTrail(capacity: StageOverlayEntities.trailCapacity)
+    private var headerRevision = -1
+    private var frameRevision = -1
+    private var clock: Double = 0
+    private var latestRoot: SIMD3<Float>?
+    private var previousRoot: (position: SIMD3<Float>, time: Double)?
+    private var velocity: SIMD3<Float>?
+    private var snapFollow = true
+    private var selectedName: String?
+    private var summaryClock: Double = -10
+    /// The push being dragged, in stage coordinates, drawn as an arrow.
+    var pushDrag: (start: SIMD3<Float>, end: SIMD3<Float>)?
+
+    /// Advances the stage by `dt` seconds of wall-clock time.
+    func tick(_ stage: StageModel, dt: Double) {
+        let dt = dt.isFinite ? min(max(dt, 0), 0.25) : 0
+        clock += dt
+        if stage.headerRevision != headerRevision { rebuild(stage) }
+        guard let plan = scene.plan else { return }
+
+        if stage.frameRevision != frameRevision, let frame = stage.frame {
+            frameRevision = stage.frameRevision
+            receive(frame, plan: plan, stage: stage)
+        }
+
+        interpolator.smoothing = stage.smoothing
+        interpolator.advance(dt: dt, paused: stage.isPaused)
+        guard interpolator.sample(into: &pose) else {
+            scene.apply(stage.camera)
+            return
+        }
+        scene.apply(pose)
+
+        var root: SIMD3<Float>?
+        if let r = plan.rootBody, r < pose.bodyCount { root = pose.positions[r] }
+        stage.rootPosition = root
+
+        stage.camera.step(dt: Float(dt), followTarget: stage.cameraMode == .follow ? root : nil, snap: snapFollow)
+        snapFollow = false
+        scene.apply(stage.camera)
+
+        updateOverlays(stage, plan: plan, root: root)
+        if stage.selectedBodyName != selectedName {
+            selectedName = stage.selectedBodyName
+            scene.highlight(body: selectedName.flatMap { name in plan.bodyNames.firstIndex(of: name) })
+        }
+        if clock - summaryClock >= 1 {
+            summaryClock = clock
+            let summary = StageSummary.text(plan: plan, isPaused: stage.isPaused, speed: stage.rootSpeed,
+                                            cameraMode: stage.cameraMode, selected: stage.selectedBodyName)
+            if summary != stage.accessibilitySummary { stage.accessibilitySummary = summary }
+        }
+    }
+
+    private func rebuild(_ stage: StageModel) {
+        headerRevision = stage.headerRevision
+        frameRevision = -1
+        interpolator.reset()
+        trail.removeAll()
+        latestRoot = nil
+        previousRoot = nil
+        velocity = nil
+        snapFollow = true
+        selectedName = nil
+        stage.rootPosition = nil
+        stage.rootSpeed = 0
+        if let header = stage.header {
+            let plan = StageScenePlan(header: header)
+            scene.build(plan)
+            pose = StagePose(bodyCount: plan.bodyCount)
+            stage.accessibilitySummary = StageSummary.text(plan: plan, isPaused: stage.isPaused, speed: 0,
+                                                           cameraMode: stage.cameraMode, selected: nil)
+        } else {
+            scene.clear()
+            stage.accessibilitySummary = "No character loaded."
+        }
+        summaryClock = clock
+    }
+
+    private func receive(_ frame: FramePacket, plan: StageScenePlan, stage: StageModel) {
+        let result = interpolator.push(frame, arrival: clock)
+        guard result == .appended || result == .discontinuity else { return }
+        if !stage.isPaused { stage.history.record(frame) }
+        if result == .discontinuity {
+            trail.removeAll()
+            velocity = nil
+            previousRoot = nil
+            snapFollow = true
+        }
+        guard let r = plan.rootBody, r < frame.bodyCount else { latestRoot = nil; return }
+        let p = StageAxes.stage(SIMD3(frame.bodyPositions[3 * r], frame.bodyPositions[3 * r + 1], frame.bodyPositions[3 * r + 2]))
+        latestRoot = p
+        if let prev = previousRoot, let v = StageVelocity.planar(from: prev.position, to: p, dt: frame.time - prev.time) {
+            velocity = velocity.map { $0 + (v - $0) * 0.25 } ?? v
+            stage.rootSpeed = simd_length(velocity ?? v)
+        }
+        previousRoot = (p, frame.time)
+    }
+
+    private func updateOverlays(_ stage: StageModel, plan: StageScenePlan, root: SIMD3<Float>?) {
+        let overlays = scene.overlays
+        // Overlays come from the newest frame; shift them horizontally by how far the displayed (interpolated)
+        // root lags it, so they stay attached to the figure.
+        var shift = SIMD3<Float>.zero
+        if let root, let latest = latestRoot { shift = SIMD3(root.x - latest.x, 0, root.z - latest.z) }
+        let frame = stage.frame
+        overlays.updateContacts(frame?.contacts ?? [], shift: shift, visible: stage.showsContacts && frame != nil)
+        if stage.showsCenterOfMass, let f = frame {
+            overlays.updateCenterOfMass(StageAxes.stage(f.centerOfMass) + shift)
+        } else {
+            overlays.updateCenterOfMass(nil)
+        }
+        if stage.showsVelocity, let root, let r = plan.rootBody, r < pose.bodyCount {
+            let forward = pose.orientations[r].act(SIMD3(1, 0, 0))
+            let commanded = frame.flatMap { StageVelocity.commanded(command: $0.command, forward: forward) }
+            overlays.updateVelocity(origin: SIMD3(root.x, 0, root.z), commanded: commanded, actual: velocity)
+        } else {
+            overlays.updateVelocity(origin: nil, commanded: nil, actual: nil)
+        }
+        if let root, !stage.isPaused { trail.append(SIMD3(root.x, 0, root.z)) }
+        overlays.updateTrail(trail, visible: stage.showsTrail)
+        overlays.updatePush(from: pushDrag?.start, to: pushDrag?.end)
+    }
+}
+
+/// The stage's VoiceOver value.
+enum StageSummary {
+    static func text(plan: StageScenePlan, isPaused: Bool, speed: Float, cameraMode: StageCameraMode, selected: String?) -> String {
+        var parts = ["Character with \(plan.bodyCount) bodies"]
+        parts.append(isPaused ? "paused" : "playing")
+        parts.append(String(format: "moving at %.1f metres per second", Double(speed.isFinite ? speed : 0)))
+        parts.append(cameraMode == .follow ? "camera following" : "free camera")
+        if let selected { parts.append("\(selected) selected") }
+        return parts.joined(separator: ", ") + "."
+    }
+}

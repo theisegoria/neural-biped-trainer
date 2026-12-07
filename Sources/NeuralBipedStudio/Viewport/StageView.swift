@@ -7,13 +7,83 @@ import SwiftUI
 // these two types, but the members below are what the rest of the app calls.
 
 /// What the stage is showing. The app writes to it from the main actor; the viewport draws it.
+///
+/// Besides the seam (`header`, `frame`, `isPaused`), it carries the viewport's options (overlays, camera mode,
+/// smoothing), the selection, the push callback, and commands the app can bind to menus (see
+/// `StageModel+Commands.swift`) and captures (`StageCapture.swift`).
 @MainActor @Observable final class StageModel {
-    /// The character's bodies and shapes. Setting it rebuilds the scene.
-    var header: FrameHeader?
+    /// The character's bodies and shapes. Setting it rebuilds the scene (only when it actually changes).
+    var header: FrameHeader? {
+        didSet {
+            guard header != oldValue else { return }
+            headerRevision &+= 1
+            selectedBodyName = nil
+            history.removeAll()
+        }
+    }
     /// The latest frame. The viewport interpolates between frames to display rate.
-    var frame: FramePacket?
+    var frame: FramePacket? {
+        didSet {
+            frameRevision &+= 1
+            if (frame != nil) != hasFrame { hasFrame = frame != nil }
+        }
+    }
+    /// Whether a frame has arrived; observed separately from `frame` so views do not redraw on every frame.
+    private(set) var hasFrame = false
     /// Whether playback is paused (a paused stage still orbits and zooms).
     var isPaused = false
+
+    // MARK: Options
+
+    /// Contact points with upward force arrows.
+    var showsContacts = true
+    /// Centre of mass with its ground projection.
+    var showsCenterOfMass = false
+    /// Commanded and actual velocity arrows at the root.
+    var showsVelocity = true
+    /// Dots along the root's recent path.
+    var showsTrail = true
+    /// A small key naming the overlays that are on.
+    var showsLegend = true
+    /// Interpolate between frames to display rate; off shows each frame as it arrives.
+    var smoothing = true
+    /// Free orbit, or follow the character's root.
+    var cameraMode: StageCameraMode = .follow {
+        didSet {
+            // Entering follow recentres on the character, keeping the user's height offset.
+            if cameraMode == .follow, oldValue != .follow { camera.panOffset.x = 0; camera.panOffset.z = 0 }
+        }
+    }
+
+    // MARK: Selection and interaction
+
+    /// The body picked by clicking it, by name; nil when nothing is selected. Highlighted on the stage.
+    var selectedBodyName: String?
+    /// Called with a world-space force in newtons (MuJoCo coordinates: z up) when the user Option-drags a body.
+    /// The app turns it into `RunControlCommand.push(x:y:z:)`.
+    @ObservationIgnored var onPush: ((SIMD3<Double>) -> Void)?
+    /// Called when the selection changes by clicking.
+    @ObservationIgnored var onSelectBody: ((String?) -> Void)?
+
+    // MARK: Viewport state (written by the viewport every frame, so not observed)
+
+    /// The orbit camera. Mutate it through the commands, or directly for custom bindings.
+    @ObservationIgnored var camera = StageCamera()
+    /// Mirrors the system's Reduce Motion setting; the view keeps it current.
+    @ObservationIgnored var reduceMotion = false
+    /// The character root's displayed position in stage coordinates, once a frame has been shown.
+    @ObservationIgnored var rootPosition: SIMD3<Float>?
+    /// The root's smoothed planar speed in m/s.
+    @ObservationIgnored var rootSpeed: Float = 0
+    /// Recent frames, for clips.
+    @ObservationIgnored var history = StageFrameHistory()
+    /// Increments when `header` changes.
+    @ObservationIgnored private(set) var headerRevision = 0
+    /// Increments on every `frame` assignment.
+    @ObservationIgnored private(set) var frameRevision = 0
+
+    /// What the stage shows, in words, for VoiceOver: refreshed about once a second while frames arrive.
+    var accessibilitySummary = "No character loaded."
 
     init() {}
 }
@@ -23,6 +93,25 @@ struct StageView: View {
     var stage: StageModel
 
     var body: some View {
-        Color.black
+        ZStack {
+            StagePalette.backdrop
+            if stage.header == nil {
+                StagePlaceholder(title: "No Character", detail: "Start a run or open a recording to see it here.",
+                                 symbol: "figure.stand")
+            } else {
+                StageRealityView(stage: stage)
+                if !stage.hasFrame {
+                    StagePlaceholder(title: "Waiting for Frames", detail: nil, symbol: nil)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if stage.showsLegend, stage.header != nil { StageLegend(stage: stage).padding(14) }
+        }
+        .environment(\.colorScheme, .dark)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Stage")
+        .accessibilityValue(stage.accessibilitySummary)
     }
 }
