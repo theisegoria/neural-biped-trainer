@@ -28,17 +28,18 @@ struct HumanoidJointSpec {
 struct HumanoidSkeleton {
     typealias D = CharacterDescription
 
-    private(set) var bodies: [D.Body] = []
-    private(set) var hinges: [HumanoidJointSpec] = []
-    private(set) var geoms: [D.Geom] = []
-    private(set) var sites: [D.Site] = []
+    // Settable within the module so the foot builder in `HumanoidFoot.swift` can add to them.
+    var bodies: [D.Body] = []
+    var hinges: [HumanoidJointSpec] = []
+    var geoms: [D.Geom] = []
+    var sites: [D.Site] = []
     /// Contact geoms of each foot, left first.
-    private(set) var footContacts: [[String]] = [[], []]
+    var footContacts: [[String]] = [[], []]
     /// Height of the pelvis origin (the mid-point of the hip joint centres) above the soles at the default pose.
     let standingRootHeight: Double
 
-    private let options: HumanoidOptions
-    private let size: Dimensions
+    let options: HumanoidOptions
+    let size: Dimensions
 
     init(_ options: HumanoidOptions) {
         self.options = options
@@ -136,31 +137,37 @@ struct HumanoidSkeleton {
     // they are not a strength model.
 
     /// A range in degrees, stored in radians at full precision.
-    private static func degrees(_ lower: Double, _ upper: Double) -> D.Limits {
+    static func degrees(_ lower: Double, _ upper: Double) -> D.Limits {
         D.Limits(lower * .pi / 180, upper * .pi / 180)
     }
 
     // MARK: Builders
 
-    private static let x = SIMD3<Double>(1, 0, 0), y = SIMD3<Double>(0, 1, 0), z = SIMD3<Double>(0, 0, 1)
+    static let x = SIMD3<Double>(1, 0, 0), y = SIMD3<Double>(0, 1, 0), z = SIMD3<Double>(0, 0, 1)
 
-    private mutating func body(_ name: String, parent: String?, at position: SIMD3<Double>,
+    mutating func body(_ name: String, parent: String?, at position: SIMD3<Double>,
                                _ elements: [HumanoidMassElement]) {
         bodies.append(D.Body(name: name, parent: parent, position: position,
                              inertial: HumanoidMassElement.inertial(of: elements)))
     }
 
-    private mutating func hinge(_ name: String, body: String, axis: SIMD3<Double>, range: D.Limits, group: String,
-                                torque: Double, load: HumanoidJointLoad = .distal) {
-        hinges.append(HumanoidJointSpec(joint: D.Joint(name: name, body: body, axis: axis, range: range),
+    mutating func hinge(_ name: String, body: String, axis: SIMD3<Double>, range: D.Limits, group: String,
+                        torque: Double, load: HumanoidJointLoad = .distal, stiffness: Double = 0) {
+        hinges.append(HumanoidJointSpec(joint: D.Joint(name: name, body: body, axis: axis, range: range,
+                                                       stiffness: stiffness),
                                         group: group, peakTorquePerKilogram: torque, load: load))
     }
 
-    /// A geom that collides with the world only (contype 2, conaffinity 1 against the world's 1 and 2), so the
-    /// body's own parts never collide with each other. Its mass is ignored: every body has an explicit inertial.
-    private mutating func geom(_ name: String, body: String, _ shape: D.Shape) {
+    /// A geom that collides with the world (contype 2, conaffinity 1 against the world's 1 and 2). Without
+    /// self-collision the body's own parts never collide with each other; with it, bit 4 in both masks makes every
+    /// pair of body geoms collide, less MuJoCo's parent–child filter and `HumanoidSelfCollision`'s exclusions.
+    /// Its mass is ignored: every body has an explicit inertial.
+    mutating func geom(_ name: String, body: String, _ shape: D.Shape, friction: SIMD3<Double>? = nil,
+                       condim: Int? = nil) {
+        let selfBit = options.selfCollision ? 4 : 0
         geoms.append(D.Geom(name: name, body: body, shape: shape, massSource: .density(kilogramsPerCubicMetre: 1000),
-                            collisionType: 2, collisionAffinity: 1))
+                            friction: friction, collisionType: 2 | selfBit, collisionAffinity: 1 | selfBit,
+                            condim: condim))
     }
 
     // MARK: Trunk and head
@@ -276,8 +283,10 @@ struct HumanoidSkeleton {
                                         center: SIMD3(0, 0, -s.shank / 2))
                 .centered(at: SIMD3(0, 0, -HumanoidAnthropometry.shankCOM * s.shank)),
         ])
-        hinge(p + "knee_flexion", body: shank, axis: side.axis(Self.y), range: Self.degrees(-3, 145), group: "legs",
-              torque: 2.8, load: .stance)
+        // Physiological knees stop at straight: no hyperextension.
+        let kneeExtension = options.joints == .physiological ? 0.0 : -3.0
+        hinge(p + "knee_flexion", body: shank, axis: side.axis(Self.y), range: Self.degrees(kneeExtension, 145),
+              group: "legs", torque: 2.8, load: .stance)
         // The shank capsule stops 2 cm above the sole so it never touches flat ground in the default pose.
         let shankEnd = s.shank - max(0, shankRadius - (s.ankleHeight - 0.02 * scale))
         geom(shank, body: shank, .capsule(radius: shankRadius, from: .zero, to: SIMD3(0, 0, -shankEnd)))
@@ -304,13 +313,20 @@ struct HumanoidSkeleton {
               group: "legs", torque: 2.5, load: .stance)
         hinge(p + "ankle_inversion", body: foot, axis: side.axis(-Self.x), range: Self.degrees(-15, 35),
               group: "legs", torque: 0.8, load: .stance)
+        sites.append(D.Site(name: p + "sole", body: foot, position: SIMD3(footCOM.x, 0, sole), radius: 0.01 * scale))
+        if options.foot == .rounded {
+            buildRoundedFootContacts(side, toeMass: toeMass, toeHalf: toeHalf, pad: pad)
+            return
+        }
         let heelHalf = SIMD3((splitX - heelX) / 2, halfBreadth * 0.7, pad)
         let foreHalf = SIMD3((frontX - splitX) / 2, halfBreadth, pad)
+        let contact = HumanoidContact.foot(options.contactModel)
         geom(p + "heel", body: foot, .box(halfExtents: heelHalf, center: SIMD3(heelX + heelHalf.x, 0, sole + pad),
-                                          orientation: D.identityRotation))
+                                          orientation: D.identityRotation),
+             friction: contact.friction, condim: contact.condim)
         geom(p + "forefoot", body: foot, .box(halfExtents: foreHalf, center: SIMD3(splitX + foreHalf.x, 0, sole + pad),
-                                              orientation: D.identityRotation))
-        sites.append(D.Site(name: p + "sole", body: foot, position: SIMD3(footCOM.x, 0, sole), radius: 0.01 * scale))
+                                              orientation: D.identityRotation),
+             friction: contact.friction, condim: contact.condim)
         var contacts = [p + "heel", p + "forefoot"]
 
         if options.toes {
@@ -318,10 +334,13 @@ struct HumanoidSkeleton {
             body(toes, parent: foot, at: SIMD3(metatarsalX, 0, sole + pad), [
                 HumanoidMassElement.box(mass: toeMass, halfExtents: toeHalf, center: SIMD3(toeHalf.x, 0, 0)),
             ])
+            let stiffness = options.joints == .physiological
+                ? HumanoidAnthropometry.toeStiffnessPerKilogram * s.mass : 0
             hinge(p + "toe_flexion", body: toes, axis: side.axis(Self.y), range: Self.degrees(-70, 40), group: "toes",
-                  torque: 0.4, load: .toe)
+                  torque: 0.4, load: .toe, stiffness: stiffness)
             geom(toes, body: toes, .box(halfExtents: toeHalf, center: SIMD3(toeHalf.x, 0, 0),
-                                        orientation: D.identityRotation))
+                                        orientation: D.identityRotation),
+                 friction: contact.friction, condim: contact.condim)
             contacts.append(toes)
         }
         footContacts[side == .left ? 0 : 1] = contacts

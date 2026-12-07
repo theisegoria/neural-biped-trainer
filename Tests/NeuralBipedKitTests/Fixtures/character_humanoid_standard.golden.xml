@@ -1,0 +1,166 @@
+<mujoco model="humanoid_v3">
+  <compiler angle="radian"/>
+  <option timestep="0.008333333333333333" gravity="0 0 -9.81" integrator="Euler"/>
+  <default>
+    <geom condim="3" friction="1 0.005 0.0001" solref="0.02 1" solimp="0.95 0.99 0.001"/>
+  </default>
+  <worldbody>
+    <light name="key" pos="0 -3 4" dir="0 1 -1"/>
+    <light name="fill" pos="3 2 3" dir="-1 -1 -1"/>
+    <geom name="ground" type="plane" size="12 12 0.1" contype="1" conaffinity="2" rgba="0.22 0.25 0.24 1"/>
+    <body name="pelvis" pos="0 0 0.9135028884951075">
+      <inertial pos="0 0 0.055955399342145024" mass="8.3775" diaginertia="0.07000797499999999 0.030912974999999995 0.07000797499999999"/>
+      <joint name="root" type="free" damping="0" armature="0"/>
+      <geom name="pelvis" type="capsule" size="0.09" fromto="0 -0.075 0.05041026967760813 0 0.075 0.05041026967760813" density="1000" contype="2" conaffinity="1"/>
+      <body name="abdomen" pos="0 0 0.14402934193602324">
+        <inertial pos="0 0 0.11712333622738309" mass="12.2475" diaginertia="0.08029723446428572 0.039946096071428586 0.08029723446428572"/>
+        <joint name="lumbar_flexion" type="hinge" axis="0 1 0" range="-0.4363323129985824 0.8726646259971648" limited="true" damping="48.847801556052715" armature="0" stiffness="0"/>
+        <joint name="lumbar_lateral_bend" type="hinge" axis="-1 0 0" range="-0.4363323129985824 0.4363323129985824" limited="true" damping="53.291761197061426" armature="0" stiffness="0"/>
+        <joint name="lumbar_rotation" type="hinge" axis="0 0 1" range="-0.2617993877991494 0.2617993877991494" limited="true" damping="5.9360231334828635" armature="0" stiffness="0"/>
+        <geom name="abdomen" type="capsule" size="0.085" fromto="0 -0.06 0.1065144927495299 0 0.06 0.1065144927495299" density="1000" contype="2" conaffinity="1"/>
+        <body name="thorax" pos="0 0 0.2130289854990598">
+          <inertial pos="0 0 0.16755071742118138" mass="11.969999999999999" diaginertia="0.10796356097560976 0.054010975609756096 0.10796356097560976"/>
+          <joint name="thoracic_flexion" type="hinge" axis="0 1 0" range="-0.3490658503988659 0.5235987755982988" limited="true" damping="17.63793024113995" armature="0" stiffness="0"/>
+          <joint name="thoracic_lateral_bend" type="hinge" axis="-1 0 0" range="-0.3490658503988659 0.3490658503988659" limited="true" damping="21.574822522392722" armature="0" stiffness="0"/>
+          <joint name="thoracic_rotation" type="hinge" axis="0 0 1" range="-0.6108652381980153 0.6108652381980153" limited="true" damping="4.926978325896554" armature="0" stiffness="0"/>
+          <geom name="thorax" type="capsule" size="0.1" fromto="0 -0.07 0.1196619893023721 0 0.07 0.1196619893023721" density="1000" contype="2" conaffinity="1"/>
+          <body name="head" pos="0 0 0.2393239786047442">
+            <inertial pos="0 0 0.09662219771914236" mass="5.205" diaginertia="0.018790050000000003 0.018790050000000003 0.018790050000000003"/>
+            <joint name="neck_flexion" type="hinge" axis="0 1 0" range="-1.0471975511965976 0.7853981633974483" limited="true" damping="1.4123248107957456" armature="0" stiffness="0"/>
+            <joint name="neck_lateral_bend" type="hinge" axis="-1 0 0" range="-0.7853981633974483 0.7853981633974483" limited="true" damping="1.4123248107957456" armature="0" stiffness="0"/>
+            <joint name="neck_rotation" type="hinge" axis="0 0 1" range="-1.3962634015954636 1.3962634015954636" limited="true" damping="0.23612273216233962" armature="0" stiffness="0"/>
+            <geom name="neck" type="capsule" size="0.045" fromto="0 0 0 0 0 0.07203444163951965" density="1000" contype="2" conaffinity="1"/>
+            <geom name="skull" type="sphere" size="0.095" pos="0 0 0.13561480546506552" density="1000" contype="2" conaffinity="1"/>
+          </body>
+          <body name="left_upper_arm" pos="0 0.18725 0.1605739786047442">
+            <inertial pos="0 0 -0.163437777139575" mass="2.0324999999999998" diaginertia="0.02054641483757809 0.02054641483757809 0.0017334655924626276"/>
+            <joint name="left_shoulder_flexion" type="hinge" axis="0 -1 0" range="-0.8726646259971648 2.9670597283903604" limited="true" damping="5.841402112444895" armature="0" stiffness="0"/>
+            <joint name="left_shoulder_abduction" type="hinge" axis="1 0 0" range="-0.5235987755982988 2.9670597283903604" limited="true" damping="5.838397241903588" armature="0" stiffness="0"/>
+            <joint name="left_shoulder_internal_rotation" type="hinge" axis="0 0 -1" range="-1.5707963267948966 1.2217304763960306" limited="true" damping="0.03461581732176038" armature="0" stiffness="0"/>
+            <geom name="left_upper_arm" type="capsule" size="0.042" fromto="0 0 0 0 0 -0.2831562320505457" density="1000" contype="2" conaffinity="1"/>
+            <body name="left_forearm" pos="0 0 -0.2831562320505457">
+              <inertial pos="0 0 -0.12363067489948307" mass="1.2149999999999999" diaginertia="0.010614746508154844 0.010614746508154844 0.0007222736254994821"/>
+              <joint name="left_elbow_flexion" type="hinge" axis="0 -1 0" range="-0.05235987755982988 2.5307274153917776" limited="true" damping="1.2220272098179341" armature="0" stiffness="0"/>
+              <joint name="left_forearm_pronation" type="hinge" axis="0 0 -1" range="-1.4835298641951802 1.3962634015954636" limited="true" damping="0.012832446239635312" armature="0" stiffness="0"/>
+              <geom name="left_forearm" type="capsule" size="0.035" fromto="0 0 0 0 0 -0.27029006318207927" density="1000" contype="2" conaffinity="1"/>
+              <body name="left_hand" pos="0 0 -0.27029006318207927">
+                <inertial pos="0 0 -0.06804" mass="0.4575" diaginertia="0.001391753125 0.001630873125 0.00029890000000000006"/>
+                <joint name="left_wrist_flexion" type="hinge" axis="-1 0 0" range="-1.2217304763960306 1.3962634015954636" limited="true" damping="0.08019074166809997" armature="0" stiffness="0"/>
+                <joint name="left_wrist_radial_deviation" type="hinge" axis="0 -1 0" range="-0.5235987755982988 0.3490658503988659" limited="true" damping="0.08287746086886655" armature="0" stiffness="0"/>
+                <geom name="left_hand" type="box" size="0.042 0.014 0.0945" pos="0 0 -0.0945" density="1000" contype="2" conaffinity="1"/>
+              </body>
+            </body>
+          </body>
+          <body name="right_upper_arm" pos="0 -0.18725 0.1605739786047442">
+            <inertial pos="0 0 -0.163437777139575" mass="2.0324999999999998" diaginertia="0.02054641483757809 0.02054641483757809 0.0017334655924626276"/>
+            <joint name="right_shoulder_flexion" type="hinge" axis="0 -1 0" range="-0.8726646259971648 2.9670597283903604" limited="true" damping="5.841402112444895" armature="0" stiffness="0"/>
+            <joint name="right_shoulder_abduction" type="hinge" axis="-1 0 0" range="-0.5235987755982988 2.9670597283903604" limited="true" damping="5.838397241903588" armature="0" stiffness="0"/>
+            <joint name="right_shoulder_internal_rotation" type="hinge" axis="0 0 1" range="-1.5707963267948966 1.2217304763960306" limited="true" damping="0.03461581732176038" armature="0" stiffness="0"/>
+            <geom name="right_upper_arm" type="capsule" size="0.042" fromto="0 0 0 0 0 -0.2831562320505457" density="1000" contype="2" conaffinity="1"/>
+            <body name="right_forearm" pos="0 0 -0.2831562320505457">
+              <inertial pos="0 0 -0.12363067489948307" mass="1.2149999999999999" diaginertia="0.010614746508154844 0.010614746508154844 0.0007222736254994821"/>
+              <joint name="right_elbow_flexion" type="hinge" axis="0 -1 0" range="-0.05235987755982988 2.5307274153917776" limited="true" damping="1.2220272098179341" armature="0" stiffness="0"/>
+              <joint name="right_forearm_pronation" type="hinge" axis="0 0 1" range="-1.4835298641951802 1.3962634015954636" limited="true" damping="0.012832446239635312" armature="0" stiffness="0"/>
+              <geom name="right_forearm" type="capsule" size="0.035" fromto="0 0 0 0 0 -0.27029006318207927" density="1000" contype="2" conaffinity="1"/>
+              <body name="right_hand" pos="0 0 -0.27029006318207927">
+                <inertial pos="0 0 -0.06804" mass="0.4575" diaginertia="0.001391753125 0.001630873125 0.00029890000000000006"/>
+                <joint name="right_wrist_flexion" type="hinge" axis="1 0 0" range="-1.2217304763960306 1.3962634015954636" limited="true" damping="0.08019074166809997" armature="0" stiffness="0"/>
+                <joint name="right_wrist_radial_deviation" type="hinge" axis="0 -1 0" range="-0.5235987755982988 0.3490658503988659" limited="true" damping="0.08287746086886655" armature="0" stiffness="0"/>
+                <geom name="right_hand" type="box" size="0.042 0.014 0.0945" pos="0 0 -0.0945" density="1000" contype="2" conaffinity="1"/>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="left_thigh" pos="0 0.08750000000000001 0">
+        <inertial pos="0 0 -0.1709084595314125" mass="10.620000000000001" diaginertia="0.25451231075431285 0.25451231075431285 0.02871408729244959"/>
+        <joint name="left_hip_flexion" type="hinge" axis="0 -1 0" range="-0.5235987755982988 2.0943951023931953" limited="true" damping="33.189734755432205" armature="0" stiffness="0"/>
+        <joint name="left_hip_abduction" type="hinge" axis="1 0 0" range="-0.5235987755982988 0.7853981633974483" limited="true" damping="33.09314144295988" armature="0" stiffness="0"/>
+        <joint name="left_hip_internal_rotation" type="hinge" axis="0 0 -1" range="-0.7853981633974483 0.6981317007977318" limited="true" damping="1.0705873541534823" armature="0" stiffness="0"/>
+        <geom name="left_thigh" type="capsule" size="0.075" fromto="0 0 0 0 0 -0.4173588755345849" density="1000" contype="2" conaffinity="1"/>
+        <body name="left_shank" pos="0 0 -0.4173588755345849">
+          <inertial pos="0 0 -0.19130161063187634" mass="3.2475" diaginertia="0.06891703682662817 0.06891703682662817 0.003950183824124337"/>
+          <joint name="left_knee_flexion" type="hinge" axis="0 1 0" range="-0.05235987755982988 2.5307274153917776" limited="true" damping="26.035071283245557" armature="0" stiffness="0"/>
+          <geom name="left_shank" type="capsule" size="0.05" fromto="0 0 0 0 0 -0.42614401296052257" density="1000" contype="2" conaffinity="1"/>
+          <body name="left_foot" pos="0 0 -0.4290235717243246">
+            <inertial pos="0.02480839854968411 0 -0.03017016546357424" mass="0.8220000000000001" diaginertia="0.0009431913050243204 0.002765522120600844 0.003091507378076523"/>
+            <joint name="left_ankle_dorsiflexion" type="hinge" axis="0 -1 0" range="-0.8726646259971648 0.3490658503988659" limited="true" damping="55.744128702044684" armature="0.22227696051132267" stiffness="0"/>
+            <joint name="left_ankle_inversion" type="hinge" axis="-1 0 0" range="-0.2617993877991494 0.6108652381980153" limited="true" damping="56.17679594287901" armature="0.23176639225626058" stiffness="0"/>
+            <geom name="left_heel" type="box" size="0.04540099080987939 0.033687499999999995 0.02" pos="-0.0168632251579552 0 -0.04712044123619796" density="1000" contype="2" conaffinity="1"/>
+            <geom name="left_forefoot" type="box" size="0.049292504307869044 0.048125 0.02" pos="0.07783026995979322 0 -0.04712044123619796" density="1000" contype="2" conaffinity="1"/>
+            <site name="left_sole" pos="0.052275997989661135 0 -0.06712044123619797" size="0.01"/>
+            <body name="left_toes" pos="0.12712277426766228 0 -0.04712044123619796">
+              <inertial pos="0.035023621481906964 0 0" mass="0.20550000000000002" diaginertia="0.00015590412695312505 0.0001114258032269908 0.00021252993018011583"/>
+              <joint name="left_toe_flexion" type="hinge" axis="0 1 0" range="-1.2217304763960306 0.6981317007977318" limited="true" damping="0.6442157376328265" armature="0.0023207290272288135" stiffness="0"/>
+              <geom name="left_toes" type="box" size="0.035023621481906964 0.043312500000000004 0.02" pos="0.035023621481906964 0 0" density="1000" contype="2" conaffinity="1"/>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="right_thigh" pos="0 -0.08750000000000001 0">
+        <inertial pos="0 0 -0.1709084595314125" mass="10.620000000000001" diaginertia="0.25451231075431285 0.25451231075431285 0.02871408729244959"/>
+        <joint name="right_hip_flexion" type="hinge" axis="0 -1 0" range="-0.5235987755982988 2.0943951023931953" limited="true" damping="33.189734755432205" armature="0" stiffness="0"/>
+        <joint name="right_hip_abduction" type="hinge" axis="-1 0 0" range="-0.5235987755982988 0.7853981633974483" limited="true" damping="33.09314144295988" armature="0" stiffness="0"/>
+        <joint name="right_hip_internal_rotation" type="hinge" axis="0 0 1" range="-0.7853981633974483 0.6981317007977318" limited="true" damping="1.0705873541534823" armature="0" stiffness="0"/>
+        <geom name="right_thigh" type="capsule" size="0.075" fromto="0 0 0 0 0 -0.4173588755345849" density="1000" contype="2" conaffinity="1"/>
+        <body name="right_shank" pos="0 0 -0.4173588755345849">
+          <inertial pos="0 0 -0.19130161063187634" mass="3.2475" diaginertia="0.06891703682662817 0.06891703682662817 0.003950183824124337"/>
+          <joint name="right_knee_flexion" type="hinge" axis="0 1 0" range="-0.05235987755982988 2.5307274153917776" limited="true" damping="26.035071283245557" armature="0" stiffness="0"/>
+          <geom name="right_shank" type="capsule" size="0.05" fromto="0 0 0 0 0 -0.42614401296052257" density="1000" contype="2" conaffinity="1"/>
+          <body name="right_foot" pos="0 0 -0.4290235717243246">
+            <inertial pos="0.02480839854968411 0 -0.03017016546357424" mass="0.8220000000000001" diaginertia="0.0009431913050243204 0.002765522120600844 0.003091507378076523"/>
+            <joint name="right_ankle_dorsiflexion" type="hinge" axis="0 -1 0" range="-0.8726646259971648 0.3490658503988659" limited="true" damping="55.744128702044684" armature="0.22227696051132267" stiffness="0"/>
+            <joint name="right_ankle_inversion" type="hinge" axis="1 0 0" range="-0.2617993877991494 0.6108652381980153" limited="true" damping="56.17679594287901" armature="0.23176639225626058" stiffness="0"/>
+            <geom name="right_heel" type="box" size="0.04540099080987939 0.033687499999999995 0.02" pos="-0.0168632251579552 0 -0.04712044123619796" density="1000" contype="2" conaffinity="1"/>
+            <geom name="right_forefoot" type="box" size="0.049292504307869044 0.048125 0.02" pos="0.07783026995979322 0 -0.04712044123619796" density="1000" contype="2" conaffinity="1"/>
+            <site name="right_sole" pos="0.052275997989661135 0 -0.06712044123619797" size="0.01"/>
+            <body name="right_toes" pos="0.12712277426766228 0 -0.04712044123619796">
+              <inertial pos="0.035023621481906964 0 0" mass="0.20550000000000002" diaginertia="0.00015590412695312505 0.0001114258032269908 0.00021252993018011583"/>
+              <joint name="right_toe_flexion" type="hinge" axis="0 1 0" range="-1.2217304763960306 0.6981317007977318" limited="true" damping="0.6442157376328265" armature="0.0023207290272288135" stiffness="0"/>
+              <geom name="right_toes" type="box" size="0.035023621481906964 0.043312500000000004 0.02" pos="0.035023621481906964 0 0" density="1000" contype="2" conaffinity="1"/>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="lumbar_flexion" joint="lumbar_flexion" kp="613.8395780500291" kv="0" ctrlrange="-0.4363323129985824 0.8726646259971648" ctrllimited="true" forcerange="-225 225" forcelimited="true"/>
+    <position name="lumbar_lateral_bend" joint="lumbar_lateral_bend" kp="669.6840218941991" kv="0" ctrlrange="-0.4363323129985824 0.4363323129985824" ctrllimited="true" forcerange="-187.5 187.5" forcelimited="true"/>
+    <position name="lumbar_rotation" joint="lumbar_rotation" kp="74.59426667075532" kv="0" ctrlrange="-0.2617993877991494 0.2617993877991494" ctrllimited="true" forcerange="-90 90" forcelimited="true"/>
+    <position name="thoracic_flexion" joint="thoracic_flexion" kp="221.6447682803781" kv="0" ctrlrange="-0.3490658503988659 0.5235987755982988" ctrllimited="true" forcerange="-180 180" forcelimited="true"/>
+    <position name="thoracic_lateral_bend" joint="thoracic_lateral_bend" kp="271.11721575541037" kv="0" ctrlrange="-0.3490658503988659 0.3490658503988659" ctrllimited="true" forcerange="-150 150" forcelimited="true"/>
+    <position name="thoracic_rotation" joint="thoracic_rotation" kp="61.91423565213101" kv="0" ctrlrange="-0.6108652381980153 0.6108652381980153" ctrllimited="true" forcerange="-75 75" forcelimited="true"/>
+    <position name="neck_flexion" joint="neck_flexion" kp="29.601785213082024" kv="0" ctrlrange="-1.0471975511965976 0.7853981633974483" ctrllimited="true" forcerange="-45 45" forcelimited="true"/>
+    <position name="neck_lateral_bend" joint="neck_lateral_bend" kp="29.601785213082024" kv="0" ctrlrange="-0.7853981633974483 0.7853981633974483" ctrllimited="true" forcerange="-45 45" forcelimited="true"/>
+    <position name="neck_rotation" joint="neck_rotation" kp="2.967205762827026" kv="0" ctrlrange="-1.3962634015954636 1.3962634015954636" ctrllimited="true" forcerange="-30 30" forcelimited="true"/>
+    <position name="left_hip_flexion" joint="left_hip_flexion" kp="417.07450752903856" kv="0" ctrlrange="-0.5235987755982988 2.0943951023931953" ctrllimited="true" forcerange="-187.5 187.5" forcelimited="true"/>
+    <position name="left_hip_abduction" joint="left_hip_abduction" kp="415.8606801656428" kv="0" ctrlrange="-0.5235987755982988 0.7853981633974483" ctrllimited="true" forcerange="-150 150" forcelimited="true"/>
+    <position name="left_hip_internal_rotation" joint="left_hip_internal_rotation" kp="27.369542718788612" kv="0" ctrlrange="-0.7853981633974483 0.6981317007977318" ctrllimited="true" forcerange="-75 75" forcelimited="true"/>
+    <position name="left_knee_flexion" joint="left_knee_flexion" kp="1123.4863047352599" kv="0" ctrlrange="-0.05235987755982988 2.5307274153917776" ctrllimited="true" forcerange="-210 210" forcelimited="true"/>
+    <position name="left_ankle_dorsiflexion" joint="left_ankle_dorsiflexion" kp="2039.1917544188327" kv="0" ctrlrange="-0.8726646259971648 0.3490658503988659" ctrllimited="true" forcerange="-187.5 187.5" forcelimited="true"/>
+    <position name="left_ankle_inversion" joint="left_ankle_inversion" kp="2039.1917544188327" kv="0" ctrlrange="-0.2617993877991494 0.6108652381980153" ctrllimited="true" forcerange="-60 60" forcelimited="true"/>
+    <position name="left_toe_flexion" joint="left_toe_flexion" kp="154.61177703187835" kv="0" ctrlrange="-1.2217304763960306 0.6981317007977318" ctrllimited="true" forcerange="-30 30" forcelimited="true"/>
+    <position name="left_shoulder_flexion" joint="left_shoulder_flexion" kp="73.40522385248312" kv="0" ctrlrange="-0.8726646259971648 2.9670597283903604" ctrllimited="true" forcerange="-75 75" forcelimited="true"/>
+    <position name="left_shoulder_abduction" joint="left_shoulder_abduction" kp="73.3674635356129" kv="0" ctrlrange="-0.5235987755982988 2.9670597283903604" ctrllimited="true" forcerange="-75 75" forcelimited="true"/>
+    <position name="left_shoulder_internal_rotation" joint="left_shoulder_internal_rotation" kp="0.4349951895841949" kv="0" ctrlrange="-1.5707963267948966 1.2217304763960306" ctrllimited="true" forcerange="-45 45" forcelimited="true"/>
+    <position name="left_elbow_flexion" joint="left_elbow_flexion" kp="17.952139542264504" kv="0" ctrlrange="-0.05235987755982988 2.5307274153917776" ctrllimited="true" forcerange="-67.5 67.5" forcelimited="true"/>
+    <position name="left_forearm_pronation" joint="left_forearm_pronation" kp="0.16125727533609704" kv="0" ctrlrange="-1.4835298641951802 1.3962634015954636" ctrllimited="true" forcerange="-9 9" forcelimited="true"/>
+    <position name="left_wrist_flexion" joint="left_wrist_flexion" kp="1.8322117379999998" kv="0" ctrlrange="-1.2217304763960306 1.3962634015954636" ctrllimited="true" forcerange="-15 15" forcelimited="true"/>
+    <position name="left_wrist_radial_deviation" joint="left_wrist_radial_deviation" kp="1.8322117379999998" kv="0" ctrlrange="-0.5235987755982988 0.3490658503988659" ctrllimited="true" forcerange="-15 15" forcelimited="true"/>
+    <position name="right_hip_flexion" joint="right_hip_flexion" kp="417.07450752903856" kv="0" ctrlrange="-0.5235987755982988 2.0943951023931953" ctrllimited="true" forcerange="-187.5 187.5" forcelimited="true"/>
+    <position name="right_hip_abduction" joint="right_hip_abduction" kp="415.8606801656428" kv="0" ctrlrange="-0.5235987755982988 0.7853981633974483" ctrllimited="true" forcerange="-150 150" forcelimited="true"/>
+    <position name="right_hip_internal_rotation" joint="right_hip_internal_rotation" kp="27.369542718788612" kv="0" ctrlrange="-0.7853981633974483 0.6981317007977318" ctrllimited="true" forcerange="-75 75" forcelimited="true"/>
+    <position name="right_knee_flexion" joint="right_knee_flexion" kp="1123.4863047352599" kv="0" ctrlrange="-0.05235987755982988 2.5307274153917776" ctrllimited="true" forcerange="-210 210" forcelimited="true"/>
+    <position name="right_ankle_dorsiflexion" joint="right_ankle_dorsiflexion" kp="2039.1917544188327" kv="0" ctrlrange="-0.8726646259971648 0.3490658503988659" ctrllimited="true" forcerange="-187.5 187.5" forcelimited="true"/>
+    <position name="right_ankle_inversion" joint="right_ankle_inversion" kp="2039.1917544188327" kv="0" ctrlrange="-0.2617993877991494 0.6108652381980153" ctrllimited="true" forcerange="-60 60" forcelimited="true"/>
+    <position name="right_toe_flexion" joint="right_toe_flexion" kp="154.61177703187835" kv="0" ctrlrange="-1.2217304763960306 0.6981317007977318" ctrllimited="true" forcerange="-30 30" forcelimited="true"/>
+    <position name="right_shoulder_flexion" joint="right_shoulder_flexion" kp="73.40522385248312" kv="0" ctrlrange="-0.8726646259971648 2.9670597283903604" ctrllimited="true" forcerange="-75 75" forcelimited="true"/>
+    <position name="right_shoulder_abduction" joint="right_shoulder_abduction" kp="73.3674635356129" kv="0" ctrlrange="-0.5235987755982988 2.9670597283903604" ctrllimited="true" forcerange="-75 75" forcelimited="true"/>
+    <position name="right_shoulder_internal_rotation" joint="right_shoulder_internal_rotation" kp="0.4349951895841949" kv="0" ctrlrange="-1.5707963267948966 1.2217304763960306" ctrllimited="true" forcerange="-45 45" forcelimited="true"/>
+    <position name="right_elbow_flexion" joint="right_elbow_flexion" kp="17.952139542264504" kv="0" ctrlrange="-0.05235987755982988 2.5307274153917776" ctrllimited="true" forcerange="-67.5 67.5" forcelimited="true"/>
+    <position name="right_forearm_pronation" joint="right_forearm_pronation" kp="0.16125727533609704" kv="0" ctrlrange="-1.4835298641951802 1.3962634015954636" ctrllimited="true" forcerange="-9 9" forcelimited="true"/>
+    <position name="right_wrist_flexion" joint="right_wrist_flexion" kp="1.8322117379999998" kv="0" ctrlrange="-1.2217304763960306 1.3962634015954636" ctrllimited="true" forcerange="-15 15" forcelimited="true"/>
+    <position name="right_wrist_radial_deviation" joint="right_wrist_radial_deviation" kp="1.8322117379999998" kv="0" ctrlrange="-0.5235987755982988 0.3490658503988659" ctrllimited="true" forcerange="-15 15" forcelimited="true"/>
+  </actuator>
+</mujoco>

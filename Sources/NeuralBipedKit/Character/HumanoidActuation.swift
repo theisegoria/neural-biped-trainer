@@ -23,7 +23,14 @@ import Foundation
 ///   falls.
 /// - Damping is written as the hinge's passive damping rather than the actuator's `kv`: MuJoCo's Euler integrator
 ///   treats joint damping implicitly and actuator `kv` explicitly. The torque is the same, `kp (target - q) - kd q'`,
-///   except that the force limit applies to the servo term only.
+///   except that the force limit applies to the servo term only. That has a cost: a saturated joint cannot swing
+///   faster than force limit / damping (about 5.6 rad/s at the hip). `ServoDamping.actuator` instead keeps a tenth
+///   as passive damping and moves the rest into `kv`, inside the force limit, for integrators that treat `kv`
+///   implicitly (`implicitfast`). The armature rule is unchanged, but it bounds each joint's own inertia, not the
+///   smaller effective inertia a joint sees through the rest of the chain and the contacts, so under Euler the
+///   explicit `kv` is unstable: the realistic humanoid falls at 120, 240 and 500 Hz.
+/// - A passive joint spring (`stiffness`, the toes' under `JointModel.physiological`) is explicit in every MuJoCo
+///   integrator, so it counts toward the stiffness bound with `kp`.
 /// - The force limit is a peak torque per kilogram of body mass from `HumanoidSkeleton`'s table (approximate adult
 ///   isometric strength), times the body mass. There is no gain floor.
 enum HumanoidActuation {
@@ -39,7 +46,11 @@ enum HumanoidActuation {
 
     /// The sized hinges and their actuators, in hinge order. A `right_` hinge copies the sizing of its `left_`
     /// partner, so the two sides agree exactly rather than to rounding.
-    static func actuate(_ specs: [HumanoidJointSpec], bodies: [D.Body], mass: Double) -> ([D.Joint], [D.Actuator]) {
+    /// The share of the servo damping kept as passive joint damping under `ServoDamping.actuator`.
+    static let passiveDampingShare = 0.1
+
+    static func actuate(_ specs: [HumanoidJointSpec], bodies: [D.Body], mass: Double,
+                        servoDamping: HumanoidOptions.ServoDamping = .passive) -> ([D.Joint], [D.Actuator]) {
         let model = RigidModel(bodies: bodies)
         var joints: [D.Joint] = []
         var actuators: [D.Actuator] = []
@@ -78,13 +89,20 @@ enum HumanoidActuation {
             let kp = max(inertia * naturalFrequency * naturalFrequency, gravityMargin * gravityStiffness,
                          stanceInertia * stanceFrequency * stanceFrequency)
             let dt = referenceTimestep
-            var armature = max(0, kp * dt * dt / 4 - inertia)
+            var armature = max(0, (kp + joint.stiffness) * dt * dt / 4 - inertia)
             var damping = 2 * dampingRatio * (kp * (inertia + armature)).squareRoot()
             damping = max(damping, 2 * stanceDampingRatio * (kp * stanceInertia).squareRoot())
             armature = max(armature, damping * dt / 2 - inertia)
             joint.armature = armature
-            joint.damping = damping
-            let actuator = D.Actuator(name: joint.name, joint: joint.name, kp: kp, kd: 0,
+            var kd = 0.0
+            switch servoDamping {
+            case .passive:
+                joint.damping = damping
+            case .actuator:
+                joint.damping = passiveDampingShare * damping
+                kd = damping - joint.damping
+            }
+            let actuator = D.Actuator(name: joint.name, joint: joint.name, kp: kp, kd: kd,
                                       forceLimit: spec.peakTorquePerKilogram * mass)
             sized[joint.name] = (joint, actuator)
             joints.append(joint)

@@ -88,6 +88,33 @@ enum HumanoidAnthropometry {
     /// Share of the foot's mass carried by the toes when they are a separate body. Approximate.
     static let toeMassShare = 0.2
 
+    // MARK: Rounded foot (approximate; entered from memory, unverified)
+    //
+    // Heel breadth over ball-of-foot breadth follows the US Army ANSUR II survey's male means (Gordon et al. 2014,
+    // heel breadth about 69 mm, foot breadth about 101 mm), recalled rather than looked up. The oblique metatarsal
+    // break (the fifth head about 2 cm behind the first, so the break line runs about 70° to the foot's long axis)
+    // and the pad radii are rounded clinical-anatomy figures, also unverified. All are fractions of foot length
+    // unless noted, so they scale with height.
+
+    /// Heel breadth as a fraction of foot breadth.
+    static let heelBreadthShare = 0.68
+    /// Radius of the heel pad capsule.
+    static let heelRadius = 0.06
+    /// Radius of the ball-of-foot capsule; its axis sits at the height of the metatarsophalangeal joint centres.
+    static let ballRadius = 0.08
+    /// Radius of the toe-pad capsule.
+    static let toePadRadius = 0.04
+    /// How far the first metatarsal head lies ahead of `metatarsalFromHeel`, and the fifth behind it.
+    static let metatarsalObliquity = 0.04
+    /// How far the fifth toe's pad lies behind the hallux pad.
+    static let toePadObliquity = 0.07
+    /// Breadth across the toe pads as a fraction of foot breadth.
+    static let toeBreadthShare = 0.9
+
+    /// Passive metatarsophalangeal stiffness in N·m/rad per kilogram of body mass: about 0.5 N·m/deg for a 75 kg
+    /// adult, the order of the MTP quasi-stiffness reported for walking push-off. From memory, unverified.
+    static let toeStiffnessPerKilogram = 0.4
+
     /// The sum of the vertical segment lengths, sole to vertex, as a fraction of the reference stature. De Leva's
     /// segment lengths overlap slightly (they total 1.017 of stature), so the vertical stack is normalised by this.
     static let verticalStack = ankleHeight + shankLength + thighLength + lowerTrunkLength + middleTrunkLength
