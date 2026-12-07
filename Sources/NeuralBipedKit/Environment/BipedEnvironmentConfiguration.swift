@@ -27,6 +27,15 @@ public struct BipedEnvironmentConfiguration: Codable, Sendable, Equatable {
     /// torque and a height-holding vertical force on the root body, proportional to this value and exactly zero at 0.
     /// Evaluation runs at 0. Default 0.
     public var assistStrength = 0.0
+    /// Constants of the natural-motion reward terms (`RewardTerm.costOfTransport` onwards); nil uses
+    /// `MotionShaping()`. The terms themselves are switched on by their weights.
+    public var motionShaping: MotionShaping?
+    /// A per-environment gait clock: phase observations for each foot and the `gaitPhaseContact` reward. Nil (the
+    /// default) leaves the observation as it was.
+    public var gaitClock: GaitClock?
+    /// Muscle-like actuation: a torque–speed limit, an action low-pass filter and an optional range-of-motion action
+    /// mapping. Nil (the default) drives the PD targets exactly as before.
+    public var muscleActuation: MuscleActuation?
 
     public init() {}
 
@@ -171,5 +180,6 @@ public struct BipedEnvironmentConfiguration: Codable, Sendable, Equatable {
               rewardShaping.softJointLimit >= 0, rewardShaping.softJointLimit < 1 else {
             throw fail("reward shaping widths must be positive and softJointLimit in [0, 1).")
         }
+        try validateNaturalMotion()
     }
 }

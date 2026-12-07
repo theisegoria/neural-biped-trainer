@@ -29,15 +29,17 @@ final class EnvironmentInstance {
     let data: MuJoCoData
     var generator = SeededGenerator(seed: 0)
 
-    private var topology: CharacterTopology { settings.topology }
-    private var configuration: BipedEnvironmentConfiguration { settings.configuration }
-    private let actionCount: Int
-    private let footCount: Int
-    private let velocity = UnsafeMutablePointer<Double>.allocate(capacity: 6)
+    var topology: CharacterTopology { settings.topology }
+    var configuration: BipedEnvironmentConfiguration { settings.configuration }
+    let actionCount: Int
+    let footCount: Int
+    let velocity = UnsafeMutablePointer<Double>.allocate(capacity: 6)
+    /// Scratch for `mj_contactForce`.
+    let contactForce = UnsafeMutablePointer<Double>.allocate(capacity: 6)
 
     // Episode state.
     private(set) var command = SIMD3<Double>.zero
-    private(set) var stepCount = 0
+    var stepCount = 0
     private var commandCountdown = 0
     private var pushCountdown = 0
     private var pushRemaining = 0
@@ -46,12 +48,14 @@ final class EnvironmentInstance {
     /// Whether the last physics step had assist forces in `xfrc_applied` that must be cleared.
     private var assistApplied = false
     /// The last three actions: slot k (`k * actionCount ..< (k + 1) * actionCount`) is the action from k steps ago.
-    private var actionHistory: [Float]
-    private var footInContact: [Bool]
-    private var footAirTime: [Double]
+    var actionHistory: [Float]
+    var footInContact: [Bool]
+    var footAirTime: [Double]
+    /// Natural-motion state (gait clock, action filter, previous velocities); untouched when inactive.
+    var motion: MotionState
 
     // Reward bookkeeping, in `RewardTerm.allCases` order.
-    private var rawTerms: [Double]
+    var rawTerms: [Double]
     private(set) var lastRewardTerms: [Double]
     private(set) var episodeRewardTermSums: [Double]
     private(set) var completedRewardTermSums: [Double]
@@ -69,6 +73,8 @@ final class EnvironmentInstance {
         actionHistory = .init(repeating: 0, count: 3 * actionCount)
         footInContact = .init(repeating: false, count: footCount)
         footAirTime = .init(repeating: 0, count: footCount)
+        motion = MotionState(actionCount: settings.natural.isActive ? actionCount : 0,
+                             footCount: settings.natural.isActive ? footCount : 0)
         let terms = RewardTerm.allCases.count
         lastRewardTerms = .init(repeating: 0, count: terms)
         rawTerms = lastRewardTerms
@@ -76,7 +82,10 @@ final class EnvironmentInstance {
         completedRewardTermSums = lastRewardTerms
     }
 
-    deinit { velocity.deallocate() }
+    deinit {
+        velocity.deallocate()
+        contactForce.deallocate()
+    }
 
     // MARK: Episodes
 
@@ -113,6 +122,7 @@ final class EnvironmentInstance {
             episodeRewardTermSums[t] = 0
             lastRewardTerms[t] = 0
         }
+        if settings.natural.isActive { beginMotionEpisode() }
     }
 
     private func applyResetNoise(qpos: UnsafeMutableBufferPointer<Double>, qvel: UnsafeMutableBufferPointer<Double>) {
@@ -165,7 +175,7 @@ final class EnvironmentInstance {
         commandCountdown = settings.commandResampleSteps
     }
 
-    private var pushesEnabled: Bool { configuration.pushes.forceNewtons.upperBound > 0 }
+    var pushesEnabled: Bool { configuration.pushes.forceNewtons.upperBound > 0 }
 
     private func drawPushInterval() -> Int {
         settings.controlSteps(Double.random(in: configuration.pushes.intervalSeconds, using: &generator))
@@ -188,14 +198,19 @@ final class EnvironmentInstance {
         let ctrl = data.ctrl
         let scale = configuration.actionScale
         let applied = delaySteps * actionCount
-        for (i, joint) in topology.actuatedJoints.enumerated() {
-            let a = Double(actionHistory[applied + i])
-            let home = joint.defaultPosition
-            ctrl[i] = a >= 0 ? home + scale * a * (joint.upper - home) : home + scale * a * (home - joint.lower)
+        if settings.natural.muscle != nil {
+            setMuscleTargets(appliedSlot: applied)
+        } else {
+            for (i, joint) in topology.actuatedJoints.enumerated() {
+                let a = Double(actionHistory[applied + i])
+                let home = joint.defaultPosition
+                ctrl[i] = a >= 0 ? home + scale * a * (joint.upper - home) : home + scale * a * (home - joint.lower)
+            }
         }
 
         commandCountdown -= 1
         if commandCountdown <= 0 { sampleCommand() }
+        if settings.natural.clock != nil { advanceGaitClock() }
         if pushesEnabled {
             pushCountdown -= 1
             if pushCountdown <= 0 {
@@ -209,9 +224,12 @@ final class EnvironmentInstance {
         let pushing = pushRemaining > 0
         if pushing { pushRemaining -= 1 }
 
-        for _ in 0..<configuration.controlDecimation {
+        let decimation = configuration.controlDecimation
+        for substep in 0..<decimation {
             applyExternalForces(push: pushing ? pushForce : .zero, assistStrength: assistStrength)
+            if settings.natural.muscle != nil { applyMuscleControl() }
             data.step2()
+            if substep == decimation - 1, settings.natural.measuresFootLoads { measureFootLoads() }
             data.step1()
         }
         stepCount += 1
@@ -312,7 +330,7 @@ final class EnvironmentInstance {
                               angularVelocityLocal: SIMD3(velocity[0], velocity[1], velocity[2]))
     }
 
-    private func updateFootContacts() {
+    func updateFootContacts() {
         for f in 0..<footCount { footInContact[f] = false }
         for contact in data.contacts {
             let (a, b) = (Int(contact.geom.0), Int(contact.geom.1))
@@ -394,8 +412,10 @@ final class EnvironmentInstance {
         rawTerms[3] = values.height; rawTerms[4] = values.alive; rawTerms[5] = values.actionRate
         rawTerms[6] = values.jointLimit; rawTerms[7] = values.energy; rawTerms[8] = values.slip
         rawTerms[9] = values.airTime
+        let termCount = settings.natural.isActive ? rawTerms.count : RewardTerm.legacyCount
+        if settings.natural.isActive { computeMotionTerms(root: root, velocityWorld: velocityWorld) }
         var total = 0.0
-        for t in rawTerms.indices {
+        for t in 0..<termCount {
             let weighted = settings.weights[t] * rawTerms[t]
             lastRewardTerms[t] = weighted
             episodeRewardTermSums[t] += weighted
@@ -434,6 +454,13 @@ final class EnvironmentInstance {
         for i in 0..<actionCount { put(Double(actionHistory[i]), 0) }
         for k in 0..<3 { put(command[k], 0) }
         for f in 0..<footCount { put(footInContact[f] ? 1 : 0, 0) }
+        if settings.natural.clock != nil {
+            for f in 0..<footCount {
+                let angle = 2 * Double.pi * footPhase(f)
+                put(sin(angle), 0)
+                put(cos(angle), 0)
+            }
+        }
     }
 
     // MARK: Inspection

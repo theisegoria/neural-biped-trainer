@@ -30,4 +30,35 @@ import Testing
             #expect(steps > 0)
         }
     }
+
+    /// The same measurement with `BipedEnvironmentConfiguration.natural()` (gait clock, muscle actuation and every
+    /// natural-motion term on).
+    @Test func printsControlStepsPerSecondWithTheNaturalPreset() throws {
+        let cores = ProcessorInfo.performanceCoreCount
+        let variants: [(String, BipedEnvironmentConfiguration, Int, Int)] = [
+            ("rewards only", .natural(gaitClock: false, muscleActuation: false), 1, 1),
+            ("rewards and clock", .natural(muscleActuation: false), 1, 1),
+            ("full", .natural(), 1, 1),
+            ("full", .natural(), cores, 64),
+        ]
+        for (name, configuration, threads, count) in variants {
+            let env = try Humanoid.environment(configuration, count: count, threads: threads)
+            let buffers = StepBuffers(environmentCount: count, observationCount: env.observationCount)
+            env.reset(seed: 1, into: buffers)
+            var generator = SeededGenerator(seed: 1)
+            let actions = Humanoid.randomActions(count * env.actionCount, using: &generator)
+            for _ in 0..<5 { env.step(actions: actions, into: buffers) }
+            let clock = ContinuousClock()
+            var steps = 0
+            let start = clock.now
+            while clock.now - start < .seconds(1.5) {
+                env.step(actions: actions, into: buffers)
+                steps += count
+            }
+            let elapsed = (clock.now - start) / .seconds(1)
+            print("throughput: natural preset (\(name)), \(threads) thread(s) × \(count) env(s): "
+                  + "\(Int(Double(steps) / elapsed)) control steps/s")
+            #expect(steps > 0)
+        }
+    }
 }
