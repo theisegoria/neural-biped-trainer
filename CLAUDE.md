@@ -61,6 +61,11 @@
 - Origin: `https://github.com/theisegoria/neural-biped-trainer` (public, `main`). **Commit locally and push to GitHub
   as work lands** (owner, 2026-12-07: "as you go, commit locally and push publicly to github"). The repository is
   public: before each push, check the diff for secrets, personal details and machine-specific paths.
+- **Release notes go with the pushes** (owner, 2026-12-07: "keep committing locally and pushing with release notes
+  to GitHub"). `CHANGELOG.md` holds them, newest first. When a batch of work is pushed, add an entry (new, fixed,
+  measured, known limits; plain statements, with what is unverified said so), tag it `v<version>` and publish the
+  same text as a GitHub release (`gh release create`, `--prerelease` until a run passes evaluation). Small pushes
+  between releases need no tag; they are folded into the next entry.
 - `Sources/NeuralBipedKit` (library: `Core` contracts, `Character`, `Physics`, `Environment`, `Learning`, `Formats`,
   `Training`, `Evaluation`), `Sources/NeuralBipedStudio` (the app; `Viewport/StageView.swift` is the seam to the 3D stage),
   `Sources/neural-biped` (CLI and training helper), `Tests/NeuralBipedKitTests` (Swift Testing; fixtures in
