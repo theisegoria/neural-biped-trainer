@@ -97,6 +97,10 @@ public struct EvaluationCharacter: Sendable {
 public enum CharacterRegistry {
     /// Built-in characters by name. Each entry builds the character on demand.
     public static let builtIns: [String: @Sendable () throws -> EvaluationCharacter] = [
+        "humanoid": { try EvaluationCharacter(.humanoid()) },
+        "humanoid-minimal": { try EvaluationCharacter(.humanoid(.minimal)) },
+        "humanoid-fingered": { try EvaluationCharacter(.humanoid(.fingered)) },
+        "humanoid-heavy": { try EvaluationCharacter(.humanoid(.heavyLongArmed)) },
         "reference-humanoid": { try EvaluationCharacter(.canonicalHumanoid(), simulation: .reference) },
     ]
 
