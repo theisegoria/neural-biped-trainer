@@ -1,7 +1,11 @@
 import Foundation
 
 extension CharacterDescription {
-    /// The canonical humanoid shipped with the kit (74 skeleton joints, 97 actuated hinges).
+    /// The Python reference's humanoid (74 skeleton joints, 97 actuated hinges), reproduced exactly, defects
+    /// included: it weighs 121.9 kg against its declared 78 kg, its y-up to z-up conversion is a reflection (forward
+    /// is -y and the flexion hinges bend sideways), its heel and forefoot contact boxes are swapped, its pelvis hinges
+    /// act against a 1 g root body, and a gain floor lifts finger and jaw gains. It exists for comparison with the
+    /// reference only (the golden test's subject); use `humanoid(_:)` for a correct humanoid.
     public static func canonicalHumanoid() throws -> CharacterDescription {
         guard let url = NeuralBipedKitResources.canonicalBipedURL else {
             throw BipedError("The canonical humanoid description is missing from the kit's resources.",
