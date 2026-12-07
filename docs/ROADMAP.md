@@ -21,6 +21,30 @@ prototype in three ways:
   Finder it would treat its own bundle as the repository. The build script copies `.build` into the bundle (139 MB of
   a 148 MB app).
 
+## Progress (2026-12-07)
+
+"Where it stands" above describes the Python prototype this started from. Since then, on `main`:
+
+- **Native core, in Swift:** character description and MJCF builder, MuJoCo environment, PPO on MPSGraph, the
+  training run with its supervisor, checkpoints, curriculum and control and viewer sockets, the evaluation suite,
+  and Core ML and ONNX export. Built-in characters are in `CharacterRegistry` (the standard humanoid and four
+  variants, plus the reference humanoid).
+- **Realism, all opt-in:** natural-gait reward terms with a gait phase clock and muscle-like actuation
+  (`BipedEnvironmentConfiguration.natural`), a realistic humanoid (rolling feet, shoe contact, self-collision, soft
+  joint limits), and naturalness metrics with human reference bands in evaluation. The reference numbers were
+  entered from memory and are *unverified*; nothing has been trained with these settings yet.
+- **The app:** sidebar of projects and runs, a RealityKit stage with floating glass controls, an inspector (setup,
+  training charts and run health, evaluation, export), a training queue, settings and menus. It was inspected in
+  the running app in light and dark with a demo library (`neural-biped demo --library`), and the stage, sidebar,
+  toolbar, run health and evaluation tab were reworked from that.
+- **Interface sounds:** eleven ElevenLabs cues are in `Resources/Sounds` with their provenance. They were chosen by
+  measurement and have *not been auditioned*.
+
+Not done yet: a full training run that passes evaluation (only smoke runs so far, by the owner's choice); the
+evaluator in `neural-biped train`; push forces and joint locking from the app; the GPU and Neural Engine benchmark
+stages; a skinned body mesh and contact shadows on the stage; an accessibility pass (Reduce Motion, Reduce
+Transparency, Increase Contrast, keyboard navigation); making the natural preset and realistic humanoid defaults.
+
 ## What it becomes
 
 **Neural Biped Studio**: a macOS 27 app, in the family of Neural Cloth Studio and Neural Texture Studio, that trains
