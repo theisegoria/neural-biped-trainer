@@ -104,6 +104,14 @@ struct CharacterValidator {
                     throw fail("joint '\(joint.name)' has default angle \(joint.defaultAngle) outside its range.",
                                "Move the default angle inside [\(range.lower), \(range.upper)].")
                 }
+                if let soft = joint.limitSoftness {
+                    guard soft.margin >= 0, soft.margin < (range.upper - range.lower) / 2, soft.solref.x > 0,
+                          soft.solref.y > 0, soft.solimp.x > 0, soft.solimp.x <= soft.solimp.y, soft.solimp.y < 1,
+                          soft.solimp.z > 0 else {
+                        throw fail("joint '\(joint.name)' has an unusable soft limit.",
+                                   "Use a margin under half the range, positive solref, and 0 < dmin ≤ dmax < 1 with a positive width.")
+                    }
+                }
             }
         }
         guard freeJoints == 1 else {
@@ -143,6 +151,9 @@ struct CharacterValidator {
             if let friction = geom.friction, friction.min() < 0 {
                 throw fail("geom '\(geom.name)' has negative friction.", "Use zero or positive friction coefficients.")
             }
+            if let condim = geom.condim, ![1, 3, 4, 6].contains(condim) {
+                throw fail("geom '\(geom.name)' has contact dimensionality \(condim).", "Use 1, 3, 4 or 6.")
+            }
         }
         for body in d.bodies {
             if let inertial = body.inertial {
@@ -153,6 +164,13 @@ struct CharacterValidator {
             } else if d.bodyMass(body) <= 0 {
                 throw fail("body '\(body.name)' has no mass: no inertial and no geoms.",
                            "Add a geom with mass or an explicit inertial to the body.")
+            }
+        }
+        for pair in d.contactExclusions ?? [] {
+            try requireBody(pair.first, usedBy: "a contact exclusion")
+            try requireBody(pair.second, usedBy: "a contact exclusion")
+            guard pair.first != pair.second else {
+                throw fail("contact exclusion names '\(pair.first)' twice.", "Exclude two different bodies.")
             }
         }
     }

@@ -22,10 +22,14 @@ public struct CharacterDescription: Codable, Sendable, Equatable {
     public let contact: ContactDefaults
     /// What the trainer needs to know about the character and must not guess.
     public let roles: Roles
+    /// Body pairs whose geoms never collide with each other, on top of MuJoCo's own parent–child filter; `nil` or
+    /// empty for none. Used with self-collision to drop pairs that touch at rest.
+    public let contactExclusions: [BodyPair]?
 
     /// Creates a description and validates it, throwing a `BipedError` that names the first problem found.
     public init(name: String, bodies: [Body], joints: [Joint], geoms: [Geom], sites: [Site] = [],
-                actuators: [Actuator], contact: ContactDefaults = ContactDefaults(), roles: Roles) throws {
+                actuators: [Actuator], contact: ContactDefaults = ContactDefaults(), roles: Roles,
+                contactExclusions: [BodyPair]? = nil) throws {
         self.name = name
         self.bodies = bodies
         self.joints = joints
@@ -34,11 +38,12 @@ public struct CharacterDescription: Codable, Sendable, Equatable {
         self.actuators = actuators
         self.contact = contact
         self.roles = roles
+        self.contactExclusions = contactExclusions
         try CharacterValidator(self).validate()
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, bodies, joints, geoms, sites, actuators, contact, roles
+        case name, bodies, joints, geoms, sites, actuators, contact, roles, contactExclusions
     }
 
     /// Decodes a description and validates it like `init` does.
@@ -51,7 +56,8 @@ public struct CharacterDescription: Codable, Sendable, Equatable {
                       sites: try c.decodeIfPresent([Site].self, forKey: .sites) ?? [],
                       actuators: try c.decode([Actuator].self, forKey: .actuators),
                       contact: try c.decodeIfPresent(ContactDefaults.self, forKey: .contact) ?? ContactDefaults(),
-                      roles: try c.decode(Roles.self, forKey: .roles))
+                      roles: try c.decode(Roles.self, forKey: .roles),
+                      contactExclusions: try c.decodeIfPresent([BodyPair].self, forKey: .contactExclusions))
     }
 }
 
@@ -133,10 +139,12 @@ extension CharacterDescription {
         public var stiffness: Double
         /// The joint angle of the standing pose, within `range`.
         public var defaultAngle: Double
+        /// How the range limits feel: `nil` uses MuJoCo's stiff default limit.
+        public var limitSoftness: LimitSoftness?
 
         public init(name: String, body: String, kind: JointKind = .hinge, axis: SIMD3<Double> = SIMD3(0, 0, 1),
                     range: Limits?, damping: Double = 0, armature: Double = 0, stiffness: Double = 0,
-                    defaultAngle: Double = 0) {
+                    defaultAngle: Double = 0, limitSoftness: LimitSoftness? = nil) {
             self.name = name
             self.body = body
             self.kind = kind
@@ -146,11 +154,43 @@ extension CharacterDescription {
             self.armature = armature
             self.stiffness = stiffness
             self.defaultAngle = defaultAngle
+            self.limitSoftness = limitSoftness
         }
 
         /// A free root joint with the given passive parameters.
         public static func free(name: String, body: String, damping: Double = 0, armature: Double = 0) -> Joint {
             Joint(name: name, body: body, kind: .free, axis: .zero, range: nil, damping: damping, armature: armature)
+        }
+    }
+
+    /// A soft range limit, written as MuJoCo's joint `margin`, `solreflimit` and `solimplimit`.
+    ///
+    /// The limit constraint engages `margin` radians inside the range. Its impedance then rises from `solimp.x` at
+    /// the margin to `solimp.y` once the joint has gone `solimp.z` radians past it, so the resisting torque grows
+    /// faster than linearly toward the limit: a cushion, not a wall.
+    public struct LimitSoftness: Codable, Sendable, Equatable {
+        /// Radians inside the range at which the limit starts to act.
+        public var margin: Double
+        /// MuJoCo's solref for the limit: time constant and damping ratio.
+        public var solref: SIMD2<Double>
+        /// MuJoCo's solimp for the limit: dmin, dmax and width (radians).
+        public var solimp: SIMD3<Double>
+
+        public init(margin: Double, solref: SIMD2<Double>, solimp: SIMD3<Double>) {
+            self.margin = margin
+            self.solref = solref
+            self.solimp = solimp
+        }
+    }
+
+    /// Two bodies, by name, in no particular order.
+    public struct BodyPair: Codable, Sendable, Equatable, Hashable {
+        public var first: String
+        public var second: String
+
+        public init(_ first: String, _ second: String) {
+            self.first = first
+            self.second = second
         }
     }
 
@@ -179,9 +219,12 @@ extension CharacterDescription {
         public var friction: SIMD3<Double>?
         public var collisionType: Int
         public var collisionAffinity: Int
+        /// Contact dimensionality for this geom (MuJoCo takes the larger of a pair's); `nil` uses
+        /// `ContactDefaults.condim`. Use 6 for torsional and rolling friction.
+        public var condim: Int?
 
         public init(name: String, body: String, shape: Shape, massSource: MassSource, friction: SIMD3<Double>? = nil,
-                    collisionType: Int, collisionAffinity: Int) {
+                    collisionType: Int, collisionAffinity: Int, condim: Int? = nil) {
             self.name = name
             self.body = body
             self.shape = shape
@@ -189,6 +232,7 @@ extension CharacterDescription {
             self.friction = friction
             self.collisionType = collisionType
             self.collisionAffinity = collisionAffinity
+            self.condim = condim
         }
 
         /// The geom's volume in cubic metres, as MuJoCo computes it.

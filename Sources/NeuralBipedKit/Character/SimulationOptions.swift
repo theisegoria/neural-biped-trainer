@@ -10,6 +10,14 @@ public struct SimulationOptions: Codable, Sendable, Equatable {
         case implicitFast = "implicitfast"
     }
 
+    /// MuJoCo's friction cone shapes.
+    public enum Cone: String, Codable, Sendable {
+        /// A pyramid of friction directions (MuJoCo's default); it slips a little under tangential load.
+        case pyramidal
+        /// A true circular cone; with `impratio` above 1 it holds a planted foot without creeping.
+        case elliptic
+    }
+
     /// An infinite ground plane drawn as a finite square.
     public struct Ground: Codable, Sendable, Equatable {
         /// Half the drawn size along x and y, in metres (MuJoCo's plane `size`; collision is infinite).
@@ -60,17 +68,40 @@ public struct SimulationOptions: Codable, Sendable, Equatable {
     public var ground: Ground?
     public var terrainBoxes: [TerrainBox]
     public var heightField: HeightField?
+    /// The friction cone; `nil` keeps MuJoCo's default (pyramidal) and writes nothing.
+    public var cone: Cone?
+    /// The ratio of frictional to normal constraint impedance for elliptic cones; `nil` keeps MuJoCo's 1.
+    public var impratio: Double?
 
     public init(timestep: Double = 1.0 / 120.0, integrator: Integrator = .euler,
                 gravity: SIMD3<Double> = SIMD3(0, 0, -9.81), ground: Ground? = Ground(),
-                terrainBoxes: [TerrainBox] = [], heightField: HeightField? = nil) {
+                terrainBoxes: [TerrainBox] = [], heightField: HeightField? = nil, cone: Cone? = nil,
+                impratio: Double? = nil) {
         self.timestep = timestep
         self.integrator = integrator
         self.gravity = gravity
         self.ground = ground
         self.terrainBoxes = terrainBoxes
         self.heightField = heightField
+        self.cone = cone
+        self.impratio = impratio
     }
+
+    /// The world for `HumanoidOptions.realistic`, tuned for fidelity: `implicitfast` at 240 Hz, an elliptic friction
+    /// cone, and `impratio` 10 so a planted foot holds without creeping.
+    ///
+    /// `implicitfast` treats joint damping and the servos' velocity gain implicitly, which the realistic humanoid
+    /// needs: with its servo damping in the actuators, semi-implicit Euler falls over at 120, 240 and 500 Hz. At
+    /// 240 Hz the integration error is half that at 120 Hz (a passive free flight's energy drift falls from 62% to
+    /// 35% of its kinetic energy per second) and a contact's 25 ms time constant spans six steps instead of three,
+    /// headroom for harder impacts than standing and walking; standing, the push and the foot roll measure the same.
+    public static let realistic = SimulationOptions(timestep: 1.0 / 240.0, integrator: .implicitFast, cone: .elliptic,
+                                                    impratio: 10)
+
+    /// `realistic` at 120 Hz, for speed: half the cost per simulated second, and it passes the same standing, push
+    /// and foot-roll tests.
+    public static let realisticFast = SimulationOptions(timestep: 1.0 / 120.0, integrator: .implicitFast,
+                                                        cone: .elliptic, impratio: 10)
 
     /// The world the Python reference builds: 120 Hz semi-implicit Euler, a 12 m plane and a 3 × 3 grid of
     /// 0.56 m terrain patches sunk just below the ground.

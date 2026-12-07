@@ -20,8 +20,11 @@ public struct MJCFBuilder: Sendable {
         var xml = XMLLines()
         xml.open("mujoco", [("model", character.name)])
         xml.leaf("compiler", [("angle", "radian")])
-        xml.leaf("option", [("timestep", n(options.timestep)), ("gravity", n(options.gravity)),
-                            ("integrator", options.integrator.rawValue)])
+        var option = [("timestep", n(options.timestep)), ("gravity", n(options.gravity)),
+                      ("integrator", options.integrator.rawValue)]
+        if let cone = options.cone { option.append(("cone", cone.rawValue)) }
+        if let impratio = options.impratio { option.append(("impratio", n(impratio))) }
+        xml.leaf("option", option)
         let contact = character.contact
         xml.open("default")
         xml.leaf("geom", [("condim", String(contact.condim)), ("friction", n(contact.friction)),
@@ -37,6 +40,11 @@ public struct MJCFBuilder: Sendable {
         writeWorld(into: &xml)
         writeBody(character.rootBody, of: character, into: &xml)
         xml.close("worldbody")
+        if let exclusions = character.contactExclusions, !exclusions.isEmpty {
+            xml.open("contact")
+            for pair in exclusions { xml.leaf("exclude", [("body1", pair.first), ("body2", pair.second)]) }
+            xml.close("contact")
+        }
         xml.open("actuator")
         for actuator in character.actuators { writeActuator(actuator, of: character, into: &xml) }
         xml.close("actuator")
@@ -53,6 +61,10 @@ public struct MJCFBuilder: Sendable {
         guard options.timestep > 0, options.timestep.isFinite else {
             throw BipedError("The simulation timestep must be positive (got \(options.timestep)).",
                              recovery: "Use a timestep such as 1/120 s.")
+        }
+        if let impratio = options.impratio, !(impratio >= 1 && impratio.isFinite) {
+            throw BipedError("The friction impedance ratio must be at least 1 (got \(impratio)).",
+                             recovery: "Use an impratio such as 1 or 10, or leave it unset.")
         }
         if let ground = options.ground, ground.halfSize.min() <= 0 {
             throw BipedError("The ground plane's size must be positive.", recovery: "Use a half size above zero.")
@@ -110,20 +122,39 @@ public struct MJCFBuilder: Sendable {
     }
 
     private func writeJoint(_ joint: CharacterDescription.Joint, into xml: inout XMLLines) {
+        xml.leaf("joint", Self.jointAttributes(joint))
+    }
+
+    /// The attributes of a joint element.
+    static func jointAttributes(_ joint: CharacterDescription.Joint) -> [(String, String)] {
         switch joint.kind {
         case .free:
-            xml.leaf("joint", [("name", joint.name), ("type", "free"), ("damping", n(joint.damping)),
-                               ("armature", n(joint.armature))])
+            return [("name", joint.name), ("type", "free"), ("damping", format(joint.damping)),
+                    ("armature", format(joint.armature))]
         case .hinge:
             let range = joint.range ?? CharacterDescription.Limits(0, 0)
-            xml.leaf("joint", [("name", joint.name), ("type", "hinge"), ("axis", n(joint.axis)),
-                               ("range", n([range.lower, range.upper])), ("limited", "true"),
-                               ("damping", n(joint.damping)), ("armature", n(joint.armature)),
-                               ("stiffness", n(joint.stiffness))])
+            var attributes = [("name", joint.name), ("type", "hinge"), ("axis", format(joint.axis)),
+                              ("range", format([range.lower, range.upper])), ("limited", "true"),
+                              ("damping", format(joint.damping)), ("armature", format(joint.armature)),
+                              ("stiffness", format(joint.stiffness))]
+            if let soft = joint.limitSoftness {
+                attributes += [("margin", format(soft.margin)), ("solreflimit", format([soft.solref.x, soft.solref.y])),
+                               ("solimplimit", format([soft.solimp.x, soft.solimp.y, soft.solimp.z]))]
+            }
+            return attributes
         }
     }
 
     private func writeGeom(_ geom: CharacterDescription.Geom, into xml: inout XMLLines) {
+        xml.leaf("geom", Self.geomAttributes(geom))
+    }
+
+    /// The attributes of a geom element.
+    static func geomAttributes(_ geom: CharacterDescription.Geom) -> [(String, String)] {
+        func n(_ value: Double) -> String { format(value) }
+        func n(_ values: [Double]) -> String { format(values) }
+        func n(_ v: SIMD3<Double>) -> String { format(v) }
+        func n(_ v: SIMD4<Double>) -> String { format([v[0], v[1], v[2], v[3]]) }
         var attributes = [("name", geom.name)]
         switch geom.shape {
         case let .sphere(radius, center):
@@ -139,8 +170,9 @@ public struct MJCFBuilder: Sendable {
         case let .density(rho): attributes.append(("density", n(rho)))
         }
         if let friction = geom.friction { attributes.append(("friction", n(friction))) }
+        if let condim = geom.condim { attributes.append(("condim", String(condim))) }
         attributes += [("contype", String(geom.collisionType)), ("conaffinity", String(geom.collisionAffinity))]
-        xml.leaf("geom", attributes)
+        return attributes
     }
 
     private func writeActuator(_ actuator: CharacterDescription.Actuator, of character: CharacterDescription,
@@ -186,6 +218,16 @@ public struct MJCFBuilder: Sendable {
         if value == 0 { return "0" }
         if value == value.rounded(), abs(value) < 1e15 { return String(Int64(value)) }
         return value.description
+    }
+
+    static func format(_ values: [Double]) -> String { values.map(format).joined(separator: " ") }
+    static func format(_ v: SIMD3<Double>) -> String { format([v.x, v.y, v.z]) }
+
+    /// One self-closing XML element with attributes in the order given, for hand-built test models.
+    static func element(_ tag: String, _ attributes: [(String, String)]) -> String {
+        var lines = XMLLines()
+        lines.leaf(tag, attributes)
+        return lines.text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 

@@ -35,7 +35,8 @@ extension CharacterDescription {
     /// A procedurally generated, anatomically consistent humanoid: z up, +x forward, +y left, proportions and
     /// segment masses from de Leva (1996), left/right symmetric by construction, a free-jointed pelvis with its real
     /// mass, heel and forefoot contacts under each foot, and position servos sized from the inertia each joint moves.
-    /// See `HumanoidOptions` for the variants and the top of `Humanoid.swift` for the joint sign convention.
+    /// See `HumanoidOptions` for the variants (`.realistic` adds rolling feet, shoe contact, self-collision and
+    /// physiological joints) and the top of `Humanoid.swift` for the joint sign convention.
     public static func humanoid(_ options: HumanoidOptions = .standard) throws -> CharacterDescription {
         guard options.height > 0.5, options.height < 3, options.mass > 10, options.mass < 500 else {
             throw BipedError("Humanoid options have height \(options.height) m and mass \(options.mass) kg.",
@@ -48,26 +49,38 @@ extension CharacterDescription {
                              recovery: "Use region length and mass multipliers near 1.")
         }
         let skeleton = HumanoidSkeleton(options)
-        let (joints, actuators) = HumanoidActuation.actuate(skeleton.hinges, bodies: skeleton.bodies,
-                                                            mass: options.mass)
+        let specs = options.joints == .physiological ? HumanoidJointRealism.apply(to: skeleton.hinges) : skeleton.hinges
+        let (joints, actuators) = HumanoidActuation.actuate(specs, bodies: skeleton.bodies, mass: options.mass,
+                                                            servoDamping: options.servoDamping)
         let allJoints = [Joint.free(name: "root", body: "pelvis")] + joints
-        let roles = humanoidRoles(skeleton: skeleton, joints: allJoints, specs: skeleton.hinges)
+        let roles = humanoidRoles(skeleton: skeleton, joints: allJoints, specs: specs)
+        let exclusions = options.selfCollision
+            ? HumanoidSelfCollision.restingPairs(bodies: skeleton.bodies, geoms: skeleton.geoms,
+                                                 clearance: selfCollisionClearance * options.height / 1.75)
+            : nil
         return try CharacterDescription(name: humanoidName(options), bodies: skeleton.bodies, joints: allJoints,
                                         geoms: skeleton.geoms, sites: skeleton.sites, actuators: actuators,
-                                        contact: humanoidContact, roles: roles)
+                                        contact: HumanoidContact.defaults(options.contactModel), roles: roles,
+                                        contactExclusions: exclusions)
     }
 
-    /// Contact shared by every geom and the ground: 3-D friction cone with sliding friction 1, MuJoCo's default
-    /// soft-contact time constant (0.02 s, more than twice the 120 Hz step), and an impedance of 0.95–0.99 over the
-    /// first millimetre, stiffer than MuJoCo's 0.9–0.95, which keeps the standing feet's sink to about 0.3 mm.
-    static let humanoidContact = ContactDefaults(condim: 3, friction: SIMD3(1.0, 0.005, 0.0001),
-                                                 solref: SIMD2(0.02, 1), solimp: SIMD3(0.95, 0.99, 0.001))
+    /// Body pairs closer than 3 mm at the default pose (for a 1.75 m humanoid, scaled with height) are excluded
+    /// from self-collision, so standing sway does not start contacts between limbs that rest against each other.
+    static let selfCollisionClearance = 0.003
 
     private static func humanoidName(_ options: HumanoidOptions) -> String {
         var name = "humanoid_v3"
         if options.hands == .fingers { name += "_fingers" }
         if options.build == .heavyLongArmed { name += "_heavy_long_armed" } else if options.build != .average {
             name += "_custom_build"
+        }
+        let realistic = HumanoidOptions.realistic
+        if options.foot == realistic.foot, options.contactModel == realistic.contactModel,
+           options.selfCollision == realistic.selfCollision, options.joints == realistic.joints,
+           options.servoDamping == realistic.servoDamping {
+            name += "_realistic"
+        } else if !options.hasReferencePhysics {
+            name += "_custom_physics"
         }
         return name
     }
