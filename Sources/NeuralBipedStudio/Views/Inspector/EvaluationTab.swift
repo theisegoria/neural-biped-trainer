@@ -39,52 +39,80 @@ struct EvaluationTab: View {
     }
 }
 
-/// One report: overall result and each scenario.
+/// One report: overall result, how many scenarios passed, and each scenario as a row that opens to its measurements.
 private struct ReportSection: View {
     let title: LocalizedStringKey
     let entry: EvaluationEntry
 
     var body: some View {
+        let scenarios = entry.report.scenarios
+        let passed = scenarios.count(where: \.passed)
         VStack(alignment: .leading, spacing: Theme.Space.small) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).font(.headline)
                 Spacer()
                 PassBadge(passed: entry.report.passed)
             }
-            Text(entry.updateIndex.map { String(localized: "\(entry.report.suite) · update \($0.formatted())") } ?? entry.report.suite)
+            Text(verbatim: [entry.report.suite,
+                            entry.updateIndex.map { String(localized: "update \($0.formatted())") },
+                            String(localized: "\(passed) of \(scenarios.count) scenarios passed")]
+                .compactMap { $0 }.joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary)
-            ForEach(Array(entry.report.scenarios.enumerated()), id: \.offset) { _, scenario in
-                ScenarioRow(scenario: scenario)
-                Divider()
+            VStack(spacing: 0) {
+                ForEach(Array(scenarios.enumerated()), id: \.offset) { index, scenario in
+                    if index > 0 { Divider() }
+                    ScenarioRow(scenario: scenario)
+                }
             }
+            .padding(.horizontal, Theme.Space.medium)
+            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: Theme.Radius.control))
         }
     }
 }
 
+/// One scenario: its name, score and result on one line. Its measurements are shown when it is opened; a failed
+/// scenario starts open, since that is the one to read.
 private struct ScenarioRow: View {
     let scenario: EvaluationReport.ScenarioResult
+    @State private var expanded: Bool
+
+    init(scenario: EvaluationReport.ScenarioResult) {
+        self.scenario = scenario
+        _expanded = State(initialValue: !scenario.passed)
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.tight) {
-            HStack {
-                Text(verbatim: Formatting.plainWords(scenario.name)).font(.callout.weight(.medium))
-                Spacer()
-                PassBadge(passed: scenario.passed, compact: true)
-            }
-            Grid(alignment: .leading, horizontalSpacing: Theme.Space.medium, verticalSpacing: Theme.Space.hairline) {
-                ForEach(Formatting.metricOrder(scenario.metrics.keys), id: \.self) { key in
+        DisclosureGroup(isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: Theme.Space.hairline) {
+                ForEach(Formatting.metricOrder(scenario.metrics.keys).filter { $0 != "score" }, id: \.self) { key in
                     let metric = Formatting.metric(key, scenario.metrics[key] ?? .nan)
-                    GridRow {
+                    HStack(alignment: .firstTextBaseline) {
                         Text(verbatim: metric.label).foregroundStyle(.secondary)
-                        Text(verbatim: metric.value).monospacedDigit().gridColumnAlignment(.trailing)
+                        Spacer(minLength: Theme.Space.small)
+                        Text(verbatim: metric.value).monospacedDigit()
                     }
+                }
+                if let note = scenario.note {
+                    Text(verbatim: note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .font(.caption)
-            if let note = scenario.note { Text(verbatim: note).font(.caption).foregroundStyle(.secondary) }
+            .padding(.bottom, Theme.Space.small)
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.small) {
+                Text(verbatim: Formatting.plainWords(scenario.name)).font(.callout.weight(.medium)).lineLimit(1)
+                Spacer(minLength: Theme.Space.small)
+                if let score = scenario.metrics["score"] {
+                    Text(verbatim: Formatting.score(score)).font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                }
+                Image(systemName: scenario.passed ? "checkmark.circle.fill" : "xmark.circle.fill")
+                    .foregroundStyle(scenario.passed ? Theme.good : Theme.bad)
+                    .accessibilityLabel(scenario.passed ? Text("Passed") : Text("Failed"))
+            }
+            .padding(.vertical, Theme.Space.small)
+            .contentShape(.rect)
+            .onTapGesture { withAnimation(.snappy(duration: 0.2)) { expanded.toggle() } }
         }
-        .padding(.vertical, Theme.Space.small)
-        .accessibilityElement(children: .combine)
     }
 }
 
