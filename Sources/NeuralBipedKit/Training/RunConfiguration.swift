@@ -27,41 +27,6 @@ public enum CharacterSource: Codable, Sendable, Equatable {
     }
 }
 
-/// A character the kit can build by name.
-public struct BuiltInCharacter: Sendable {
-    public var name: String
-    public var summary: String
-    /// Builds the description from the character's options (an unknown option is an error).
-    public var make: @Sendable ([String: Double]) throws -> CharacterDescription
-
-    public init(name: String, summary: String, make: @escaping @Sendable ([String: Double]) throws -> CharacterDescription) {
-        self.name = name
-        self.summary = summary
-        self.make = make
-    }
-
-    /// Throws if `options` is not empty, for characters that take none.
-    public static func requireNoOptions(_ options: [String: Double], character: String) throws {
-        guard options.isEmpty else {
-            throw BipedError("The character \"\(character)\" takes no options (got \(options.keys.sorted().joined(separator: ", "))).")
-        }
-    }
-}
-
-/// The characters `neural-biped train --character` and `CharacterSource.builtIn` know. The first is the default.
-public enum CharacterRegistry {
-    public static let builtIns: [BuiltInCharacter] = [
-        BuiltInCharacter(name: "reference-humanoid",
-                         summary: "The canonical humanoid as the Python reference builds it (97 actuated hinges).") { options in
-            try BuiltInCharacter.requireNoOptions(options, character: "reference-humanoid")
-            return try CharacterDescription.canonicalHumanoid()
-        },
-    ]
-
-    /// The default character's name.
-    public static var defaultName: String { builtIns.first?.name ?? "reference-humanoid" }
-}
-
 /// How the run decides whether to train with mirror-symmetry augmentation.
 public enum MirrorSetting: String, Codable, Sendable {
     /// On when the character declares mirror pairs and the maps can be derived; `ppo.mirror`, when set, is used as is.
@@ -99,7 +64,7 @@ public struct CheckpointPolicy: Codable, Sendable, Equatable {
 }
 
 /// When the evaluator runs (ignored without one).
-public struct EvaluationPolicy: Codable, Sendable, Equatable {
+public struct EvaluationCadence: Codable, Sendable, Equatable {
     public var everyUpdates: Int
 
     public init(everyUpdates: Int = 25) {
@@ -149,7 +114,7 @@ public struct RunConfiguration: Codable, Sendable, Equatable {
     /// Ordered stages; empty trains on `environment` as is, with no assist.
     public var curriculum: [CurriculumStage]
     public var checkpoints: CheckpointPolicy
-    public var evaluation: EvaluationPolicy
+    public var evaluation: EvaluationCadence
     /// Memory the run may use, in bytes; nil means a quarter of this Mac's memory (it is shared with the GPU and
     /// every other app).
     public var memoryBudgetBytes: Int?
@@ -159,7 +124,7 @@ public struct RunConfiguration: Codable, Sendable, Equatable {
                 mirrorSymmetry: MirrorSetting = .automatic, environmentCount: Int = 64,
                 threadCount: Int = ProcessorInfo.performanceCoreCount, seed: UInt64 = 0, budget: RunBudget = RunBudget(),
                 supervisor: SupervisorConfiguration = SupervisorConfiguration(), curriculum: [CurriculumStage] = [],
-                checkpoints: CheckpointPolicy = CheckpointPolicy(), evaluation: EvaluationPolicy = EvaluationPolicy(),
+                checkpoints: CheckpointPolicy = CheckpointPolicy(), evaluation: EvaluationCadence = EvaluationCadence(),
                 memoryBudgetBytes: Int? = nil) {
         self.character = character
         self.simulation = simulation
@@ -190,7 +155,13 @@ public struct RunConfiguration: Codable, Sendable, Equatable {
         let summary = character.summary
         var environment = BipedEnvironmentConfiguration()
         environment.actionScale = summary.suggestedActionScale
-        let simulation = SimulationOptions()
+        // A built-in character brings the simulation options it was designed and tested with.
+        let simulation: SimulationOptions
+        if case let .builtIn(name, _) = source, let builtIn = CharacterRegistry.named(name) {
+            simulation = builtIn.simulation
+        } else {
+            simulation = SimulationOptions()
+        }
         let task = try BipedTrainingTask(character: character, simulation: simulation)
         let width = summary.suggestedHiddenWidth
         let network = ActorCriticConfiguration(observationCount: task.observationCount, actionCount: task.actionCount,

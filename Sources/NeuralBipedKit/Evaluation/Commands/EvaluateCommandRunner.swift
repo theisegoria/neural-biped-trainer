@@ -38,12 +38,12 @@ public enum NeuralBipedCommands {
     /// The character from `--character`, or from a bundle manifest naming a built-in character.
     static func resolveCharacter(_ name: String?, manifest: PolicyManifest?,
                                  environment: BipedEnvironmentConfiguration) throws -> EvaluationCharacter {
-        if let name { return try CharacterRegistry.resolve(name, environment: environment) }
-        if let named = manifest?.characterName, CharacterRegistry.builtIns[named] != nil {
-            return try CharacterRegistry.resolve(named, environment: environment)
+        if let name { return try EvaluationCharacters.resolve(name, environment: environment) }
+        if let named = manifest?.characterName, CharacterRegistry.named(named) != nil {
+            return try EvaluationCharacters.resolve(named, environment: environment)
         }
         throw BipedError("Which character? Pass --character <name or file>.",
-                         recovery: "Built-in characters: \(CharacterRegistry.builtInNames.joined(separator: ", ")).")
+                         recovery: "Built-in characters: \(CharacterRegistry.names.joined(separator: ", ")).")
     }
 
     static func makeEvaluator(_ character: EvaluationCharacter, args: CommandArguments, recording: URL?) throws -> PolicyEvaluator {

@@ -85,12 +85,12 @@ extension NeuralBipedCommands {
     }
 
     static func describe(_ target: String) throws -> (String, InspectNode) {
-        if CharacterRegistry.builtIns[target] != nil { return ("character", try describeCharacter(CharacterRegistry.resolve(target))) }
+        if CharacterRegistry.named(target) != nil { return ("character", try describeCharacter(EvaluationCharacters.resolve(target))) }
         let url = CommandHelpers.url(target)
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
             throw BipedError("No built-in character named '\(target)', and nothing at that path.",
-                             recovery: "Built-in characters: \(CharacterRegistry.builtInNames.joined(separator: ", ")).")
+                             recovery: "Built-in characters: \(CharacterRegistry.names.joined(separator: ", ")).")
         }
         if isDirectory.boolValue {
             if FileManager.default.fileExists(atPath: url.appendingPathComponent(PolicyBundle.manifestName).path) {
@@ -98,7 +98,7 @@ extension NeuralBipedCommands {
             }
             return ("run folder", try describeRun(url))
         }
-        if url.pathExtension == "json" { return ("character", try describeCharacter(CharacterRegistry.resolve(url.path))) }
+        if url.pathExtension == "json" { return ("character", try describeCharacter(EvaluationCharacters.resolve(url.path))) }
         if url.pathExtension == "nbframes" { return ("recording", try describeRecording(url)) }
         return ("tensor archive", try describeArchive(url))
     }

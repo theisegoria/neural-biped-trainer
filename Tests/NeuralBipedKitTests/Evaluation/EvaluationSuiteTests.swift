@@ -4,7 +4,7 @@ import Testing
 
 @Suite struct EvaluationSuiteTests {
     @Test func zeroPolicyOnTheReferenceHumanoidFallsAndStandFailsHonestly() throws {
-        let character = try CharacterRegistry.resolve("reference-humanoid")
+        let character = try EvaluationCharacters.resolve("reference-humanoid")
         let evaluator = try PolicyEvaluator(character: character, suite: .locomotion(for: character, episodes: 4))
         let run = try evaluator.run(EvaluationTesting.constantPolicy(character), stage: "stand")
         let stand = try #require(run.report.scenarios.first)
@@ -100,7 +100,7 @@ import Testing
         #expect(box.roles.rootBody == "torso")
         #expect(abs(box.roles.forwardAxis.x - 1) < 1e-9)
         #expect(box.roles.footBodies == ["left_foot", "right_foot"])
-        let humanoid = try CharacterRegistry.resolve("reference-humanoid")
+        let humanoid = try EvaluationCharacters.resolve("reference-humanoid")
         #expect(humanoid.roles.rootBody == "pelvis")
         #expect(abs((humanoid.roles.forwardAxis * humanoid.roles.forwardAxis).sum() - 1) < 1e-9)
     }

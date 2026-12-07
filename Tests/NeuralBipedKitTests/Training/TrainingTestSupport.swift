@@ -125,7 +125,7 @@ enum TrainingFixtures {
         var c = RunConfiguration(character: .builtIn(name: "cue", options: [:]), ppo: ppo, environmentCount: 16, threadCount: 1,
                                  seed: 11, budget: RunBudget(maximumSamples: updates * 16 * 16, maximumMinutes: 5),
                                  curriculum: curriculum, checkpoints: CheckpointPolicy(everyUpdates: checkpointEvery, everySeconds: 600),
-                                 evaluation: EvaluationPolicy(everyUpdates: 2))
+                                 evaluation: EvaluationCadence(everyUpdates: 2))
         c.environment = BipedEnvironmentConfiguration()
         return c
     }

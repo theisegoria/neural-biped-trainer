@@ -12,7 +12,7 @@ extension NeuralBipedCommands {
         let args = try CommandArguments(arguments, command: "benchmark",
                                         options: ["character", "out", "counts", "seconds"], flags: ["quick", "json"])
         try args.noPositionals()
-        let character = try CharacterRegistry.resolve(args.value("character") ?? "reference-humanoid")
+        let character = try EvaluationCharacters.resolve(args.value("character") ?? "reference-humanoid")
         var seconds: Double?
         if let text = args.value("seconds") {
             guard let value = Double(text), value > 0, value <= 30 else {

@@ -35,7 +35,7 @@ struct TrainingGPUTests {
     @Test func toyRunPassesEvaluationAndStopsWhileServing() throws {
         let folder = F.folder("toy")
         var configuration = F.cueConfiguration(updates: 300)
-        configuration.evaluation = EvaluationPolicy(everyUpdates: 2)
+        configuration.evaluation = EvaluationCadence(everyUpdates: 2)
         // Passing needs |action| ≥ 0.4 towards a target of ±0.5, which takes some training.
         let run = try TrainingRun(creating: folder, configuration: configuration, task: CueTask(), evaluator: CueEvaluator(margin: 0.4))
         try run.start(serve: true)

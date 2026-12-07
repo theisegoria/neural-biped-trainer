@@ -143,10 +143,16 @@ struct QueueJob: Identifiable, Codable, Sendable, Equatable {
         save()
     }
 
+    /// The save in flight. Each save waits for the one before it, so an older snapshot can never land on top of a
+    /// newer one.
+    private var pendingSave: Task<Void, Never>?
+
     private func save() {
         guard let storage else { return }
         let snapshot = jobs
-        Task.detached {
+        let previous = pendingSave
+        pendingSave = Task.detached {
+            await previous?.value
             try? FileManager.default.createDirectory(at: storage.deletingLastPathComponent(), withIntermediateDirectories: true)
             if let data = try? JSONEncoder().encode(snapshot) { try? data.write(to: storage, options: .atomic) }
         }

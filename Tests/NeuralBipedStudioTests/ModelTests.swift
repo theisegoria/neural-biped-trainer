@@ -224,10 +224,16 @@ struct QueueTests {
         queue.add(project: a, overrides: JobOverrides(seed: 3))
         queue.add(project: b)
         queue.update(queue.jobs[0].id) { $0.state = .running }
-        #expect(await eventually { FileManager.default.fileExists(atPath: storage.path) })
-        try await Task.sleep(for: .milliseconds(100))
-
-        let reloaded = TrainingQueue(storage: storage)
+        // Each change saves in the background, so wait for the save that holds both jobs and the running state.
+        var reloaded = TrainingQueue(storage: storage)
+        let saved = await eventually {
+            reloaded = TrainingQueue(storage: storage)
+            await reloaded.load()
+            return reloaded.jobs.count == 2
+        }
+        #expect(saved)
+        try await Task.sleep(for: .milliseconds(200))
+        reloaded = TrainingQueue(storage: storage)
         await reloaded.load()
         #expect(reloaded.jobs.map(\.project) == [a, b])
         #expect(reloaded.jobs[0].overrides.seed == 3)
