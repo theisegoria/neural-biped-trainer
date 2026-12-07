@@ -1,3 +1,4 @@
+import AVFAudio
 import Foundation
 import NeuralBipedKit
 import Testing
@@ -317,5 +318,16 @@ struct DisplayTests {
         #expect(InterventionKind(action: "stop") == .stop)
         let kinds: [InterventionKind] = [.progress, .watch, .adjust, .rollBack, .stop]
         #expect(Set(kinds.map(\.symbol)).count == kinds.count)
+    }
+
+    @Test("Every sound cue has a bundled file that decodes")
+    func bundledSounds() throws {
+        let directory = try #require(AppSounds.bundledDirectory)
+        for cue in SoundCue.allCases {
+            let url = directory.appendingPathComponent("\(cue.rawValue).caf")
+            let file = try AVAudioFile(forReading: url)
+            let seconds = Double(file.length) / file.fileFormat.sampleRate
+            #expect(seconds > 0.1 && seconds < 2.5, "\(cue.rawValue) is \(seconds) s")
+        }
     }
 }
