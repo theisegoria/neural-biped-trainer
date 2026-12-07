@@ -5,7 +5,7 @@ import Foundation
 public enum NeuralBipedCommands {
     static let evaluateUsage = """
         usage: neural-biped evaluate --policy <checkpoint | bundle folder | .nbpolicy | run folder> --character <name | file>
-                                     [--suite locomotion] [--stage NAME] [--record FILE] [--out REPORT.json] [--json]
+                                     [--suite locomotion | natural-locomotion] [--stage NAME] [--record FILE] [--out REPORT.json] [--json]
                                      [--threads N] [--episodes N] [--prefix NAME] [--environment FILE]
         """
 
@@ -48,13 +48,17 @@ public enum NeuralBipedCommands {
 
     static func makeEvaluator(_ character: EvaluationCharacter, args: CommandArguments, recording: URL?) throws -> PolicyEvaluator {
         let suiteName = args.value("suite") ?? EvaluationSuite.locomotionName
-        guard suiteName == EvaluationSuite.locomotionName else {
-            throw BipedError("There is no built-in evaluation suite named '\(suiteName)'.",
-                             recovery: "Use '\(EvaluationSuite.locomotionName)'.")
-        }
         let episodes = try args.integer("episodes", range: 1...256) ?? 8
+        let suite: EvaluationSuite
+        switch suiteName {
+        case EvaluationSuite.locomotionName: suite = .locomotion(for: character, episodes: episodes)
+        case EvaluationSuite.naturalLocomotionName: suite = .naturalLocomotion(for: character, episodes: episodes)
+        default:
+            throw BipedError("There is no built-in evaluation suite named '\(suiteName)'.",
+                             recovery: "Use '\(EvaluationSuite.locomotionName)' or '\(EvaluationSuite.naturalLocomotionName)'.")
+        }
         let threads = try args.integer("threads", range: 1...256) ?? min(4, ProcessorInfo.performanceCoreCount)
-        return try PolicyEvaluator(character: character, suite: .locomotion(for: character, episodes: episodes),
+        return try PolicyEvaluator(character: character, suite: suite,
                                    options: .init(threadCount: threads, recordingURL: recording))
     }
 
@@ -75,6 +79,7 @@ public enum NeuralBipedCommands {
         output.line("")
         for line in CommandHelpers.table(rows) { output.line(line) }
         output.line("")
+        printNaturalness(run, to: output)
         for result in run.report.scenarios where !result.passed {
             output.line("\(result.name): \(result.note ?? "")")
         }
@@ -85,5 +90,31 @@ public enum NeuralBipedCommands {
         let passed = run.report.scenarios.filter(\.passed).count
         output.line("\(run.passed ? "PASSED" : "FAILED"): \(passed) of \(run.report.scenarios.count) scenarios"
                     + "\(run.stage.map { " of stage \($0)" } ?? ""), score \(f(run.score)), \(f(run.elapsedSeconds)) s.")
+    }
+
+    /// Each judged scenario's naturalness: every banded metric with its value, band and in/out marker, then the
+    /// scenario's summary paragraph.
+    static func printNaturalness(_ run: EvaluationRun, to output: CommandOutput) {
+        guard let assessments = run.naturalness else { return }
+        let f = EvaluationFormat.number
+        let report = Dictionary(run.report.scenarios.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        for assessment in assessments {
+            output.line("Naturalness of \(assessment.scenario): \(f(assessment.score)) "
+                        + "(needs \(f(assessment.minimumScore))), \(assessment.strides) strides, "
+                        + (assessment.passed ? "pass" : "FAIL"))
+            var rows = [["metric", "value", "band", "", "score"]]
+            for row in assessment.rows {
+                let label = GaitMetric(rawValue: row.metric)?.label ?? row.metric
+                rows.append([label, row.value.map(f) ?? "-", "\(f(row.lower))…\(f(row.upper))", row.status.marker,
+                             row.score.map(f) ?? "-"])
+            }
+            let metrics = report[assessment.scenario]?.metrics ?? [:]
+            for metric in [GaitMetric.flightFraction, .strides] {
+                rows.append([metric.label, metrics[metric.key].map(f) ?? "-", "", "", ""])
+            }
+            for line in CommandHelpers.table(rows) { output.line("  " + line) }
+            output.line("  " + assessment.summary)
+            output.line("")
+        }
     }
 }

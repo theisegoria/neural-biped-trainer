@@ -59,6 +59,10 @@ struct MetricAccumulator {
     var slipSamples = 0
     var limitHits = 0
     var limitSamples = 0
+    /// Each episode's gait, when the scenario records it.
+    var gaitTraces: [GaitTrace] = []
+    /// The scales the gait is normalised by, when recorded.
+    var gaitScales: GaitScales?
 
     mutating func merge(_ other: MetricAccumulator) {
         episodes += other.episodes
@@ -76,6 +80,8 @@ struct MetricAccumulator {
         slipSamples += other.slipSamples
         limitHits += other.limitHits
         limitSamples += other.limitSamples
+        gaitTraces += other.gaitTraces
+        gaitScales = gaitScales ?? other.gaitScales
     }
 
     var survivalFraction: Double { episodes > 0 ? Double(survivors) / Double(episodes) : 0 }
