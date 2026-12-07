@@ -68,6 +68,7 @@ private struct SetupForm: View {
                 Toggle("Stop when the policy passes evaluation", isOn: binding(\.budget.stopOnPass)).disabled(!canEdit)
                 LabeledContent("Seed") {
                     TextField("Seed", value: binding(\.seed), format: .number.grouping(.never))
+                        .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                         .multilineTextAlignment(.trailing)
                         .frame(minWidth: 64, idealWidth: 110, maxWidth: 160)

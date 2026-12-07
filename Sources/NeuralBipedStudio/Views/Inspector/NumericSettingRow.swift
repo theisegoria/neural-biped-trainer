@@ -13,7 +13,9 @@ struct NumericSettingRow: View {
         VStack(alignment: .leading, spacing: Theme.Space.tight) {
             LabeledContent {
                 HStack(spacing: Theme.Space.tight) {
+                    // The row's label names the field; in a form the field would otherwise show its title again.
                     entry
+                        .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                         .multilineTextAlignment(.trailing)
                         .frame(minWidth: 64, idealWidth: 96, maxWidth: 130)

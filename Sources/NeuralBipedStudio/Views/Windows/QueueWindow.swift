@@ -163,6 +163,7 @@ private struct OverrideRow: View {
             HStack {
                 if value != nil {
                     TextField(title, value: Binding(get: { value ?? defaultValue }, set: { value = $0 }), format: format)
+                        .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                         .multilineTextAlignment(.trailing)
                         .frame(minWidth: 80, idealWidth: 120, maxWidth: 160)
