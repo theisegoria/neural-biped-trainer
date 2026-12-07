@@ -29,6 +29,8 @@ public struct BuiltInCharacter: Sendable {
 public enum CharacterRegistry {
     public static let builtIns: [BuiltInCharacter] = [
         humanoid("humanoid", "The standard humanoid: 37 hinges, two-part spine, toes, mitten hands.", .standard),
+        humanoid("humanoid-realistic", "The standard humanoid with a rolling foot, shoe contact, self-collision and "
+                 + "physiological joints, simulated at 240 Hz.", .realistic, simulation: .realistic),
         humanoid("humanoid-minimal", "The smallest humanoid: 32 hinges, one-part spine, no toes.", .minimal),
         humanoid("humanoid-fingered", "The humanoid with articulated fingers: 77 hinges.", .fingered),
         humanoid("humanoid-heavy", "A heavy, long-armed build: 1.80 m, 105 kg, 37 hinges.", .heavyLongArmed),
@@ -49,8 +51,9 @@ public enum CharacterRegistry {
     /// The built-in character with this name, if there is one.
     public static func named(_ name: String) -> BuiltInCharacter? { builtIns.first { $0.name == name } }
 
-    private static func humanoid(_ name: String, _ summary: String, _ options: HumanoidOptions) -> BuiltInCharacter {
-        BuiltInCharacter(name: name, summary: summary) { given in
+    private static func humanoid(_ name: String, _ summary: String, _ options: HumanoidOptions,
+                                 simulation: SimulationOptions = SimulationOptions()) -> BuiltInCharacter {
+        BuiltInCharacter(name: name, summary: summary, simulation: simulation) { given in
             try BuiltInCharacter.requireNoOptions(given, character: name)
             return try CharacterDescription.humanoid(options)
         }
