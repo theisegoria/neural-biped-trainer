@@ -59,9 +59,10 @@ prototype in three ways:
 
 **Still open, seen in the same runs:**
 
-- The rate that holds the KL target is low (1e-5 to 6e-5 with 64 environments, a batch of 1,536 samples), and it
-  reaches the 1e-5 floor after about 300 updates. Larger batches should allow a higher rate; this has not been
-  measured.
+- The rate that holds the KL target is low (1e-5 to 6e-5), and it drifts down towards the 1e-5 floor as training
+  proceeds. A larger batch does not change this: with 256 environments (6,144 samples an update, about 38,000
+  samples a second) the rate sits in the same range, 2e-5 to 9e-5. Why the policy is this sensitive to a step is
+  not known.
 - During assisted standing the unassisted evaluation gets worse before it gets better: survival without the assist
   falls from 6.7 s (the untrained policy) to about 1.1 s by update 100 and stays there to update 400, while the
   assisted training reward rises. 90 seconds is about 600,000 samples, far too few to say whether the assist
