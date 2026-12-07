@@ -26,14 +26,22 @@ public struct CharacterRoles: Codable, Sendable, Equatable {
     public var upAxis: SIMD3<Double>
     /// The root body's "forward" direction in its own frame; commands are given relative to it.
     public var forwardAxis: SIMD3<Double>
+    /// The body whose steadiness `RewardTerm.upperBodyStability` judges (the head or upper torso); nil uses the root.
+    /// Map it from `CharacterDescription.Roles.up`.
+    public var upReferenceBody: String?
+    /// That body's up direction in its own frame; nil uses `upAxis` for the root and +z for any other body.
+    public var upReferenceAxis: SIMD3<Double>?
 
     public init(rootBody: String, footBodies: [String], mirrorPairs: [MirrorPair] = [], nominalHeight: Double,
-                upAxis: SIMD3<Double> = [0, 0, 1], forwardAxis: SIMD3<Double> = [1, 0, 0]) {
+                upAxis: SIMD3<Double> = [0, 0, 1], forwardAxis: SIMD3<Double> = [1, 0, 0],
+                upReferenceBody: String? = nil, upReferenceAxis: SIMD3<Double>? = nil) {
         self.rootBody = rootBody
         self.footBodies = footBodies
         self.mirrorPairs = mirrorPairs
         self.nominalHeight = nominalHeight
         self.upAxis = upAxis
         self.forwardAxis = forwardAxis
+        self.upReferenceBody = upReferenceBody
+        self.upReferenceAxis = upReferenceAxis
     }
 }

@@ -161,6 +161,13 @@ public final class BipedVectorEnvironment: VectorEnvironment {
     /// The current command of one environment: forward and lateral velocity (m/s), yaw rate (rad/s).
     public func command(environment: Int) -> SIMD3<Double> { instances[environment].command }
 
+    /// The gait-clock phase of one environment in [0, 1) (foot `f` sees it shifted by `f / footCount`), or nil
+    /// without `BipedEnvironmentConfiguration.gaitClock`.
+    public func gaitPhase(environment: Int) -> Double? {
+        let instance = instances[environment]
+        return instance.settings.natural.clock == nil ? nil : instance.motion.phase
+    }
+
     /// A copy of what the viewer draws for one environment.
     public func viewerFrame(environment: Int) -> ViewerFrame { instances[environment].viewerFrame() }
 

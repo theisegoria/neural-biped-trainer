@@ -15,13 +15,15 @@ struct EnvironmentSettings: Sendable {
     let commandResampleSteps: Int
     let pushDurationSteps: Int
     let gravity: Double
+    /// The natural-motion options resolved against the character; inactive by default.
+    let natural: NaturalMotionSettings
 
     init(model: MuJoCoModel, roles: CharacterRoles, configuration: BipedEnvironmentConfiguration) throws {
         try configuration.validate()
         self.configuration = configuration
         topology = try CharacterTopology(model: model, roles: roles)
         layout = ObservationLayout(jointCount: topology.observedJoints.count, actionCount: topology.actuatedJoints.count,
-                                   footCount: topology.footBodies.count)
+                                   footCount: topology.footBodies.count, gaitClock: configuration.gaitClock != nil)
         randomizer = configuration.randomization.isIdentity
             ? nil : DomainRandomizer(original: model, ranges: configuration.randomization)
         weights = RewardTerm.allCases.map { configuration.rewardWeights[$0.rawValue] ?? 0 }
@@ -35,6 +37,8 @@ struct EnvironmentSettings: Sendable {
         let g = model.pointer.pointee.opt.gravity
         let magnitude = (g.0 * g.0 + g.1 * g.1 + g.2 * g.2).squareRoot()
         gravity = magnitude > 0 ? magnitude : 9.81
+        natural = try NaturalMotionSettings(model: model, roles: roles, topology: topology, configuration: configuration,
+                                            weights: weights, controlTimestep: dt, gravity: gravity)
     }
 
     /// Whole control steps in `seconds`, at least one.
