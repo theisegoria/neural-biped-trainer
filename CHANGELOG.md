@@ -72,6 +72,5 @@ Found in 90-second smoke runs and an audit of the training code.
 - The stage draws the character as primitive shapes: no skinned mesh or contact shadows yet.
 - The benchmark and hardware preset are command-line only.
 - One dry run aborted inside MPSGraph and has not recurred; the cause is unknown.
-- `README.md` still describes the Python prototype.
 
 The plan and the detail behind each item are in [docs/ROADMAP.md](docs/ROADMAP.md).
