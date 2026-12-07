@@ -221,6 +221,24 @@ struct LearningGPUTests {
         #expect(allFinite)
     }
 
+    /// The rate is judged once per update: it moves by at most one factor, and never rises after an update that
+    /// stopped early.
+    @Test func learningRateMovesOnceAnUpdate() throws {
+        let env = PointMassEnvironment(environmentCount: 64)
+        let configuration = Self.toyConfiguration(observations: 2, actions: 1, seed: 3)
+        let trainer = try PPOTrainer(environment: env, configuration: configuration)
+        let factor = configuration.learningRateFactor
+        var previous = configuration.initialLearningRate
+        for _ in 0..<30 {
+            let r = trainer.update()
+            #expect(r.learningRateAtStart == previous)
+            let ratio = r.learningRate / r.learningRateAtStart
+            #expect(ratio <= factor * 1.0001 && ratio >= 1 / factor * 0.9999, "rate changed by \(ratio) in one update")
+            if r.earlyStopped { #expect(r.learningRate <= r.learningRateAtStart) }
+            previous = r.learningRate
+        }
+    }
+
     @Test func ppoSolvesThePointMassWithMirrorAugmentation() throws {
         let flip = SignedPermutation(indices: [0, 1], signs: [-1, -1])
         let mirror = MirrorSymmetry(observation: flip, action: SignedPermutation(indices: [0], signs: [-1]))

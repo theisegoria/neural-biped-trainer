@@ -44,10 +44,28 @@ prototype in three ways:
   each curriculum stage to the suite stages that gate it (`--suite`, `--no-evaluator`). The supervisor's lowered
   learning-rate ceiling now recovers after a healthy stretch.
 
-**Open problem found in 90-second smoke runs (2026-12-07):** with the default settings the adaptive learning rate
-falls to its floor (1e-5) within about 60 updates and stays there, while KL per update stays near 0.015, above
-the 0.01 target. A fresh policy at a fixed 1e-5 gives KL 0.0003, so KL per unit of learning rate grows about fifty
-times as training proceeds. The cause is not known yet. Until it is, long runs will learn slowly.
+**Found and fixed in 90-second smoke runs (2026-12-07):**
+
+- *The learning rate fell to its floor.* It was adjusted after every minibatch on that minibatch's KL. KL measures
+  how far the policy has moved since the rollout, so it is zero at the start of every update: the rate rose 1.5× on
+  each of the first few minibatches whatever its level, overshot, and the update stopped early (3 to 7 of 20
+  minibatches used, mean KL near 0.018 against a 0.01 target). The rate is now held for a whole update and judged
+  once, on the last minibatch's KL. In the same 90-second run with 64 environments: KL 0.007 to 0.010, every
+  minibatch used, and the training reward per step reaches 1.67 where it reached 1.30.
+- *The supervisor stopped healthy small runs.* "Return collapsed" compared single updates, whose return is a mean
+  over a few episodes, with the best single update. One lucky update was enough to roll back three times and stop
+  the run after 25 to 30 seconds. The best and starting levels are now medians of three updates, and a fall must also
+  be three standard deviations outside the usual change between updates.
+
+**Still open, seen in the same runs:**
+
+- The rate that holds the KL target is low (1e-5 to 6e-5 with 64 environments, a batch of 1,536 samples), and it
+  reaches the 1e-5 floor after about 300 updates. Larger batches should allow a higher rate; this has not been
+  measured.
+- During assisted standing the unassisted evaluation gets worse before it gets better: survival without the assist
+  falls from 6.7 s (the untrained policy) to about 1.1 s by update 100 and stays there to update 400, while the
+  assisted training reward rises. 90 seconds is about 600,000 samples, far too few to say whether the assist
+  schedule recovers this; it needs a long run.
 
 Not done yet: a full training run that passes evaluation (only smoke runs so far, by the owner's choice); push forces and joint locking from the app; the GPU and Neural Engine benchmark
 stages; a skinned body mesh and contact shadows on the stage; an accessibility pass (Reduce Motion, Reduce

@@ -155,7 +155,7 @@ public final class PPOTrainer {
         let c = configuration
         let startRate = learningRate
         var sums = (policy: 0.0, value: 0.0, entropy: 0.0, kl: 0.0, clip: 0.0, norm: 0.0)
-        var maxKL: Float = 0, maxNorm: Float = 0
+        var maxKL: Float = 0, maxNorm: Float = 0, finalKL = Float.nan
         var applied = 0, skipped = 0, ran = 0, epochsCompleted = 0, earlyStopped = false
         epochs: for _ in 0..<c.epochs {
             shuffleOrder()
@@ -168,11 +168,14 @@ public final class PPOTrainer {
                 sums.policy += Double(d.policyLoss); sums.value += Double(d.valueLoss); sums.entropy += Double(d.entropy)
                 sums.kl += Double(d.approximateKL); sums.clip += Double(d.clipFraction); sums.norm += Double(d.gradientNorm)
                 maxKL = max(maxKL, d.approximateKL); maxNorm = max(maxNorm, d.gradientNorm)
-                learningRate = c.adaptedLearningRate(learningRate, kl: d.approximateKL)
+                finalKL = d.approximateKL
                 if d.approximateKL > c.earlyStopKLMultiple * c.targetKL { earlyStopped = true; break epochs }
             }
             epochsCompleted += 1
         }
+        // One rate for the whole update, judged once on where the update ended. The policy starts every update
+        // with no drift, so judging after each minibatch raised the rate on the first few regardless of its level.
+        learningRate = c.adaptedLearningRate(learningRate, kl: finalKL)
         parameters = graph.parameters()
         let updateSeconds = Self.seconds(clock.now - updateStart)
         updateCount += 1

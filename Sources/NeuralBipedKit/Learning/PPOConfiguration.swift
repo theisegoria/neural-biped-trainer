@@ -2,10 +2,12 @@ import Foundation
 
 /// PPO settings. Defaults follow common practice for locomotion with many parallel environments.
 ///
-/// **Learning-rate rule (after every minibatch, on that minibatch's approximate KL):** if KL > 2·`targetKL` the
-/// rate is divided by `learningRateFactor`; if KL < `targetKL`/2 it is multiplied by it; it is kept within
-/// [`minimumLearningRate`, `maximumLearningRate`]. **Early stop:** the remaining epochs of an update are skipped
-/// once a minibatch's KL exceeds `earlyStopKLMultiple`·`targetKL`.
+/// **Learning-rate rule (once per update, on the approximate KL of its last minibatch):** an update runs at one
+/// rate. The KL of a minibatch measures how far the policy has moved since the rollout was collected, so the last
+/// one is the update's whole step. If it is above 2·`targetKL` the rate is divided by `learningRateFactor`; below
+/// `targetKL`/2 it is multiplied by it; it is kept within [`minimumLearningRate`, `maximumLearningRate`].
+/// **Early stop:** the rest of an update is skipped once a minibatch's KL exceeds
+/// `earlyStopKLMultiple`·`targetKL`, which also lowers the rate.
 public struct PPOConfiguration: Codable, Sendable, Equatable {
     public var network: ActorCriticConfiguration
     /// Steps collected per environment per update (T).
@@ -66,7 +68,7 @@ public struct PPOConfiguration: Codable, Sendable, Equatable {
         self.seed = seed
     }
 
-    /// The learning rate after a minibatch that measured `kl`.
+    /// The learning rate after an update whose last minibatch measured `kl`.
     public func adaptedLearningRate(_ rate: Float, kl: Float) -> Float {
         guard kl.isFinite else { return rate }
         if kl > 2 * targetKL { return max(rate / learningRateFactor, minimumLearningRate) }

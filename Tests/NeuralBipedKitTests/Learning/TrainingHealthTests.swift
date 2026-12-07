@@ -98,12 +98,26 @@ import Testing
         let a = TrainingHealth.assess(h)
         #expect(a.status == .diverged && a.action == .rollBack)
         if case .returnCollapsed(let current, let best, _, let run)? = a.findings.first?.signal {
-            #expect(current == 9 && best == 30 && run == 2)
+            #expect(current == 9 && best == 29 && run == 2)   // the best is a median of three
         } else { Issue.record("no return signal") }
         // A dip within half the gain is not a collapse.
         var mild = Self.calm
         mild.append(Self.report(31, return: 20)); mild.append(Self.report(32, return: 19))
         #expect(signals(mild).isEmpty)
+    }
+
+    @Test func noisyReturnIsNotACollapse() {
+        // Returns as a small run reports them: a mean over a few episodes, jumping by tens between updates, with one
+        // lucky spike. Later updates sit below the spike by more than half the gain, but inside the noise.
+        let noisy: [Float] = [101, 119, 96, 140, 110, 157, 110, 121, 93, 118, 92, 95, 107, 94, 107]
+        var h: [UpdateReport] = []
+        for (i, r) in noisy.enumerated() {
+            h.append(Self.report(i + 1, return: r))
+            #expect(signals(h).isEmpty, "update \(i + 1)")
+        }
+        // The same run really collapsing is still caught.
+        h.append(Self.report(16, return: 20)); h.append(Self.report(17, return: 18))
+        #expect(TrainingHealth.assess(h).action == .rollBack)
     }
 
     @Test func mostDrasticActionWins() {

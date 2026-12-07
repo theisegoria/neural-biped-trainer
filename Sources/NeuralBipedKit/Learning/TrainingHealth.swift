@@ -73,6 +73,9 @@ public struct HealthThresholds: Codable, Sendable, Equatable {
     public var returnDropFraction: Float = 0.5
     /// Consecutive updates the return must stay collapsed.
     public var returnConsecutiveUpdates: Int = 2
+    /// The fall must also exceed this many standard deviations of the return's usual change between updates
+    /// (3 when unset; optional so that runs saved before it existed still load).
+    public var returnNoiseMultiple: Float? = 3
 
     public init() {}
 }
@@ -131,15 +134,22 @@ public enum TrainingHealth {
             }
         }
 
-        // Return falling sharply from its running best.
+        // Return falling sharply from its running best. The return of one update is the mean over the few episodes
+        // that ended in it, so it is noisy: the best and the starting level are medians of three updates, and a fall
+        // counts only when it is also well outside the usual change from one update to the next.
         let returns = history.compactMap(\.meanEpisodeReturn).filter(\.isFinite)
-        if let first = returns.first, returns.count >= 2 {
+        if returns.count >= 4 {
+            let steps = zip(returns.dropFirst(), returns).map { abs($0 - $1) }
+            let noise = 1.4826 * (median(steps) ?? 0) / Float(2).squareRoot()
+            let first = median(Array(returns.prefix(3))) ?? returns[0]
             var best = first, collapsedRun = 0, fraction: Float = 0
-            for r in returns {
-                best = max(best, r)
+            for (i, r) in returns.enumerated() {
+                if i >= 2, let smoothed = median(Array(returns[(i - 2)...i])) { best = max(best, smoothed) }
                 let gain = best - first
                 let lost = gain > 0 ? (best - r) / gain : 0
-                if gain > 0, lost > t.returnDropFraction { collapsedRun += 1; fraction = lost } else { collapsedRun = 0 }
+                if gain > 0, lost > t.returnDropFraction, best - r > (t.returnNoiseMultiple ?? 3) * noise {
+                    collapsedRun += 1; fraction = lost
+                } else { collapsedRun = 0 }
             }
             if collapsedRun >= t.returnConsecutiveUpdates, let current = returns.last {
                 flag(.returnCollapsed(current: current, best: best, fraction: fraction, consecutiveUpdates: collapsedRun),
