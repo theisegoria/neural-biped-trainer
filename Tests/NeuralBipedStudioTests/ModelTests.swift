@@ -298,4 +298,24 @@ struct DisplayTests {
         #expect(!Formatting.count(12_500_000).isEmpty)
         #expect(Formatting.score(nil) == "—")
     }
+
+    @Test("Evaluation metrics read as labelled values, score first")
+    func metrics() {
+        #expect(Formatting.metric("survivalFraction", 0.98).value.contains("98"))
+        #expect(Formatting.metric("largestPushNewtons", 287.4).value.contains("287"))
+        #expect(Formatting.metric("strideLengthRatio", 1.25).label == "Stride length ratio")
+        #expect(Formatting.metricOrder(["velocityError", "score", "energyPerMetre"]) == ["score", "energyPerMetre", "velocityError"])
+    }
+
+    @Test("Interventions are classed by what the supervisor did")
+    func interventionKinds() {
+        #expect(InterventionKind(action: "rollback") == .rollBack)
+        #expect(InterventionKind(action: "fallback-checkpoint") == .rollBack)
+        #expect(InterventionKind(action: "lower-learning-rate") == .adjust)
+        #expect(InterventionKind(action: "advance-curriculum") == .progress)
+        #expect(InterventionKind(action: "watch") == .watch)
+        #expect(InterventionKind(action: "stop") == .stop)
+        let kinds: [InterventionKind] = [.progress, .watch, .adjust, .rollBack, .stop]
+        #expect(Set(kinds.map(\.symbol)).count == kinds.count)
+    }
 }

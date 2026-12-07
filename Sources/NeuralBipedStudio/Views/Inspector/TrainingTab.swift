@@ -47,12 +47,16 @@ private struct ProgressSection: View {
                     row("Throughput", Formatting.rate(status.samplesPerSecond))
                     if let stage = status.curriculumStage { row("Curriculum", stage) }
                     if let best = status.bestEvaluationScore { row("Best score", Formatting.score(best)) }
-                    if let message = status.message { row("Helper", message) }
                 } else {
                     row("Status", String(localized: "Not started"))
                 }
             }
             .font(.callout)
+            if let message = status?.message, !message.isEmpty {
+                // A sentence, not a value: it reads better under the figures than squeezed into their column.
+                Text(verbatim: message).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            }
         }
     }
 

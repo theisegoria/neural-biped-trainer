@@ -72,17 +72,18 @@ private struct ScenarioRow: View {
                 PassBadge(passed: scenario.passed, compact: true)
             }
             Grid(alignment: .leading, horizontalSpacing: Theme.Space.medium, verticalSpacing: Theme.Space.hairline) {
-                ForEach(scenario.metrics.keys.sorted(), id: \.self) { key in
+                ForEach(Formatting.metricOrder(scenario.metrics.keys), id: \.self) { key in
+                    let metric = Formatting.metric(key, scenario.metrics[key] ?? .nan)
                     GridRow {
-                        Text(verbatim: Formatting.plainWords(key)).foregroundStyle(.secondary)
-                        Text(verbatim: Formatting.number(scenario.metrics[key] ?? .nan)).monospacedDigit()
+                        Text(verbatim: metric.label).foregroundStyle(.secondary)
+                        Text(verbatim: metric.value).monospacedDigit().gridColumnAlignment(.trailing)
                     }
                 }
             }
             .font(.caption)
             if let note = scenario.note { Text(verbatim: note).font(.caption).foregroundStyle(.secondary) }
         }
-        .padding(.vertical, Theme.Space.tight)
+        .padding(.vertical, Theme.Space.small)
         .accessibilityElement(children: .combine)
     }
 }

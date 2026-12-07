@@ -34,7 +34,7 @@ struct WelcomeView: View {
                     HStack(alignment: .top, spacing: Theme.Space.medium) {
                         Step(number: 1, title: "Set up", detail: "Choose the task, the rewards and how hard the world pushes back. The defaults walk.", symbol: "slider.horizontal.3")
                         Step(number: 2, title: "Train", detail: "Physics on the CPU, learning on the GPU. A supervisor catches divergence and recovers on its own.", symbol: "figure.walk.motion")
-                        Step(number: 3, title: "Export", detail: "A policy that passed evaluation, as Core ML and ONNX, validated on the Neural Engine.", symbol: "shippingbox")
+                        Step(number: 3, title: "Export", detail: "A policy that passed evaluation, as Core ML and ONNX, with the layout your game needs to drive it.", symbol: "shippingbox")
                     }
                     .frame(maxWidth: Theme.Size.contentMaxWidth)
 

@@ -24,7 +24,15 @@ struct NeuralBipedStudioApp: App {
                 .environment(studio)
                 .tint(Theme.accent)
                 .frame(minWidth: 960, minHeight: 640)
-                .task { studio.start() }
+                .task {
+                    // For checking both appearances without changing the system setting: NBS_APPEARANCE=dark or light.
+                    switch ProcessInfo.processInfo.environment["NBS_APPEARANCE"] {
+                    case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+                    case "light": NSApp.appearance = NSAppearance(named: .aqua)
+                    default: break
+                    }
+                    studio.start()
+                }
         }
         // Fits a 1440 × 900 screen with the menu bar and Dock.
         .defaultSize(width: 1360, height: 840)

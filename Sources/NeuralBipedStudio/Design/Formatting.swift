@@ -64,4 +64,31 @@ enum Formatting {
         guard let first = spaced.first else { return name }
         return first.uppercased() + spaced.dropFirst()
     }
+
+    /// An evaluation metric ("survivalFraction": 0.98) as a label and a value with its unit ("Stayed upright", "98%").
+    /// Unknown keys are split into words and shown as plain numbers.
+    static func metric(_ key: String, _ value: Double) -> (label: String, value: String) {
+        func fixed(_ digits: Int) -> String {
+            value.isFinite ? value.formatted(.number.precision(.fractionLength(digits))) : number(value)
+        }
+        switch key {
+        case "score": return (String(localized: "Score"), score(value))
+        case "survivalFraction", "survivedFraction": return (String(localized: "Stayed upright"), score(value))
+        case "velocityError": return (String(localized: "Speed error"), String(localized: "\(fixed(2)) m/s"))
+        case "energyPerMetre": return (String(localized: "Effort per metre"), fixed(2))
+        case "largestPushNewtons": return (String(localized: "Largest push survived"), String(localized: "\(fixed(0)) N"))
+        default:
+            var words = ""
+            for character in key {
+                if character.isUppercase, !words.isEmpty { words.append(" ") }
+                words.append(contentsOf: words.isEmpty ? character.uppercased() : character.lowercased())
+            }
+            return (plainWords(words), key.hasSuffix("Fraction") ? score(value) : number(value))
+        }
+    }
+
+    /// Metric keys in reading order: the score first, then the rest by name.
+    static func metricOrder(_ keys: some Sequence<String>) -> [String] {
+        keys.sorted { a, b in a == "score" ? b != "score" : (b == "score" ? false : a < b) }
+    }
 }

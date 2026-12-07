@@ -11,15 +11,15 @@ struct SidebarView: View {
         let projects = library.visibleProjects
         List(selection: $studio.selection) {
             ForEach(projects) { project in
+                // The project's own row is its heading: a section header above it would say the name twice.
                 Section {
                     ProjectRow(project: project).tag(SidebarItem.project(project.name))
                     ForEach(project.runs) { run in
                         RunRow(run: run)
+                            .padding(.leading, Theme.Space.medium)
                             .tag(SidebarItem.run(run.id))
                             .contextMenu { RunContextMenu(run: run) }
                     }
-                } header: {
-                    Text(verbatim: project.name)
                 }
             }
         }
@@ -77,13 +77,14 @@ struct ProjectRow: View {
     var body: some View {
         Label {
             VStack(alignment: .leading, spacing: Theme.Space.hairline) {
-                Text(verbatim: project.name).lineLimit(1)
+                Text(verbatim: project.name).font(.body.weight(.semibold)).lineLimit(1)
                 Text(project.runs.count == 1 ? String(localized: "1 run") : String(localized: "\(project.runs.count) runs"))
                     .font(.caption).foregroundStyle(.secondary)
             }
         } icon: {
-            Image(systemName: "folder")
+            Image(systemName: "folder.fill")
         }
+        .padding(.vertical, Theme.Space.hairline)
         .accessibilityElement(children: .combine)
         .accessibilityHint(Text("Select to set up the project's next run."))
     }

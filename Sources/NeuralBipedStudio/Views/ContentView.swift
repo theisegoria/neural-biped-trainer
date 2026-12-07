@@ -62,7 +62,9 @@ struct RunToolbar: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
             let train = studio.availability(.train)
-            Button { studio.train() } label: { Label("Train", systemImage: "play.fill") }
+            // The one command a new user needs carries its name; the rest are standard transport symbols.
+            Button { studio.train() } label: { Label("Train", systemImage: "play.fill").labelStyle(.titleAndIcon) }
+                .buttonStyle(.glassProminent)
                 .disabled(!train.isEnabled)
                 .help(train.reason ?? String(localized: "Start or resume training (⌘R)"))
             let resume = studio.availability(.resume)

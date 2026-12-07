@@ -55,13 +55,15 @@ struct InterventionRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Space.small) {
-            Image(systemName: record.action == "rollback" ? "arrow.uturn.backward.circle" : "dial.medium")
-                .foregroundStyle(Theme.caution)
-                .frame(width: 18)
+            Image(systemName: kind.symbol)
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(kind.tint)
+                .font(.body)
+                .frame(width: Theme.Size.rowIcon)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Theme.Space.hairline) {
-                Text(verbatim: Formatting.plainWords(record.signal)).font(.callout)
-                Text(verbatim: Formatting.plainWords(record.action)).font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: Formatting.plainWords(record.signal)).font(.callout.weight(.medium))
+                Text(verbatim: Formatting.plainWords(record.action)).font(.callout).foregroundStyle(kind.tint)
                 if !record.detail.isEmpty {
                     Text(verbatim: record.detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -74,5 +76,50 @@ struct InterventionRow: View {
         }
         .padding(.vertical, Theme.Space.small)
         .accessibilityElement(children: .combine)
+    }
+
+    private var kind: InterventionKind { InterventionKind(action: record.action) }
+}
+
+/// What the supervisor did, by how drastic it was. Each kind has its own symbol as well as its own colour.
+enum InterventionKind: Equatable {
+    /// Moved the run forward: a curriculum stage passed.
+    case progress
+    /// Noted a signal and kept going.
+    case watch
+    /// Adjusted a setting, such as the learning rate.
+    case adjust
+    /// Went back to an earlier checkpoint.
+    case rollBack
+    /// Ended the run.
+    case stop
+
+    init(action: String) {
+        let name = action.lowercased()
+        if name.contains("stop") { self = .stop }
+        else if name.contains("rollback") || name.contains("roll") || name.contains("fallback") { self = .rollBack }
+        else if name.contains("advance") || name.contains("curriculum") { self = .progress }
+        else if name.contains("watch") { self = .watch }
+        else { self = .adjust }
+    }
+
+    var symbol: String {
+        switch self {
+        case .progress: "arrow.up.forward.circle.fill"
+        case .watch: "eye.circle.fill"
+        case .adjust: "dial.medium.fill"
+        case .rollBack: "arrow.uturn.backward.circle.fill"
+        case .stop: "xmark.octagon.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .progress: Theme.good
+        case .watch: .secondary
+        case .adjust: Theme.accent
+        case .rollBack: Theme.caution
+        case .stop: Theme.bad
+        }
     }
 }
