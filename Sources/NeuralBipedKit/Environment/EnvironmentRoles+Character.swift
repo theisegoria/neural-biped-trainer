@@ -14,53 +14,60 @@ public struct EnvironmentMirror: Sendable, Equatable {
     public var approximateJoints: [String]
 }
 
-extension CharacterDescription {
-    /// The environment's view of this character's roles: root body, feet, standing height, the up and forward axes in
-    /// the root body's frame, and the mirrored joint pairs that are both actuated.
-    ///
-    /// The forward axis is not part of the description; it is derived as the horizontal axis perpendicular to the
-    /// mirror's lateral axis, with its sign chosen so the feet's contact geoms lie mostly ahead of the foot bodies
-    /// (toes point forward). Without a usable lateral axis it falls back to the root frame's x axis.
-    public func environmentRoles() throws -> CharacterRoles {
-        let frames = CharacterGeometry.worldRotations(bodies: bodies)
-        guard let rootRotation = frames[roles.rootBody] else {
-            throw BipedError("The root body \"\(roles.rootBody)\" has no resolvable orientation.",
+extension CharacterRoles {
+    /// The environment's roles for a character. This is the single place they are derived, so training and
+    /// evaluation observe the character the same way:
+    /// - the root (the body whose frame observations, rewards and termination use) is the description's up-reference
+    ///   body, and the up axis is the up reference's axis in that body's frame;
+    /// - the nominal height is that body's standing height: `standingRootHeight` plus its height above the
+    ///   description's root body at the default pose;
+    /// - forward is `lateral × up` in world coordinates, flipped if needed so the feet's contact geoms lie mostly
+    ///   ahead of the foot bodies (toes point forward), expressed in the root's frame; without a usable lateral axis
+    ///   it is the root frame's x axis;
+    /// - the feet are the description's foot bodies, and the mirror pairs are its joint pairs whose joints are both
+    ///   actuated.
+    public init(character: CharacterDescription) throws {
+        let frames = CharacterGeometry.worldRotations(bodies: character.bodies)
+        let positions = CharacterDescription.worldPositions(bodies: character.bodies, frames: frames)
+        let roles = character.roles
+        guard let upRotation = frames[roles.up.body], let upPosition = positions[roles.up.body],
+              let basePosition = positions[roles.rootBody] else {
+            throw BipedError("The up-reference body \"\(roles.up.body)\" or the root body \"\(roles.rootBody)\" has no resolvable pose.",
                              recovery: "Check the character's body hierarchy.")
         }
-        guard let upRotation = frames[roles.up.body] else {
-            throw BipedError("The up-reference body \"\(roles.up.body)\" has no resolvable orientation.",
-                             recovery: "Check the character's body hierarchy.")
-        }
-        let toRoot = Self.conjugate(rootRotation)
-        let upWorld = CharacterGeometry.normalized(CharacterGeometry.rotate(roles.up.axis, by: upRotation))
-        let upRoot = CharacterGeometry.normalized(CharacterGeometry.rotate(upWorld, by: toRoot))
+        let toRoot = CharacterDescription.conjugate(upRotation)
+        let upAxis = CharacterGeometry.normalized(roles.up.axis)
+        let upWorld = CharacterGeometry.normalized(CharacterGeometry.rotate(upAxis, by: upRotation))
 
         var forwardRoot = SIMD3<Double>(1, 0, 0)
         let lateral = CharacterGeometry.normalized(roles.mirror.lateralAxis)
         var forwardWorld = CharacterGeometry.cross(lateral, upWorld)
         if (forwardWorld * forwardWorld).sum() > 1e-6 {
             forwardWorld = CharacterGeometry.normalized(forwardWorld)
-            if footLead(along: forwardWorld, frames: frames) < 0 { forwardWorld = -forwardWorld }
+            if character.footLead(along: forwardWorld, frames: frames, positions: positions) < 0 { forwardWorld = -forwardWorld }
             forwardRoot = CharacterGeometry.normalized(CharacterGeometry.rotate(forwardWorld, by: toRoot))
         }
 
-        let actuated = Set(actuators.map(\.joint))
+        let actuated = Set(character.actuators.map(\.joint))
         let pairs = roles.mirror.jointPairs
             .filter { actuated.contains($0.left) && actuated.contains($0.right) }
-            .map { CharacterRoles.MirrorPair(left: $0.left, right: $0.right) }
-        return CharacterRoles(rootBody: roles.rootBody, footBodies: roles.feet.map(\.body), mirrorPairs: pairs,
-                              nominalHeight: roles.standingRootHeight, upAxis: upRoot, forwardAxis: forwardRoot)
+            .map { MirrorPair(left: $0.left, right: $0.right) }
+        self.init(rootBody: roles.up.body, footBodies: roles.feet.map(\.body), mirrorPairs: pairs,
+                  nominalHeight: roles.standingRootHeight + (upPosition.z - basePosition.z), upAxis: upAxis,
+                  forwardAxis: forwardRoot)
     }
+}
 
+extension CharacterDescription {
     /// Mirror maps for observations and actions of an environment built from `model` (compiled from this
-    /// description by `MJCFBuilder`) with `environmentRoles()`. Returns nil when the character declares no mirror
-    /// pairs. Throws when the reflection cannot be written as a signed permutation of the observation, which needs
-    /// the mirror's lateral axis to be one of the root frame's axes.
+    /// description by `MJCFBuilder`) with `CharacterRoles(character:)`. Returns nil when the character declares no
+    /// mirror pairs. Throws when the reflection cannot be written as a signed permutation of the observation, which
+    /// needs the mirror's lateral axis to be one of the root frame's axes.
     public func environmentMirror(model: MuJoCoModel) throws -> EnvironmentMirror? {
         guard !roles.mirror.jointPairs.isEmpty else { return nil }
         let frames = CharacterGeometry.worldRotations(bodies: bodies)
-        guard let rootRotation = frames[roles.rootBody] else {
-            throw BipedError("The root body \"\(roles.rootBody)\" has no resolvable orientation.")
+        guard let rootRotation = frames[roles.up.body] else {
+            throw BipedError("The up-reference body \"\(roles.up.body)\" has no resolvable orientation.")
         }
         let lateralRoot = CharacterGeometry.normalized(
             CharacterGeometry.rotate(roles.mirror.lateralAxis, by: Self.conjugate(rootRotation)))
@@ -156,8 +163,8 @@ extension CharacterDescription {
     }
 
     /// How far the feet's contact geoms lie along `axis` from their foot bodies, summed, at the default pose.
-    private func footLead(along axis: SIMD3<Double>, frames: [String: SIMD4<Double>]) -> Double {
-        let positions = Self.worldPositions(bodies: bodies, frames: frames)
+    fileprivate func footLead(along axis: SIMD3<Double>, frames: [String: SIMD4<Double>],
+                              positions: [String: SIMD3<Double>]) -> Double {
         let geomsByName = Dictionary(geoms.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         var lead = 0.0
         for foot in roles.feet {
@@ -200,5 +207,5 @@ extension CharacterDescription {
         return result
     }
 
-    private static func conjugate(_ q: SIMD4<Double>) -> SIMD4<Double> { SIMD4(q[0], -q[1], -q[2], -q[3]) }
+    fileprivate static func conjugate(_ q: SIMD4<Double>) -> SIMD4<Double> { SIMD4(q[0], -q[1], -q[2], -q[3]) }
 }

@@ -64,7 +64,7 @@ extension BipedVectorEnvironment: AssistControllable, FrameProviding, Instabilit
 }
 
 /// Biped locomotion on a character description: MJCF from `MJCFBuilder`, roles and mirror maps from
-/// `CharacterDescription.environmentRoles()` and `environmentMirror(model:)`, environments from
+/// `CharacterRoles(character:)` and `CharacterDescription.environmentMirror(model:)`, environments from
 /// `BipedVectorEnvironment`.
 public struct BipedTrainingTask: TrainingTask {
     public let character: CharacterDescription
@@ -89,7 +89,7 @@ public struct BipedTrainingTask: TrainingTask {
         self.character = character
         self.simulation = simulation
         xml = try MJCFBuilder(options: simulation).build(character)
-        roles = try character.environmentRoles()
+        roles = try CharacterRoles(character: character)
         let model = try MuJoCoModel(xml: xml)
         let settings = try EnvironmentSettings(model: model, roles: roles, configuration: BipedEnvironmentConfiguration())
         observationCount = settings.layout.count

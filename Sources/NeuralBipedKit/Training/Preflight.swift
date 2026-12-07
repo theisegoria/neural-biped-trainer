@@ -302,18 +302,21 @@ extension TrainingRun {
         }
     }
 
-    /// Graph rows per second of full-size minibatch updates (zero data, negligible learning rate), after a warm-up.
+    /// Graph rows per second of full-size minibatch updates (zero data, negligible learning rate): the fastest of
+    /// several timed updates after a warm-up, since the first few include graph compilation and GPU ramp-up.
     private static func measureUpdateRows(graph: ActorCriticGraph, rows: Int) -> Double? {
         guard rows > 0, let batch = try? graph.makeMinibatch(capacity: rows) else { return nil }
         batch.rows = rows
-        _ = graph.update(batch, learningRate: 1e-12, clipRange: 0.2)
+        for _ in 0..<3 { _ = graph.update(batch, learningRate: 1e-12, clipRange: 0.2) }
         let clock = ContinuousClock()
-        let start = clock.now
-        let repeats = 3
-        for _ in 0..<repeats { _ = graph.update(batch, learningRate: 1e-12, clipRange: 0.2) }
-        let d = (clock.now - start).components
-        let elapsed = Double(d.seconds) + Double(d.attoseconds) * 1e-18
-        return Double(rows * repeats) / max(elapsed, 1e-9)
+        var fastest = Double.infinity
+        for _ in 0..<8 {
+            let start = clock.now
+            _ = graph.update(batch, learningRate: 1e-12, clipRange: 0.2)
+            let d = (clock.now - start).components
+            fastest = min(fastest, Double(d.seconds) + Double(d.attoseconds) * 1e-18)
+        }
+        return Double(rows) / max(fastest, 1e-9)
     }
 
     private static func measureCollection(environment: any VectorEnvironment, network: ActorCriticConfiguration,

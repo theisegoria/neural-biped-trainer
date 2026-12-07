@@ -251,14 +251,11 @@ final class RunLoop {
         case .stop:
             return try stopForSupervisor(decision)
         case .rollBack:
-            if let outcome = try rollBack(causes: decision.findings.filter { $0.response >= .rollBack }.map(\.signal),
-                                          toBest: false) {
-                return outcome
-            }
+            if let outcome = try rollBack(decision, toBest: false) { return outcome }
             writeStatus(force: true)
             return nil
         case .lowerLearningRate:
-            try lowerLearningRate()
+            try lowerLearningRate(decision)
         case .watch, .none:
             break
         }
@@ -311,10 +308,12 @@ final class RunLoop {
                                                     signal: signal, action: action, detail: detail))
     }
 
-    /// Writes an intervention for each finding; a watch-level signal is written when it first appears.
+    /// Writes an intervention for each finding; a watch-level signal is written when it first appears. Findings that
+    /// a rollback or learning-rate change acts on are written by that action instead, with what it did.
     private func record(_ decision: SupervisorDecision) throws {
         var watched: Set<String> = []
-        for finding in decision.findings {
+        let acting = decision.response == .rollBack || decision.response == .lowerLearningRate
+        for finding in decision.findings where !(acting && finding.response > .watch) {
             let response = min(finding.response, decision.response == .stop ? .rollBack : decision.response)
             if response == .watch {
                 watched.insert(finding.signal)
@@ -327,7 +326,16 @@ final class RunLoop {
         watchedSignals = watched
     }
 
-    private func lowerLearningRate() throws {
+    /// One intervention per finding the action responds to, each with the finding's detail and what was done.
+    private func recordAction(_ action: String, for decision: SupervisorDecision, detail: String) throws {
+        let findings = decision.findings.filter { $0.response > .watch }
+        for finding in findings {
+            try record(signal: finding.signal, action: action, detail: "\(finding.detail) \(detail)")
+        }
+        if findings.isEmpty { try record(signal: "unhealthy", action: action, detail: detail) }
+    }
+
+    private func lowerLearningRate(_ decision: SupervisorDecision) throws {
         var state = trainer.state()
         var c = state.configuration
         c.maximumLearningRate = max(c.maximumLearningRate * configuration.supervisor.learningRateReduction, c.minimumLearningRate)
@@ -337,14 +345,15 @@ final class RunLoop {
         try restore(state, freshOptimizer: false, rebuildEnvironment: false)
         supervisor.loweredLearningRate()
         let detail = String(format: "Learning-rate ceiling lowered to %.3g; rate now %.3g.", c.maximumLearningRate, state.learningRate)
-        try record(signal: "learning-rate-ceiling", action: "lower-learning-rate", detail: detail)
-        log.write("Supervisor: \(detail)")
+        try recordAction("lower-learning-rate", for: decision, detail: detail)
+        log.write("Supervisor: \(decision.findings.map(\.signal).joined(separator: ", ")) → \(detail)")
     }
 
     /// Returns to the newest healthy checkpoint (or `best`) with a smaller learning rate and fresh Adam moments. The
     /// trainer's random stream and environment seed are perturbed by the rollback count, deterministically, so the
     /// run does not replay the exact rollout that went wrong.
-    private func rollBack(causes: [String], toBest: Bool) throws -> RunOutcome? {
+    private func rollBack(_ decision: SupervisorDecision, toBest: Bool) throws -> RunOutcome? {
+        let causes = decision.findings.filter { $0.response >= .rollBack }.map(\.signal)
         var target: (checkpoint: Checkpoint, name: String)?
         if toBest, let best = try? Checkpoint.read(from: store.bestURL) { target = (best, store.bestURL.lastPathComponent) }
         if target == nil, let healthy = store.newestHealthy() { target = (healthy.checkpoint, healthy.url.lastPathComponent) }
@@ -374,8 +383,8 @@ final class RunLoop {
         supervisor.rolledBack(toUpdate: state.updateCount, causes: causes)
         let detail = String(format: "Rolled back to %@ (run update %d) with learning rate %.3g, ceiling %.3g and fresh optimiser moments.",
                             target.name, target.checkpoint.progress.updatesPerformed, rate, c.maximumLearningRate)
-        try record(signal: causes.first ?? "unhealthy", action: "rollback", detail: detail)
-        log.write("Supervisor: \(detail)")
+        try recordAction("rollback", for: decision, detail: detail)
+        log.write("Supervisor: \(causes.joined(separator: ", ")) → \(detail)")
         return nil
     }
 
@@ -445,7 +454,7 @@ final class RunLoop {
             try record(decision)
             if decision.response == .stop { return try stopForSupervisor(decision) }
             if decision.response == .rollBack {
-                return try rollBack(causes: ["evaluation-regression"], toBest: true)
+                return try rollBack(decision, toBest: true)
             }
         }
         if let event = curriculum.observe(evaluation: report) { try apply(event) }
