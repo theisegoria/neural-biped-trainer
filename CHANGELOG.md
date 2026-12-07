@@ -3,7 +3,20 @@
 Newest first. Each entry is also published as a GitHub release. Versions before 1.0 are development snapshots:
 they build and pass their tests, but no training run has yet produced a policy that passes evaluation.
 
-## Unreleased
+## 0.1.0-alpha.5 — 2026-12-08
+
+### Fixed
+
+- **Selecting a project emptied the sidebar.** The project card on the stage was laid out in the stage's stack, and
+  its wrapping text asked for 1,460 points of height at the narrowest width, taller than the screen. The window was
+  then laid out at that height, which pushed the sidebar rows and the inspector tabs out of view. Everything that
+  floats on the stage is now an overlay, so none of it sets the window's minimum size.
+- **The run's stage controls could push the window wider.** For the same reason they asked for 485 points of width,
+  so a narrow window with a wide inspector overflowed sideways. They are in the overlay too. A test measures the
+  stage's minimum size with nothing, a project and a run selected (at most 120 × 640 points).
+- **The inspector changed width as the tab changed.** It now has one width, 360 to 480 points, for every tab.
+- **Setup fields showed their name twice** (the row label and the field's own title). The numeric rows, the seed
+  field and the queue's override fields hide the field title; VoiceOver still reads it.
 
 ### New
 

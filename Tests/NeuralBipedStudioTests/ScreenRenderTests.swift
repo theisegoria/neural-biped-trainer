@@ -80,6 +80,8 @@ struct ScreenRenderTests {
             let host = NSHostingController(rootView: StageWorkspace().environment(studio).environment(\.drawsGlass, false))
             let minimum = host.sizeThatFits(in: CGSize(width: 10, height: 10))
             #expect(minimum.height <= 640, "\(selection): the stage asks for \(minimum.height) points of height")
+            // 960 wide at least, less the widest sidebar (360) and inspector (480).
+            #expect(minimum.width <= 120, "\(selection): the stage asks for \(minimum.width) points of width")
         }
         studio.selection = [.project("Walking")]
         studio.inspectorTab = .setup

@@ -14,6 +14,12 @@ struct StageWorkspace: View {
                     .accessibilityLabel(Text("Stage"))
                     .accessibilityValue(Text(stageDescription))
             }
+        }
+        // Everything that floats on the stage is an overlay, so none of it sets the window's minimum size. Laid out
+        // in the stack, the project card's wrapping text asked for 1,460 points of height at the narrowest width,
+        // taller than the screen, and the whole window was then laid out at that height with the sidebar rows and
+        // inspector tabs pushed out of view; the run's controls asked for 485 points of width in the same way.
+        .overlay {
             VStack(spacing: Theme.Space.medium) {
                 HStack(alignment: .top, spacing: Theme.Space.medium) {
                     if let session = studio.session { HealthPill(session: session) }
@@ -26,9 +32,6 @@ struct StageWorkspace: View {
             .padding(Theme.Space.regular)
             .onStage()
         }
-        // An overlay, so the card never sets the window's minimum size: laid out in the stack, its wrapping text
-        // asked for 1,460 points of height at the narrowest width, taller than the screen, and the whole window
-        // was then laid out at that height with the sidebar rows and inspector tabs pushed out of view.
         .overlay {
             if studio.currentRun == nil, let project = studio.currentProject {
                 ProjectReadyCard(project: project)

@@ -47,8 +47,10 @@ struct DetailView: View {
             }
         }
         .inspector(isPresented: $studio.showInspector) {
+            // One width for every tab: the Setup and Export forms need about 360 points, and with a smaller minimum
+            // the column changed width as the tab changed.
             InspectorView()
-                .inspectorColumnWidth(min: 300, ideal: 340, max: 480)
+                .inspectorColumnWidth(min: 360, ideal: 360, max: 480)
         }
         .overlay(alignment: .top) { ErrorBanner() }
     }
