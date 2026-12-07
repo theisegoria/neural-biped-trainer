@@ -66,9 +66,13 @@ public struct CheckpointPolicy: Codable, Sendable, Equatable {
 /// When the evaluator runs (ignored without one).
 public struct EvaluationCadence: Codable, Sendable, Equatable {
     public var everyUpdates: Int
+    /// The built-in evaluation suite the run is judged on, by name. `nil` (and run files written before this
+    /// setting existed) means the locomotion suite.
+    public var suite: String?
 
-    public init(everyUpdates: Int = 25) {
+    public init(everyUpdates: Int = 25, suite: String? = nil) {
         self.everyUpdates = everyUpdates
+        self.suite = suite
     }
 }
 

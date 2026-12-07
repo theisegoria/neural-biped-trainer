@@ -5,10 +5,13 @@ import Synchronization
 
 private let trainUsage = """
     usage: neural-biped train --run <folder> [--config <run.json>] [--character <name>] [--environments N]
-                              [--budget-steps N] [--budget-minutes N] [--seed N] [--preflight-only] [--resume] [--no-serve]
+                              [--budget-steps N] [--budget-minutes N] [--seed N] [--suite <name>] [--no-evaluator]
+                              [--preflight-only] [--resume] [--no-serve]
 
     Creates the run folder with default settings for the character when no configuration is given, runs the dry run
     (aborting on a failed check), then trains until an evaluation passes, a budget ends, or the run is stopped.
+    The policy is judged on the locomotion suite as it trains (--suite natural-locomotion adds the gait checks);
+    --no-evaluator trains on training statistics alone, and such a run can finish but never pass.
     Exit status: 0 passed or finished, 2 stopped by the supervisor, 3 dry run failed, 1 other errors.
     """
 
@@ -16,7 +19,8 @@ private let trainUsage = """
 func trainCommand(arguments: [String]) throws -> Int32 {
     var folder: String?, configPath: String?, character: String?
     var environments: Int?, budgetSteps: Int?, budgetMinutes: Double?, seed: UInt64?
-    var preflightOnly = false, resume = false, serve = true
+    var preflightOnly = false, resume = false, serve = true, evaluate = true
+    var suite: String?
     var remaining = arguments[...]
     func value(_ flag: String) throws -> String {
         guard let next = remaining.popFirst() else { throw BipedError("\(flag) needs a value.", recovery: trainUsage) }
@@ -36,6 +40,8 @@ func trainCommand(arguments: [String]) throws -> Int32 {
         case "--budget-steps": budgetSteps = try number(argument, Int.self)
         case "--budget-minutes": budgetMinutes = try number(argument, Double.self)
         case "--seed": seed = try number(argument, UInt64.self)
+        case "--suite": suite = try value(argument)
+        case "--no-evaluator": evaluate = false
         case "--preflight-only": preflightOnly = true
         case "--resume": resume = true
         case "--no-serve": serve = false
@@ -53,9 +59,10 @@ func trainCommand(arguments: [String]) throws -> Int32 {
     var configuration: RunConfiguration
     if resume {
         guard exists else { throw BipedError("There is no run to resume in \(run.path).", recovery: "Start one without --resume.") }
-        guard configPath == nil, character == nil, environments == nil, budgetSteps == nil, budgetMinutes == nil, seed == nil else {
-            throw BipedError("A resumed run keeps its configuration; --config, --character, --environments, --budget-* and --seed "
-                             + "cannot be combined with --resume.", recovery: "Edit run.json instead, or start a new run.")
+        guard configPath == nil, character == nil, environments == nil, budgetSteps == nil, budgetMinutes == nil, seed == nil,
+              suite == nil else {
+            throw BipedError("A resumed run keeps its configuration; --config, --character, --environments, --budget-*, --seed "
+                             + "and --suite cannot be combined with --resume.", recovery: "Edit run.json instead, or start a new run.")
         }
         configuration = try RunConfiguration.read(from: runFile)
     } else {
@@ -73,12 +80,15 @@ func trainCommand(arguments: [String]) throws -> Int32 {
         if let budgetSteps { configuration.budget.maximumSamples = budgetSteps }
         if let budgetMinutes { configuration.budget.maximumMinutes = budgetMinutes }
         if let seed { configuration.seed = seed }
+        if let suite { configuration.evaluation.suite = suite }
     }
+    // Built before anything is written, so an unknown suite or an unjudgeable curriculum stage stops here.
+    let evaluator = evaluate ? try configuration.makeEvaluator(relativeTo: run) : nil
 
     try FileManager.default.createDirectory(at: run, withIntermediateDirectories: true)
     let log = try RunLog(run: run) { print($0) }
     log.write("Dry run for \(run.path)…")
-    let report = TrainingRun.preflight(configuration, folder: run)
+    let report = TrainingRun.preflight(configuration, evaluatorAvailable: evaluator != nil, folder: run)
     try FormatsJSON.write(report, to: run.appendingPathComponent("preflight.json"))
     for line in report.summary.split(separator: "\n") { log.write(String(line)) }
     guard report.outcome != .fail else {
@@ -87,7 +97,8 @@ func trainCommand(arguments: [String]) throws -> Int32 {
     }
     if preflightOnly { return 0 }
 
-    let training = resume ? try TrainingRun.resume(from: run) : try TrainingRun(creating: run, configuration: configuration)
+    let training = resume ? try TrainingRun.resume(from: run, evaluator: evaluator)
+                          : try TrainingRun(creating: run, configuration: configuration, evaluator: evaluator)
     // SIGINT and SIGTERM stop the run after a checkpoint; a second signal exits at once.
     let signals = Atomic<Int>(0)
     var sources: [any DispatchSourceSignal] = []
