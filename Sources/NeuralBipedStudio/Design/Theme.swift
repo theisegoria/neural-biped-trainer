@@ -28,6 +28,8 @@ enum Theme {
         static let rowIcon: CGFloat = 28
         static let sheetIcon: CGFloat = 30
         static let transportButton: CGFloat = 22
+        /// A round control floating on the stage.
+        static let stageControl: CGFloat = 28
         static let chartHeight: CGFloat = 150
         static let compactChartHeight: CGFloat = 110
         static let sheetWidth: CGFloat = 560

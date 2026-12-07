@@ -55,7 +55,8 @@ struct StageCamera: Equatable, Sendable {
     var panOffset: SIMD3<Float> = .zero
     var yaw: Float = StageCameraPreset.threeQuarter.angles.yaw
     var pitch: Float = StageCameraPreset.threeQuarter.angles.pitch
-    var distance: Float = 4
+    /// Far enough that a 1.8 m figure fills a little over half the view's height, with room for the floating controls.
+    var distance: Float = 5.2
     /// Vertical field of view in degrees.
     var fieldOfView: Float = 38
     /// Orbit velocity left over from a drag, in radians per second (yaw, pitch).

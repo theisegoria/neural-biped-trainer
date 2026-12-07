@@ -18,33 +18,57 @@ struct StageControls: View {
                     Button("Reset Camera") { options.resetCamera() }
                 } label: {
                     Label(options.camera.title, systemImage: options.camera.symbol)
+                        .font(.callout.weight(.medium))
                 }
                 .menuStyle(.button)
                 .buttonStyle(.borderless)
                 .fixedSize()
-                .padding(.horizontal, Theme.Space.medium).padding(.vertical, Theme.Space.small)
+                .padding(.horizontal, Theme.Space.medium)
+                .frame(height: Theme.Size.stageControl + 2 * Theme.Space.tight)
                 .glassSurface(.capsule, interactive: true)
                 .accessibilityLabel(Text("Camera"))
                 .accessibilityValue(Text(options.camera.title))
                 .help(String(localized: "Choose the camera (⌘1 to ⌘5); ⌘0 resets it"))
 
-                HStack(spacing: Theme.Space.tight) {
+                HStack(spacing: Theme.Space.hairline) {
                     ForEach(StageOptions.Overlay.allCases) { overlay in
-                        Toggle(isOn: Binding(get: { options.isOn(overlay) }, set: { options.set(overlay, $0) })) {
-                            Image(systemName: overlay.symbol).frame(width: Theme.Size.transportButton, height: Theme.Size.transportButton)
-                        }
-                        .toggleStyle(.button)
-                        .buttonStyle(.borderless)
-                        .foregroundStyle(options.isOn(overlay) ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                        .accessibilityLabel(Text(overlay.title))
-                        .help(overlay.title)
+                        OverlayToggle(overlay: overlay,
+                                      isOn: Binding(get: { options.isOn(overlay) }, set: { options.set(overlay, $0) }))
                     }
                 }
-                .padding(.horizontal, Theme.Space.small).padding(.vertical, Theme.Space.tight)
+                .padding(Theme.Space.tight)
                 .glassSurface(.capsule)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(Text("Overlays"))
             }
         }
+    }
+}
+
+/// One overlay's on/off button. On is a filled, tinted disc with a white symbol; off is a quiet outline symbol, so
+/// the state reads from shape and weight as well as colour.
+private struct OverlayToggle: View {
+    let overlay: StageOptions.Overlay
+    @Binding var isOn: Bool
+    @State private var isHovered = false
+
+    var body: some View {
+        Button { isOn.toggle() } label: {
+            Image(systemName: overlay.symbol)
+                .font(.system(size: 13, weight: isOn ? .semibold : .regular))
+                .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                .frame(width: Theme.Size.stageControl, height: Theme.Size.stageControl)
+                .background {
+                    Circle().fill(isOn ? AnyShapeStyle(Theme.accent.opacity(0.85))
+                                       : AnyShapeStyle(Color.white.opacity(isHovered ? 0.12 : 0)))
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .accessibilityLabel(Text(overlay.title))
+        .accessibilityValue(Text(isOn ? "On" : "Off"))
+        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+        .help(overlay.help)
     }
 }

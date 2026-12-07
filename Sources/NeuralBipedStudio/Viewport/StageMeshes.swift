@@ -84,10 +84,10 @@ enum StageGeometry {
             for px in 0..<size {
                 let x = (Float(px) + 0.5) * metresPerPixel - metres / 2
                 let r = (x * x + z * z).squareRoot()
-                let major = max(coverage(x, spacing: 1, widthPixels: 1.6), coverage(z, spacing: 1, widthPixels: 1.6))
+                let major = max(coverage(x, spacing: 1, widthPixels: 1.0), coverage(z, spacing: 1, widthPixels: 1.0))
                 // Minor lines fade out early: they help scale near the figure but turn to noise in the distance.
-                let minorFade = 1 - smoothstep(3, 7, r)
-                let minor = max(coverage(x, spacing: 0.25, widthPixels: 1), coverage(z, spacing: 0.25, widthPixels: 1)) * minorFade
+                let minorFade = 1 - smoothstep(2, 5, r)
+                let minor = max(coverage(x, spacing: 0.25, widthPixels: 1), coverage(z, spacing: 0.25, widthPixels: 0.6)) * minorFade
                 var c = StagePalette.ground
                 c = simd_mix(c, StagePalette.gridMinor, SIMD3(repeating: minor * 0.45))
                 c = simd_mix(c, StagePalette.gridMajor, SIMD3(repeating: major * 0.6))

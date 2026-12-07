@@ -12,8 +12,8 @@ enum StagePalette {
 
     /// Ground near the character; it fades out to the backdrop with distance.
     static let ground = SIMD3<Float>(0.105, 0.108, 0.135)
-    static let gridMajor = SIMD3<Float>(0.36, 0.37, 0.44)
-    static let gridMinor = SIMD3<Float>(0.20, 0.21, 0.26)
+    static let gridMajor = SIMD3<Float>(0.215, 0.222, 0.265)
+    static let gridMinor = SIMD3<Float>(0.150, 0.154, 0.188)
 
     // Overlays (Okabe–Ito).
     static let contact = SIMD3<Float>(0.902, 0.624, 0.0)      // orange: dots and upward force arrows

@@ -1,21 +1,21 @@
 import CMuJoCo
 import Foundation
 
-/// A scripted walking cycle on the canonical humanoid, posed with real MuJoCo kinematics, for demo recordings.
+/// A scripted walking cycle on the standard humanoid, posed with real MuJoCo kinematics, for demo recordings.
 ///
-/// Nothing here is simulated: each frame sets the free joint and the leg, arm and spine hinges from sinusoids of one
-/// gait phase, runs `mj_forward`, and reads body poses, the centre of mass and foot heights back. The root is then
-/// raised or lowered so the lower foot rests on the ground. It looks like a walking figure; it is not a dynamically
-/// consistent gait.
+/// Nothing here is simulated: each frame sets the free joint and the leg, arm and spine hinges from one gait phase,
+/// runs `mj_forward`, and reads body poses, the centre of mass and foot heights back. The root is then raised or
+/// lowered so the lowest point of either foot rests on the ground. It looks like a walking figure; it is not a
+/// dynamically consistent gait.
 ///
-/// What the reference humanoid's axes turned out to be (the reference builder swaps the file's y and z, a reflection):
-/// - lateral is x, with the left side at negative x; the toes point along negative y, so forward is -y;
-/// - "flexion" hinges turn about y, the forward axis, so they bend sideways (the knees, which have only flexion,
-///   fold out to the side and are left straight here);
-/// - "abduction" hinges turn about x, the lateral axis, so they swing in the sagittal plane: a negative hip abduction
-///   swings the leg forward, and the mid-thigh `*_upper_leg_twist_abduction` hinge stands in for knee bend;
-/// - the arms start in a T-pose along x; arm "flexion" (about y) lowers them (negative on the left, positive on the
-///   right) and arm "twist" (about the bone) then swings the hanging arm forward and back.
+/// The joint curves follow the usual shape of human walking, by fraction of the stride from heel strike:
+/// - hip: flexed at heel strike, extended at mid-stride (a cosine);
+/// - knee: a small bend as the leg takes weight, then a large bend in swing to clear the foot;
+/// - foot: lands heel first with the toes up, lies flat through stance, rolls up onto the toes before leaving the
+///   ground, and swings through level. The ankle angle is whatever gives the foot that pitch for the current hip
+///   and knee, and the toes stay flat on the ground while the heel rises;
+/// - arms swing against the legs, and the spine turns against the pelvis.
+/// The humanoid's frame is z up, +x forward, +y left, and a positive angle is the motion the joint is named for.
 public final class ScriptedGait {
     /// Shape of the walking cycle.
     public struct Parameters: Sendable, Equatable {
@@ -25,26 +25,22 @@ public final class ScriptedGait {
         public var speed: Double = 1.0
         /// Hip swing amplitude, radians.
         public var hipSwing: Double = 0.30
-        /// Peak swing-leg bend at the mid-thigh hinge, radians.
-        public var kneeLift: Double = 0.60
+        /// Peak knee bend in swing, radians.
+        public var kneeLift: Double = 1.02
         /// Arm swing amplitude, radians.
         public var armSwing: Double = 0.35
-        /// How far the upper arms are lowered from the T-pose, radians.
-        public var armHang: Double = 1.20
-        /// Extra lowering at the clavicles, radians.
-        public var clavicleDrop: Double = 0.30
         /// Side-to-side pelvis sway, metres.
-        public var pelvisSway: Double = 0.03
+        public var pelvisSway: Double = 0.02
         /// Pelvis yaw oscillation, radians.
-        public var yawSway: Double = 0.05
-        /// Constant forward lean of the spine, radians per spine joint.
+        public var yawSway: Double = 0.06
+        /// Constant forward lean at the lumbar joint, radians.
         public var spineLean: Double = 0.03
 
         public init() {}
     }
 
     public let parameters: Parameters
-    /// The viewer header for the canonical humanoid: every body but the world, and its geoms as shapes.
+    /// The viewer header for the standard humanoid: every body but the world, and its geoms as shapes.
     public let header: FrameHeader
     /// The command every frame carries: forward velocity, lateral velocity, yaw rate.
     public var command: SIMD3<Float>
@@ -54,13 +50,14 @@ public final class ScriptedGait {
     private let rootAddress: Int
     private let jointAddresses: [String: Int]
     private let leftFoot: Int, rightFoot: Int
-    private let footRestHeight: Double
+    /// The geoms of each foot and its toes, whose lowest point decides where the ground is.
+    private let leftFootGeoms: [Int], rightFootGeoms: [Int]
     private let totalMass: Double
 
     public init(parameters: Parameters = Parameters()) throws {
         self.parameters = parameters
         command = SIMD3(Float(parameters.speed), 0, 0)
-        let character = try CharacterDescription.canonicalHumanoid()
+        let character = try CharacterDescription.humanoid()
         model = try MuJoCoModel(xml: MJCFBuilder().build(character))
         data = try MuJoCoData(model: model)
         let m = model.pointer
@@ -74,20 +71,23 @@ public final class ScriptedGait {
         jointAddresses = addresses
         leftFoot = try model.requireID(of: .body, named: "left_foot")
         rightFoot = try model.requireID(of: .body, named: "right_foot")
+        let builtModel = model
+        func geoms(of names: [String]) -> [Int] {
+            let bodies = Set(names.compactMap { builtModel.id(of: .body, named: $0) })
+            return (0..<builtModel.geomCount).filter { bodies.contains(Int(m.pointee.geom_bodyid[$0])) }
+        }
+        leftFootGeoms = geoms(of: ["left_foot", "left_toes"])
+        rightFootGeoms = geoms(of: ["right_foot", "right_toes"])
         header = try Self.makeHeader(model)
         totalMass = (0..<model.bodyCount).reduce(0) { $0 + m.pointee.body_mass[$1] }
-        data.reset()
-        data.forward()
-        footRestHeight = min(data.bodyPositions[3 * leftFoot + 2], data.bodyPositions[3 * rightFoot + 2])
     }
 
     /// The hinges the cycle drives. Every other hinge stays at its default angle.
     static let drivenJoints: [String] = {
-        var names = ["spine_lower_abduction", "spine_mid_abduction", "spine_upper_abduction", "spine_mid_flexion",
-                     "neck_abduction"]
-        for side in ["l", "r"] {
-            names += ["\(side)_upper_leg_abduction", "\(side)_upper_leg_twist_abduction", "\(side)_foot_abduction",
-                      "\(side)_clavicle_flexion", "\(side)_upper_arm_flexion", "\(side)_upper_arm_twist"]
+        var names = ["lumbar_flexion", "lumbar_rotation", "thoracic_rotation", "neck_flexion"]
+        for side in ["left", "right"] {
+            names += ["\(side)_hip_flexion", "\(side)_knee_flexion", "\(side)_ankle_dorsiflexion", "\(side)_toe_flexion",
+                      "\(side)_shoulder_flexion", "\(side)_shoulder_abduction", "\(side)_elbow_flexion"]
         }
         return names
     }()
@@ -127,28 +127,36 @@ public final class ScriptedGait {
     /// ground) and returns the frame. `step` and `time` are written into the packet as given.
     public func frame(time: Double, step: UInt64, origin: SIMD2<Double> = .zero) -> FramePacket {
         let p = parameters
-        let phase = 2 * Double.pi * p.strideFrequency * time
-        let s = sin(phase), c = cos(phase)
+        let cycle = p.strideFrequency * time
+        let phase = 2 * Double.pi * cycle
+        let c = cos(phase), s = sin(phase)
         var angles: [String: Double] = [:]
-        // Legs: abduction swings the leg (negative is forward); the mid-thigh hinge lifts the swing foot.
-        angles["l_upper_leg_abduction"] = -p.hipSwing * s
-        angles["r_upper_leg_abduction"] = p.hipSwing * s
-        let leftBend = p.kneeLift * pow(max(0, c), 1.5), rightBend = p.kneeLift * pow(max(0, -c), 1.5)
-        angles["l_upper_leg_twist_abduction"] = leftBend
-        angles["r_upper_leg_twist_abduction"] = rightBend
-        angles["l_foot_abduction"] = -min(0.21, 0.4 * leftBend)
-        angles["r_foot_abduction"] = -min(0.21, 0.4 * rightBend)
-        // Arms: lowered from the T-pose, then swung opposite to the legs about the bone axis.
-        angles["l_clavicle_flexion"] = -p.clavicleDrop
-        angles["r_clavicle_flexion"] = p.clavicleDrop
-        angles["l_upper_arm_flexion"] = -p.armHang
-        angles["r_upper_arm_flexion"] = p.armHang
-        angles["l_upper_arm_twist"] = -p.armSwing * s
-        angles["r_upper_arm_twist"] = -p.armSwing * s
-        // Spine: a slight forward lean, a little side sway in time with the steps, the head levelled.
-        for joint in ["spine_lower_abduction", "spine_mid_abduction", "spine_upper_abduction"] { angles[joint] = p.spineLean }
-        angles["spine_mid_flexion"] = 0.03 * s
-        angles["neck_abduction"] = -2 * p.spineLean
+        // The left leg strikes its heel at cycle 0; the right leg is half a cycle behind.
+        for (side, offset) in [("left", 0.0), ("right", 0.5)] {
+            let u = Self.wrap(cycle + offset)
+            let hip = p.hipSwing * cos(2 * .pi * u) + 0.06
+            let knee = 0.06 + 0.24 * Self.bump(u, at: 0.12, width: 0.07) + (p.kneeLift - 0.06) * Self.bump(u, at: 0.73, width: 0.085)
+            let foot = Self.footPitch(u)
+            angles["\(side)_hip_flexion"] = hip
+            angles["\(side)_knee_flexion"] = knee
+            // The foot's pitch in the world is hip - knee + ankle, so the ankle makes up the difference.
+            angles["\(side)_ankle_dorsiflexion"] = min(max(foot - (hip - knee), -0.8), 0.5)
+            // While the heel is up, the toes stay flat on the ground.
+            angles["\(side)_toe_flexion"] = u > 0.42 && u < 0.66 ? max(foot, -0.9) : 0
+        }
+        // Arms swing against the legs, with the elbow bending a little more on the forward swing.
+        angles["left_shoulder_flexion"] = -p.armSwing * c + 0.03
+        angles["right_shoulder_flexion"] = p.armSwing * c + 0.03
+        angles["left_elbow_flexion"] = 0.30 - 0.20 * c
+        angles["right_elbow_flexion"] = 0.30 + 0.20 * c
+        angles["left_shoulder_abduction"] = 0.07
+        angles["right_shoulder_abduction"] = 0.07
+        // The pelvis turns toward the leading leg (left leg forward is a turn to the right) and the spine turns back.
+        let yaw = -p.yawSway * c
+        angles["lumbar_rotation"] = 0.6 * p.yawSway * c
+        angles["thoracic_rotation"] = 0.9 * p.yawSway * c
+        angles["lumbar_flexion"] = p.spineLean
+        angles["neck_flexion"] = -p.spineLean
 
         let qpos = data.qpos
         let defaults = model.defaultPositions
@@ -156,20 +164,60 @@ public final class ScriptedGait {
         for (joint, angle) in angles {
             if let address = jointAddresses[joint] { qpos[address] = angle }
         }
-        let yaw = p.yawSway * s
-        qpos[rootAddress] = origin.x + p.pelvisSway * s
-        qpos[rootAddress + 1] = origin.y - p.speed * time
+        qpos[rootAddress] = origin.x + p.speed * time
+        // The pelvis shifts over the stance foot: toward the left (+y) in the middle of the left leg's stance.
+        qpos[rootAddress + 1] = origin.y + p.pelvisSway * s
         qpos[rootAddress + 3] = cos(yaw / 2)
         qpos[rootAddress + 4] = 0
         qpos[rootAddress + 5] = 0
         qpos[rootAddress + 6] = sin(yaw / 2)
         data.forward()
-        // Plant the lower foot: shift the root so it rests where it does in the standing pose.
-        let positions = data.bodyPositions
-        let lowest = min(positions[3 * leftFoot + 2], positions[3 * rightFoot + 2])
-        qpos[rootAddress + 2] += footRestHeight - lowest
+        // Plant the lower foot: shift the root so the lowest point of either foot is on the ground.
+        qpos[rootAddress + 2] -= min(lowestPoint(of: leftFootGeoms), lowestPoint(of: rightFootGeoms))
         data.forward()
         return packet(step: step, time: time, phase: phase)
+    }
+
+    /// The fractional part of a cycle count, in 0..<1.
+    static func wrap(_ cycle: Double) -> Double { cycle - cycle.rounded(.down) }
+
+    /// A smooth bump of height 1 centred on `center`, periodic in the stride.
+    static func bump(_ u: Double, at center: Double, width: Double) -> Double {
+        var d = abs(u - center)
+        d = min(d, 1 - d)
+        return exp(-d * d / (2 * width * width))
+    }
+
+    /// The foot's pitch in the world by stride fraction, positive with the toes up: toes up at heel strike, flat
+    /// through stance, down onto the toes before toe-off, then level again through swing.
+    static func footPitch(_ u: Double) -> Double {
+        func ease(_ t: Double) -> Double { let x = min(max(t, 0), 1); return x * x * (3 - 2 * x) }
+        let strike = 0.25, pushOff = -0.65
+        if u < 0.10 { return strike * (1 - ease(u / 0.10)) }
+        if u < 0.42 { return 0 }
+        if u < 0.62 { return pushOff * ease((u - 0.42) / 0.20) }
+        return pushOff + (strike - pushOff) * ease((u - 0.62) / 0.38)
+    }
+
+    /// The height of the lowest point of the given geoms, in metres above z = 0.
+    private func lowestPoint(of geoms: [Int]) -> Double {
+        let m = model.pointer, d = data.pointer
+        guard let positions = d.pointee.geom_xpos, let rotations = d.pointee.geom_xmat, let sizes = m.pointee.geom_size,
+              let types = m.pointee.geom_type else { return 0 }
+        var lowest = Double.infinity
+        for g in geoms {
+            // The third row of the geom's rotation is how much each local axis points up.
+            let up = SIMD3(abs(rotations[9 * g + 6]), abs(rotations[9 * g + 7]), abs(rotations[9 * g + 8]))
+            let size = SIMD3(sizes[3 * g], sizes[3 * g + 1], sizes[3 * g + 2])
+            let reach: Double
+            switch types[g] {
+            case Int32(mjGEOM_BOX.rawValue): reach = (up * size).sum()
+            case Int32(mjGEOM_CAPSULE.rawValue), Int32(mjGEOM_CYLINDER.rawValue): reach = up.z * size.y + size.x
+            default: reach = size.x
+            }
+            lowest = min(lowest, positions[3 * g + 2] - reach)
+        }
+        return lowest.isFinite ? lowest : 0
     }
 
     private func packet(step: UInt64, time: Double, phase: Double) -> FramePacket {
@@ -182,7 +230,9 @@ public final class ScriptedGait {
             for k in 0..<4 { orientations[4 * b + k] = Float(xquat[4 * (b + 1) + k]) }
         }
         var touching: [Int] = []
-        for foot in [leftFoot, rightFoot] where xpos[3 * foot + 2] < footRestHeight + 0.015 { touching.append(foot) }
+        for (foot, geoms) in [(leftFoot, leftFootGeoms), (rightFoot, rightFootGeoms)] where lowestPoint(of: geoms) < 0.012 {
+            touching.append(foot)
+        }
         let weight = totalMass * 9.81 / Double(max(1, touching.count))
         var contacts: [Float] = []
         for foot in touching {

@@ -30,9 +30,19 @@ struct StageWorkspace: View {
             .padding(Theme.Space.regular)
             .onStage()
         }
+        .onAppear {
+            studio.stageOptions.applyOverlays(to: studio.stage)
+            studio.stageOptions.applyCamera(to: studio.stage)
+        }
+        .onChange(of: studio.stageOptions.camera) { studio.stageOptions.applyCamera(to: studio.stage) }
+        .onChange(of: studio.stageOptions.cameraResetRequest) { studio.stage.resetCamera() }
+        .onChange(of: overlayState) { studio.stageOptions.applyOverlays(to: studio.stage) }
         .navigationTitle(studio.currentRun?.name ?? studio.currentProject?.name ?? "")
         .navigationSubtitle(subtitle)
     }
+
+    /// The overlay switches as one value, so one `onChange` covers them all.
+    private var overlayState: [Bool] { StageOptions.Overlay.allCases.map(studio.stageOptions.isOn) }
 
     private var subtitle: String {
         guard let run = studio.currentRun else { return studio.currentProject == nil ? "" : String(localized: "Project") }

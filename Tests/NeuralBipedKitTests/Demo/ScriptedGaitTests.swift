@@ -10,7 +10,7 @@ extension DemoTests {
         }
 
         static func z(_ packet: FramePacket, _ body: Int) -> Float { packet.bodyPositions[3 * body + 2] }
-        static func y(_ packet: FramePacket, _ body: Int) -> Float { packet.bodyPositions[3 * body + 1] }
+        static func x(_ packet: FramePacket, _ body: Int) -> Float { packet.bodyPositions[3 * body] }
 
         @Test func gaitLooksLikeWalking() throws {
             let (header, packets) = try DemoRecording.packets(seed: 3, duration: 10, resetTime: 6)
@@ -30,14 +30,14 @@ extension DemoTests {
                 #expect(packet.command.count == header.commandCount)
             }
 
-            // The feet alternate: which foot is lower, and which is further forward (-y), each switch about twice a
+            // The feet alternate: which foot is lower, and which is further forward (+x), each switch about twice a
             // second over the first episode.
             let episode = packets[0..<360]
             func switches(_ value: (FramePacket) -> Bool) -> Int {
                 zip(episode.dropFirst(), episode).filter { value($0) != value($1) }.count
             }
             let lowerSwitches = switches { Self.z($0, left) < Self.z($0, right) }
-            let forwardSwitches = switches { Self.y($0, left) < Self.y($0, right) }
+            let forwardSwitches = switches { Self.x($0, left) > Self.x($0, right) }
             #expect((9...14).contains(lowerSwitches), "lower foot switched \(lowerSwitches) times")
             #expect((9...14).contains(forwardSwitches), "leading foot switched \(forwardSwitches) times")
             // Each foot spends time clearly off the ground.
@@ -47,26 +47,26 @@ extension DemoTests {
             // (At mid-stride the arms pass each other while the swing knee still holds the feet apart, so only frames
             // where both pairs are clearly apart count.)
             let apart = episode.filter {
-                abs(Self.y($0, left) - Self.y($0, right)) > 0.3 && abs(Self.y($0, leftHand) - Self.y($0, rightHand)) > 0.05
+                abs(Self.x($0, left) - Self.x($0, right)) > 0.3 && abs(Self.x($0, leftHand) - Self.x($0, rightHand)) > 0.05
             }
             #expect(apart.count > 100)
             for packet in apart {
-                let leftLeads = Self.y(packet, left) < Self.y(packet, right)
-                #expect(leftLeads == (Self.y(packet, rightHand) < Self.y(packet, leftHand)),
-                        "step \(packet.step): feet \(Self.y(packet, left) - Self.y(packet, right)), hands \(Self.y(packet, leftHand) - Self.y(packet, rightHand))")
+                let leftLeads = Self.x(packet, left) > Self.x(packet, right)
+                #expect(leftLeads == (Self.x(packet, rightHand) > Self.x(packet, leftHand)),
+                        "step \(packet.step): feet \(Self.x(packet, left) - Self.x(packet, right)), hands \(Self.x(packet, leftHand) - Self.x(packet, rightHand))")
             }
 
-            // Forward is -y at about 1 m/s, and the reset teleports the figure back.
-            let travelled = Self.y(packets[300], pelvis) - Self.y(packets[60], pelvis)
-            #expect(travelled < -3.4 && travelled > -4.6, "travelled \(travelled) m in 4 s")
-            #expect(Self.y(packets[360], pelvis) > Self.y(packets[359], pelvis) + 4)
+            // Forward is +x at about 1 m/s, and the reset teleports the figure back.
+            let travelled = Self.x(packets[300], pelvis) - Self.x(packets[60], pelvis)
+            #expect(travelled > 3.4 && travelled < 4.6, "travelled \(travelled) m in 4 s")
+            #expect(Self.x(packets[360], pelvis) < Self.x(packets[359], pelvis) - 4)
             #expect(packets[360].step == 0 && packets[359].step == 359)
         }
 
-        @Test func headerDescribesTheCanonicalHumanoid() throws {
+        @Test func headerDescribesTheStandardHumanoid() throws {
             let gait = try ScriptedGait()
             let header = gait.header
-            #expect(header.bodyNames.first == "root")
+            #expect(header.bodyNames.first == "pelvis")
             #expect(header.bodyNames.contains("left_foot") && header.bodyNames.contains("head"))
             #expect(header.shapes.contains { $0.kind == .box } && header.shapes.contains { $0.kind == .capsule })
             #expect(header.rewardTermNames == RewardTerm.allCases.map(\.rawValue))
