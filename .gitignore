@@ -10,3 +10,4 @@ runs/
 .codebase-memory/
 MUJOCO_LOG.TXT
 .claude/worktrees/
+build/
