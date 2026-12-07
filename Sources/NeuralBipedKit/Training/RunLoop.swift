@@ -30,6 +30,8 @@ final class RunLoop {
     private var message: String?
     /// Watch-level signals reported at the previous update, so a lasting condition is recorded once.
     private var watchedSignals: Set<String> = []
+    /// Healthy updates in a row with the learning rate held against a lowered ceiling.
+    private var ceilingRecoveryStreak = 0
 
     init(run: TrainingRun, log: RunLog, viewer: ViewerServer?) throws {
         self.run = run
@@ -255,9 +257,10 @@ final class RunLoop {
             writeStatus(force: true)
             return nil
         case .lowerLearningRate:
+            ceilingRecoveryStreak = 0
             try lowerLearningRate(decision)
         case .watch, .none:
-            break
+            try recoverLearningRateCeiling(after: report, healthy: decision.response == .none)
         }
 
         if run.evaluator == nil {
@@ -293,6 +296,11 @@ final class RunLoop {
                 state.learningRate = rate
                 state.configuration.maximumLearningRate = max(state.configuration.maximumLearningRate, rate)
                 log.write("Fault injected: learning rate \(rate).")
+            case let .learningRateCeiling(ceiling, _):
+                state.configuration.maximumLearningRate = max(ceiling, state.configuration.minimumLearningRate)
+                state.configuration.initialLearningRate = min(state.configuration.initialLearningRate, state.configuration.maximumLearningRate)
+                state.learningRate = min(state.learningRate, state.configuration.maximumLearningRate)
+                log.write("Fault injected: learning-rate ceiling \(ceiling).")
             case .abandon:
                 _ = trainer.update()
                 throw Abandoned(message: "The run was abandoned in update \(progress.updatesPerformed + 1) (fault injection).")
@@ -333,6 +341,29 @@ final class RunLoop {
             try record(signal: finding.signal, action: action, detail: "\(finding.detail) \(detail)")
         }
         if findings.isEmpty { try record(signal: "unhealthy", action: action, detail: detail) }
+    }
+
+    /// Undoes one lowering of the learning-rate ceiling once the run has been healthy for a while with the adaptive
+    /// rate pressed against it (so the KL rule would go higher if it could). The ceiling never passes the configured
+    /// one. Lowering is fast and raising is slow, so a run that keeps misbehaving still settles at a low ceiling.
+    private func recoverLearningRateCeiling(after report: UpdateReport, healthy: Bool) throws {
+        let needed = configuration.supervisor.learningRateRecoveryUpdates ?? 10
+        let configured = configuration.ppo.maximumLearningRate
+        let ceiling = trainer.configuration.maximumLearningRate
+        guard needed > 0, healthy, ceiling < configured, report.learningRate >= 0.9 * ceiling else {
+            ceilingRecoveryStreak = 0
+            return
+        }
+        ceilingRecoveryStreak += 1
+        guard ceilingRecoveryStreak >= needed else { return }
+        ceilingRecoveryStreak = 0
+        var state = trainer.state()
+        state.configuration.maximumLearningRate = min(ceiling / configuration.supervisor.learningRateReduction, configured)
+        try restore(state, freshOptimizer: false, rebuildEnvironment: false)
+        let detail = String(format: "Healthy for %d updates with the rate at its ceiling. Ceiling raised from %.3g to %.3g.",
+                            needed, ceiling, state.configuration.maximumLearningRate)
+        try record(signal: "learning-rate-at-ceiling", action: "raise-learning-rate", detail: detail)
+        log.write("Supervisor: learning-rate-at-ceiling → \(detail)")
     }
 
     private func lowerLearningRate(_ decision: SupervisorDecision) throws {

@@ -118,12 +118,14 @@ enum InjectedFault: Sendable, Equatable {
     case nonFiniteParameters(afterUpdate: Int)
     /// The learning rate (and its ceiling) set to this value.
     case learningRate(Float, afterUpdate: Int)
+    /// The learning-rate ceiling set to this value, as if the supervisor had lowered it; the rate is held under it.
+    case learningRateCeiling(Float, afterUpdate: Int)
     /// The run thread returns at once, writing nothing more, as if the process were killed.
     case abandon(afterUpdate: Int)
 
     var afterUpdate: Int {
         switch self {
-        case let .nonFiniteParameters(u), let .learningRate(_, u), let .abandon(u): u
+        case let .nonFiniteParameters(u), let .learningRate(_, u), let .learningRateCeiling(_, u), let .abandon(u): u
         }
     }
 }

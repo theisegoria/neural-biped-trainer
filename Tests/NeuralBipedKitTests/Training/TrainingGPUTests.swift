@@ -103,6 +103,22 @@ struct TrainingGPUTests {
         #expect(latest.trainer.learningRate < 50)
     }
 
+    /// (b2) A lowered learning-rate ceiling comes back once the run is healthy with the rate held against it, and
+    /// never passes the configured ceiling.
+    @Test func loweredCeilingRecoversWhenHealthy() throws {
+        let folder = F.folder("ceiling")
+        var configuration = F.cueConfiguration(updates: 30)
+        configuration.supervisor.learningRateRecoveryUpdates = 3
+        let configured = configuration.ppo.maximumLearningRate
+        let outcome = try Self.run(folder, configuration, faults: [.learningRateCeiling(1e-4, afterUpdate: 2)])
+        #expect(Self.isFinished(outcome), "\(outcome)")
+        let raises = try F.interventions(folder).filter { $0.action == "raise-learning-rate" }
+        print("Ceiling recovery:", raises.map { "\($0.updateIndex) \($0.detail)" })
+        #expect(!raises.isEmpty && raises.allSatisfy { $0.updateIndex > 2 && $0.signal == "learning-rate-at-ceiling" })
+        let ceiling = try Self.latest(folder).trainer.configuration.maximumLearningRate
+        #expect(ceiling > 1e-4 && ceiling <= configured, "ceiling \(ceiling)")
+    }
+
     /// (c) Abandoned mid-update, then resumed: the learner state at the last checkpoint matches an uninterrupted run
     /// bit for bit, update indices never repeat, and resuming twice from one checkpoint gives identical runs.
     /// (d) An unreadable `latest` falls back to the newest healthy checkpoint, with an intervention.

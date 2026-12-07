@@ -40,8 +40,16 @@ prototype in three ways:
 - **Interface sounds:** eleven ElevenLabs cues are in `Resources/Sounds` with their provenance. They were chosen by
   measurement and have *not been auditioned*.
 
-Not done yet: a full training run that passes evaluation (only smoke runs so far, by the owner's choice); the
-evaluator in `neural-biped train`; push forces and joint locking from the app; the GPU and Neural Engine benchmark
+- **Training is judged as it runs:** `neural-biped train` builds a `CurriculumEvaluator` for the run, which maps
+  each curriculum stage to the suite stages that gate it (`--suite`, `--no-evaluator`). The supervisor's lowered
+  learning-rate ceiling now recovers after a healthy stretch.
+
+**Open problem found in 90-second smoke runs (2026-12-07):** with the default settings the adaptive learning rate
+falls to its floor (1e-5) within about 60 updates and stays there, while KL per update stays near 0.015, above
+the 0.01 target. A fresh policy at a fixed 1e-5 gives KL 0.0003, so KL per unit of learning rate grows about fifty
+times as training proceeds. The cause is not known yet. Until it is, long runs will learn slowly.
+
+Not done yet: a full training run that passes evaluation (only smoke runs so far, by the owner's choice); push forces and joint locking from the app; the GPU and Neural Engine benchmark
 stages; a skinned body mesh and contact shadows on the stage; an accessibility pass (Reduce Motion, Reduce
 Transparency, Increase Contrast, keyboard navigation); making the natural preset and realistic humanoid defaults.
 

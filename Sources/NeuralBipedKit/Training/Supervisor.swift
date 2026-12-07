@@ -8,6 +8,10 @@ public struct SupervisorConfiguration: Codable, Sendable, Equatable {
     public var learningRateReduction: Float = 0.5
     /// Factor applied to the learning rate and its ceiling on a rollback.
     public var rollbackLearningRateReduction: Float = 0.5
+    /// Healthy updates in a row, with the learning rate held against a lowered ceiling, after which the ceiling is
+    /// raised one step back toward the configured one. Without this a noisy stretch early in a run would cap the
+    /// rate for the rest of it. `nil` (run files written before this setting) means 10; 0 never raises it.
+    public var learningRateRecoveryUpdates: Int? = 10
     /// Updates after a learning-rate change during which another change for the same reason is only watched.
     public var cooldownUpdates = 3
     /// Rollbacks without a new best (score or return) before the run stops itself.
