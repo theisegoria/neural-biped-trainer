@@ -99,6 +99,32 @@ struct TrainingGPUTests {
         #expect(run.wait() == .stopped)
     }
 
+    /// A character whose untrained policy already manages the first stage unaided trains without the assist; one
+    /// that does not keeps it.
+    @Test func assistIsLeftOffWhenTheUntrainedPolicyDoesNotNeedIt() throws {
+        struct FirstStage: PolicyEvaluating {
+            var managesUnaided: Bool
+            var suiteName: String { "first-stage" }
+            func evaluate(_ policy: PolicySnapshot, stage: String?) throws -> EvaluationReport {
+                // Never passes, so the run stays in its first stage; the survival metric is what the check reads.
+                EvaluationReport(suite: suiteName, scenarios: [
+                    .init(name: "stand", passed: false, metrics: ["survivalFraction": managesUnaided ? 0.9 : 0.1])])
+            }
+        }
+        let stages = [CurriculumStage(name: "aided", assist: AssistSchedule(start: 1, end: 0.3)), CurriculumStage(name: "final")]
+        for managesUnaided in [true, false] {
+            let folder = F.folder("assist-\(managesUnaided)")
+            let outcome = try Self.run(folder, F.cueConfiguration(updates: 4, curriculum: stages),
+                                       evaluator: FirstStage(managesUnaided: managesUnaided))
+            #expect(Self.isFinished(outcome), "\(outcome)")
+            let curriculum = Curriculum(stages: stages, state: try Self.latest(folder).progress.curriculum)
+            #expect(curriculum.stage.name == "aided")
+            #expect(curriculum.assistStrength == (managesUnaided ? 0 : 1))
+            let noted = try F.interventions(folder).contains { $0.signal == "assist-not-needed" }
+            #expect(noted == managesUnaided)
+        }
+    }
+
     /// (a) NaN weights roll back to a healthy checkpoint and the run carries on.
     @Test func nonFiniteWeightsRollBack() throws {
         let folder = F.folder("nan")

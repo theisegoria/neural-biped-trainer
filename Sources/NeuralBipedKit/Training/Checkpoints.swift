@@ -18,6 +18,8 @@ public struct RunProgress: Codable, Sendable, Equatable {
     public var latestEvaluationScore: Double?
     /// Best score on the whole suite, which only the final stage is judged on; nil before the first such evaluation.
     public var bestWholeSuiteScore: Double?
+    /// Healthy updates with the rate at its lowered ceiling so far; nil in checkpoints written before it was saved.
+    public var ceilingRecoveryStreak: Int?
     /// Best smoothed training return, used for `best` when there is no evaluator.
     public var bestTrainingReturn: Double?
     /// The most recent training returns (for smoothing).

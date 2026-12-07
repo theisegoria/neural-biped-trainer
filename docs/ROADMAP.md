@@ -87,20 +87,37 @@ prototype in three ways:
 
 After these, 90-second runs with and without the evaluator run to their budget with no supervisor stop.
 
-**Still open, seen in the same runs:**
+**Further fixes from 90-second experiments (2026-12-07):**
 
-- The rate that holds the KL target is low (1e-5 to 6e-5), and it drifts down towards the 1e-5 floor as training
-  proceeds. A larger batch does not change this: with 256 environments (6,144 samples an update, about 38,000
-  samples a second) the rate sits in the same range, 2e-5 to 9e-5. Why the policy is this sensitive to a step is
-  not known.
-- Promotion out of assisted standing happens too early and is then undone. With the evaluator, the stand stage is
-  one scenario, and a barely trained policy that holds still passes it twice (10 s unassisted at updates 25 and 50);
-  in assisted walking it falls after about 1.7 s and the curriculum steps back. Without the evaluator the same
-  promote-and-step-back cycle repeats on episode length. The gate needs more than one scenario or a longer streak;
-  this needs a long run to tune.
-- Not fixed from the audit: the log-std collapse rule is absolute (3 nats below the start) and may false-alarm on a
-  precise late policy (suspected, not reproduced); `interventions.jsonl` is not trimmed on resume, so update numbers
-  in it can repeat; the supervisor's recovery streak restarts on resume.
+- *The balance assist made this humanoid worse.* The built-in humanoid stands unaided before any training. With
+  the assist on, 90 seconds of training cut unassisted survival from 10 s to about 2 s in every scenario (three
+  runs); with it off, survival stayed at 7 to 10 s (the runs share a seed, so this is one comparison, not several).
+  A run with an evaluator now checks before its first update whether the untrained policy manages the first stage
+  unaided (it passes, or survives 75% of every scenario); if so the assist is left off for the whole run and the
+  run says so. Characters that cannot stay up at first still get it. Runs without an evaluator are unchanged.
+- *Stepping back was judged on the new stage's scenarios.* A policy promoted on standing scored 20% in the walking
+  stage, because it could not walk yet, and was sent back. Stepping back is now judged on the scenarios the policy
+  was promoted on.
+- *The learning-rate floor was binding.* At 1e-5 the KL per update climbed to 0.018 and the supervisor intervened.
+  The default minimum is now 1e-6; the rate settles near 5e-6 with KL at 0.006 to 0.008. The cause is most likely
+  ordinary: the actor's output layer starts 100 times smaller than the others, so the policy becomes more sensitive
+  to a step as that layer grows. This is an explanation that fits the measurements, not a proven one.
+- Interventions are trimmed on resume like the metrics, the ceiling-recovery streak is saved in checkpoints, and
+  the app has plain-word labels for the signal names the trainer writes.
+
+With these, a default 90-second run ends in the assisted-walking stage with no supervisor action; the policy stands
+for 9 to 10 s and survives 5 to 8 s of the 8 s walking scenarios, without yet tracking the commanded speed.
+
+**Still open:**
+
+- No run has passed evaluation: only 90-second runs so far. Whether the walking stage is learned, and how long it
+  takes, needs a long run.
+- Standing is passed by a policy that holds still, on one scenario, and is lost and regained during the walking
+  stage. A harder gate (a small push, or a longer streak) would be more stable; untested.
+- Episodes in training end after 2 to 4 s because of exploration noise (the starting log-std is -0.5), while the
+  same policy without noise stands for 10 s. A smaller starting noise may learn faster; untested.
+- The log-std collapse rule is absolute (3 nats below the start) and may false-alarm on a precise late policy
+  (suspected from reading the code, not reproduced).
 - One dry run aborted inside MPSGraph ("multi-device variable handling"); it has not recurred and the cause is
   unknown.
 

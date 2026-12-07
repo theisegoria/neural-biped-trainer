@@ -41,6 +41,26 @@ import Testing
         #expect(c.environment(base: BipedEnvironmentConfiguration()).assistStrength == 0.4)
     }
 
+    /// After a promotion, failing the new stage's scenarios is not a regression; losing the old ones is.
+    @Test func steppingBackIsJudgedOnWhatThePolicyWasPromotedOn() {
+        func staged(stand: Bool, walk: Int) -> EvaluationReport {
+            EvaluationReport(suite: "fake", scenarios: [.init(name: "stand", passed: stand, metrics: [:])]
+                + (0..<4).map { .init(name: "walk\($0)", passed: $0 < walk, metrics: [:]) })
+        }
+        let standOnly = EvaluationReport(suite: "fake", scenarios: [.init(name: "stand", passed: true, metrics: [:])])
+        var c = Curriculum(stages: Self.stages)
+        _ = c.observe(evaluation: standOnly)
+        #expect(c.observe(evaluation: standOnly) == .promoted(from: "stand", to: "walk", byFallback: false))
+        #expect(c.state.promotedOn == ["stand"])
+        // Standing still passes, walking not yet: 20% overall, below the 30% line, but nothing was lost.
+        for _ in 0..<6 { #expect(c.observe(evaluation: staged(stand: true, walk: 0)) == nil) }
+        #expect(c.stage.name == "walk")
+        // Standing is lost: that is a regression, even with some walking scenarios passing.
+        #expect(c.observe(evaluation: staged(stand: false, walk: 2)) == nil)
+        #expect(c.observe(evaluation: staged(stand: false, walk: 2)) == .demoted(from: "walk", to: "stand"))
+        #expect(c.state.promotedOn == nil)
+    }
+
     @Test func regressionStepsBackAndFinalStageHasNoAssist() {
         var c = Curriculum(stages: Self.stages, state: { var s = CurriculumState(assist: 0.4); s.stageIndex = 1; return s }())
         let first = evaluate(&c, 0, of: 4)

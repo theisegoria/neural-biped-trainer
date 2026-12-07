@@ -37,7 +37,7 @@ public struct PPOConfiguration: Codable, Sendable, Equatable {
 
     public init(network: ActorCriticConfiguration, stepsPerRollout: Int = 24, epochs: Int = 5, minibatchCount: Int = 4,
                 gamma: Float = 0.99, lambda: Float = 0.95, clipRange: Float = 0.2, initialLearningRate: Float = 3e-4,
-                minimumLearningRate: Float = 1e-5, maximumLearningRate: Float = 1e-2, targetKL: Float = 0.01,
+                minimumLearningRate: Float = 1e-6, maximumLearningRate: Float = 1e-2, targetKL: Float = 0.01,
                 learningRateFactor: Float = 1.5, earlyStopKLMultiple: Float = 4, observationClip: Float = 10,
                 returnClip: Float = 10, mirror: MirrorSymmetry? = nil, bootstrapOnTruncation: Bool = true, seed: UInt64 = 0) {
         precondition(stepsPerRollout > 0 && epochs > 0 && minibatchCount > 0, "rollout, epochs and minibatches must be positive")

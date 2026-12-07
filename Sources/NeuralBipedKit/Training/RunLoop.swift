@@ -52,6 +52,7 @@ final class RunLoop {
             start = found.checkpoint
             fallback = found.fallback
             try Self.truncateMetrics(in: folder, after: found.checkpoint.progress.updatesPerformed)
+            try Self.truncateInterventions(in: folder, after: found.checkpoint.progress.updatesPerformed)
         } else {
             start = nil
         }
@@ -69,6 +70,7 @@ final class RunLoop {
         }
         trainer.skipsFirstTruncationInStatistics = Self.staggers(environment)
         supervisor.environmentRestarted(afterUpdate: trainer.updateCount)
+        ceilingRecoveryStreak = start?.progress.ceilingRecoveryStreak ?? 0
         segmentStart = clock.now
         elapsedAtSegmentStart = progress.elapsedSeconds
         lastCheckpointUpdate = progress.updatesPerformed
@@ -133,6 +135,21 @@ final class RunLoop {
         if freshOptimizer { trainer.graph.resetOptimizer() }
     }
 
+    /// Drops interventions written after the checkpoint being resumed from, for the same reason as the metrics.
+    private static func truncateInterventions(in folder: URL, after update: Int) throws {
+        let url = RunLayout.url(RunLayout.interventions, in: folder)
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let records = try MetricsLog<InterventionRecord>.read(url)
+        guard records.contains(where: { $0.updateIndex > update }) else { return }
+        let encoder = FormatsJSON.compactEncoder()
+        var data = Data()
+        for record in records where record.updateIndex <= update {
+            data.append(try encoder.encode(record))
+            data.append(0x0A)
+        }
+        try data.write(to: url, options: .atomic)
+    }
+
     /// Drops metric lines written after the checkpoint being resumed from, so update indices never repeat.
     private static func truncateMetrics(in folder: URL, after update: Int) throws {
         let url = RunLayout.url(RunLayout.metrics, in: folder)
@@ -154,6 +171,7 @@ final class RunLoop {
         do {
             state = .training
             writeStatus(force: true)
+            if progress.updatesPerformed == 0 { decideWhetherToAssist() }
             while true {
                 let pending = run.control.takePending()
                 if pending.checkpoint {
@@ -182,6 +200,25 @@ final class RunLoop {
             writeStatus(force: true)
             return .failed(message: "\(error)")
         }
+    }
+
+    /// Before the first update: if the untrained policy already manages the first stage's scenarios without the
+    /// assist (it passes them, or survives most of every one), the assist is left off for the whole run. The assist
+    /// is for characters that cannot stay up at first; given to one that can, the policy learns to lean on it.
+    private func decideWhetherToAssist() {
+        guard let evaluator = run.evaluator, !curriculum.isFinalStage, curriculum.assistStrength > 0,
+              let report = try? evaluator.evaluate(trainer.policySnapshot, stage: curriculum.stage.name),
+              !report.scenarios.isEmpty else { return }
+        let standsUnaided = report.passed
+            || report.scenarios.allSatisfy { ($0.metrics["survivalFraction"] ?? 0) >= 0.75 }
+        guard standsUnaided else {
+            log.write("The untrained policy does not manage \"\(curriculum.stage.name)\" unaided; training starts with the balance assist.")
+            return
+        }
+        curriculum.disableAssist()
+        log.write("The untrained policy already manages \"\(curriculum.stage.name)\" unaided; the balance assist is left off for this run.")
+        try? record(signal: "assist-not-needed", action: "watch",
+                    detail: "The untrained policy manages the first stage without the balance assist, so the assist is left off.")
     }
 
     /// Thrown by the abandon fault: unwinds without writing anything.
@@ -526,6 +563,7 @@ final class RunLoop {
         snapshot.elapsedSeconds = elapsed
         snapshot.curriculum = curriculum.state
         snapshot.supervisor = supervisor.state
+        snapshot.ceilingRecoveryStreak = ceilingRecoveryStreak
         snapshot.healthy = healthy
         return Checkpoint(trainer: trainer.state(), progress: snapshot)
     }

@@ -103,8 +103,8 @@ public struct PromotionRule: Codable, Sendable, Equatable {
     }
 }
 
-/// When a stage steps back to the one before it: its evaluation score (fraction of scenarios passed) stays below
-/// `scoreBelow` for `consecutiveEvaluations` evaluations. Without an evaluator: the mean episode length stays below
+/// When a stage steps back to the one before it: the fraction passed of the scenarios it was promoted on (of all
+/// its scenarios when those are not known) stays below `scoreBelow` for `consecutiveEvaluations` evaluations. Without an evaluator: the mean episode length stays below
 /// half of the previous stage's fallback length for `consecutiveEvaluations × 5` updates.
 public struct DemotionRule: Codable, Sendable, Equatable {
     public var scoreBelow: Double
@@ -235,6 +235,13 @@ public struct CurriculumState: Codable, Sendable, Equatable {
     public var assist: Double
     public var promotions = 0
     public var demotions = 0
+    /// Set when the run found, before training, that the untrained policy already manages the first stage unaided:
+    /// the assist is then left off for the whole run. `nil` in checkpoints written before this existed.
+    public var assistDisabled: Bool?
+    /// The scenarios of the evaluation that promoted the run into this stage. Stepping back is judged on these:
+    /// what the policy had learned, not what this stage is still teaching. `nil` after a promotion on training
+    /// statistics, after a step back, and in checkpoints written before this existed.
+    public var promotedOn: [String]?
 
     public init(assist: Double) {
         self.assist = assist
@@ -262,7 +269,13 @@ public struct Curriculum: Sendable, Equatable {
     public var stage: CurriculumStage { stages[state.stageIndex] }
     public var isFinalStage: Bool { state.stageIndex == stages.count - 1 }
     /// The assist to train with: zero in the final stage, whatever the schedule says.
-    public var assistStrength: Double { isFinalStage ? 0 : state.assist }
+    public var assistStrength: Double { isFinalStage || state.assistDisabled == true ? 0 : state.assist }
+
+    /// Leaves the balance assist off for the rest of the run. An assist the character does not need teaches the
+    /// policy to lean on it: measured on the built-in humanoid, which stands unaided before any training, 90
+    /// seconds of training with the assist cut unassisted survival from 10 s to about 2 s, and without it survival
+    /// stayed at 8 to 10 s.
+    public mutating func disableAssist() { state.assistDisabled = true }
 
     /// The environment configuration for the current stage.
     public func environment(base: BipedEnvironmentConfiguration) -> BipedEnvironmentConfiguration {
@@ -279,13 +292,22 @@ public struct Curriculum: Sendable, Equatable {
         } else {
             state.consecutivePasses = 0
         }
-        if let demotion = stage.demotion, score < demotion.scoreBelow {
+        // A stage is stepped back from when the policy loses what it was promoted on. A low score on the stage's
+        // new scenarios is the stage doing its work, not a regression.
+        var retained = score
+        if let names = state.promotedOn {
+            let earlier = report.scenarios.filter { names.contains($0.name) }
+            if !earlier.isEmpty { retained = Double(earlier.filter(\.passed).count) / Double(earlier.count) }
+        }
+        if let demotion = stage.demotion, retained < demotion.scoreBelow {
             state.consecutiveFailures += 1
         } else {
             state.consecutiveFailures = 0
         }
         if !isFinalStage, state.consecutivePasses >= stage.promotion.consecutivePasses {
-            return move(by: 1, byFallback: false)
+            let event = move(by: 1, byFallback: false)
+            state.promotedOn = report.scenarios.map(\.name)
+            return event
         }
         if let demotion = stage.demotion, state.stageIndex > 0, state.consecutiveFailures >= demotion.consecutiveEvaluations {
             return move(by: -1, byFallback: false)
@@ -339,6 +361,7 @@ public struct Curriculum: Sendable, Equatable {
         state.fallbackStreak = 0
         state.regressionStreak = 0
         state.assist = stage.assist.start
+        state.promotedOn = nil
         if step > 0 {
             state.promotions += 1
             return .promoted(from: from, to: stage.name, byFallback: byFallback)
