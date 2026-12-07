@@ -1,0 +1,136 @@
+# XcodeGen spec for Neural Biped Studio.xcodeproj (regenerate with `xcodegen generate` after adding files or
+# targets). The app and the training helper use NeuralBipedKit from this package. Debug and Release sign to run
+# locally (ad hoc), so the project builds without a team.
+#
+# The app bundle holds the training helper next to the app executable (Contents/MacOS/neural-biped, where
+# HelperLocator looks first) and MuJoCo's dylib in Contents/Frameworks; both executables find it through the
+# @executable_path/../Frameworks run path.
+name: Neural Biped Studio
+options:
+  bundleIdPrefix: io.github.theisegoria
+  deploymentTarget:
+    macOS: '27.0'
+  xcodeVersion: '27.2'
+  createIntermediateGroups: true
+  postGenCommand: python3 Scripts/configure-icon-project.py
+packages:
+  NeuralBipedStudio:
+    path: .
+settings:
+  base:
+    SWIFT_VERSION: '6.0'
+    MACOSX_DEPLOYMENT_TARGET: '27.0'
+    ARCHS: arm64
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: '-'
+    DEVELOPMENT_TEAM: ''
+    DEAD_CODE_STRIPPING: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    LD_RUNPATH_SEARCH_PATHS: ['$(inherited)', '@executable_path/../Frameworks']
+  configs:
+    Debug:
+      ENABLE_HARDENED_RUNTIME: NO
+    Release:
+      ENABLE_HARDENED_RUNTIME: YES
+      SWIFT_COMPILATION_MODE: wholemodule
+targets:
+  NeuralBipedStudioApp:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/NeuralBipedStudio
+        excludes: [Resources]
+      - path: Sources/NeuralBipedStudio/Resources
+        buildPhase: resources
+      - path: Resources/NeuralBipedStudio.icon
+        type: file
+        buildPhase: resources
+      # Interface sound cues, Sounds/<cue>.caf (see AppSounds.swift); a missing file is a silent cue.
+      - path: Resources/Sounds
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: NeuralBipedStudio
+        product: NeuralBipedKit
+      # The helper is built first and copied into Contents/MacOS by the build phase below.
+      - target: NeuralBipedHelper
+        embed: false
+      # MuJoCo's dylib comes in through NeuralBipedKit's CMuJoCo binary target; Xcode embeds a package's dynamic
+      # binary targets in Contents/Frameworks and signs them with the app.
+    postBuildScripts:
+      - name: Embed the training helper
+        basedOnDependencyAnalysis: false
+        inputFiles: ['$(BUILT_PRODUCTS_DIR)/neural-biped']
+        outputFiles: ['$(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)/neural-biped']
+        script: |
+          set -euo pipefail
+          cp -f "$BUILT_PRODUCTS_DIR/neural-biped" "$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH/neural-biped"
+          codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" ${ENABLE_HARDENED_RUNTIME:+--options runtime} \
+            "$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH/neural-biped"
+    settings:
+      base:
+        PRODUCT_NAME: Neural Biped Studio
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neuralbipedstudio
+        ASSETCATALOG_COMPILER_APPICON_NAME: NeuralBipedStudio
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+    info:
+      path: Support/Info.plist
+      properties:
+        CFBundleDisplayName: Neural Biped Studio
+        CFBundleIconName: NeuralBipedStudio
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.developer-tools
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        NSHighResolutionCapable: true
+        NSHumanReadableCopyright: Copyright © 2026. Apache License 2.0.
+  NeuralBipedHelper:
+    type: tool
+    platform: macOS
+    sources: [Sources/neural-biped]
+    dependencies:
+      - package: NeuralBipedStudio
+        product: NeuralBipedKit
+    settings:
+      base:
+        PRODUCT_NAME: neural-biped
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neural-biped
+        SKIP_INSTALL: YES
+  NeuralBipedStudioUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [UITests]
+    dependencies:
+      - target: NeuralBipedStudioApp
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neuralbipedstudio.uitests
+        TEST_TARGET_NAME: NeuralBipedStudioApp
+schemes:
+  Neural Biped Studio:
+    build:
+      targets:
+        NeuralBipedStudioApp: all
+        NeuralBipedHelper: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - package: NeuralBipedStudio/NeuralBipedKitTests
+        - package: NeuralBipedStudio/NeuralBipedStudioTests
+        - NeuralBipedStudioUITests
+    archive:
+      config: Release
+  neural-biped:
+    build:
+      targets:
+        NeuralBipedHelper: all
+    run:
+      config: Debug
+    archive:
+      config: Release

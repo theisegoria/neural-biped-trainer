@@ -1,0 +1,305 @@
+import AppKit
+import Foundation
+import NeuralBipedKit
+import Observation
+
+/// A sidebar row: a project, or one of its runs.
+enum SidebarItem: Hashable, Sendable {
+    case project(String)
+    case run(String)
+}
+
+/// An error kept on screen until it is dismissed.
+struct StudioAlert: Identifiable, Equatable, Sendable {
+    var id = UUID()
+    var message: String
+    var recovery: String?
+
+    init(message: String, recovery: String? = nil) {
+        self.message = message
+        self.recovery = recovery
+    }
+
+    init(_ error: HelperError) { self.init(message: error.message, recovery: error.recovery) }
+}
+
+/// The inspector's tabs.
+enum InspectorTab: String, CaseIterable, Identifiable, Sendable {
+    case setup, training, evaluation, export
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .setup: String(localized: "Setup")
+        case .training: String(localized: "Training")
+        case .evaluation: String(localized: "Evaluation")
+        case .export: String(localized: "Export")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .setup: "slider.horizontal.3"
+        case .training: "chart.xyaxis.line"
+        case .evaluation: "checklist"
+        case .export: "shippingbox"
+        }
+    }
+}
+
+/// Where the stage's frames come from.
+enum StageSource: String, CaseIterable, Identifiable, Sendable {
+    case live, recording
+    var id: Self { self }
+    var title: String { self == .live ? String(localized: "Live") : String(localized: "Recording") }
+}
+
+/// The app's coordinator: the library, the open run, the helper, the stage's feeds, the queue, and the commands that
+/// tie them together. Owned by the app scene; views read it from the environment.
+@MainActor @Observable final class StudioModel {
+    let library: RunLibrary
+    let settings: AppSettings
+    let queue: TrainingQueue
+    let stage = StageModel()
+    let stageOptions = StageOptions()
+    let viewer = ViewerClient()
+    let player = RecordingPlayer()
+    @ObservationIgnored let helper: HelperClient
+    @ObservationIgnored let sounds: SoundPlaying
+    @ObservationIgnored let notifier: Notifying
+    @ObservationIgnored let preflightChecker: PreflightChecking
+    @ObservationIgnored let viewerTransport: @MainActor (URL) -> any ViewerTransport
+
+    var selection: Set<SidebarItem> = [] { didSet { if selection != oldValue { selectionChanged() } } }
+    private(set) var session: RunSession?
+    var inspectorTab: InspectorTab = .training
+    var showInspector = true
+    var stageSource: StageSource = .live
+    var errors: [StudioAlert] = []
+    /// A command is on its way to the helper for the open run.
+    var isBusy = false
+    /// The pre-flight sheet, while it is up.
+    var preflight: PreflightRequest?
+    /// The new-project sheet, while it is up.
+    var showNewProject = false
+    /// The run waiting for delete confirmation.
+    var pendingDeletion: RunSummary?
+    /// The settings the Setup tab edits, and where they are saved.
+    var editable: EditableSettings?
+
+    @ObservationIgnored var eventTask: Task<Void, Never>?
+    @ObservationIgnored var settingsSave: Task<Void, Never>?
+    /// An evaluation the user asked for, so its result gets a sound.
+    @ObservationIgnored var awaitingEvaluation: Set<String> = []
+
+    init(library: RunLibrary, settings: AppSettings, queue: TrainingQueue, helper: HelperClient,
+         sounds: SoundPlaying = SilentSounds(), notifier: Notifying = SilentNotifier(),
+         preflight: PreflightChecking? = nil,
+         viewerTransport: @escaping @MainActor (URL) -> any ViewerTransport = { SocketViewerTransport(path: RunLayout.viewerSocket(for: $0).path) }) {
+        self.library = library
+        self.settings = settings
+        self.queue = queue
+        self.helper = helper
+        self.sounds = sounds
+        self.notifier = notifier
+        self.viewerTransport = viewerTransport
+        let helperOverride = settings.helperPath
+        preflightChecker = preflight ?? LocalPreflight(helper: { HelperLocator.locate(override: helperOverride) })
+        library.sortOrder = settings.sortOrder
+        stageOptions.camera = settings.defaultCamera
+        stageOptions.showContacts = settings.showContactsByDefault
+    }
+
+    /// The live app: the default library (or the chosen one), the bundled helper, sounds and notifications.
+    static func live(sounds: AppSounds) -> StudioModel {
+        let settings = AppSettings()
+        let override = settings.helperPath
+        let helper = HelperClient(executable: { HelperLocator.locate(override: override) },
+                                  searched: { HelperLocator.candidates(override: override).map(\.path) })
+        return StudioModel(library: RunLibrary(root: settings.libraryURL), settings: settings,
+                           queue: TrainingQueue(storage: TrainingQueue.defaultStorage), helper: helper,
+                           sounds: sounds, notifier: SystemNotifier())
+    }
+
+    /// Starts the library scan, loads the queue and follows the helper's events.
+    func start() {
+        library.start()
+        Task { await queue.load() }
+        followHelperEvents()
+    }
+
+    // MARK: Selection
+
+    var selectedRuns: [RunSummary] {
+        selection.compactMap { item in if case .run(let id) = item { library.run(id: id) } else { nil } }
+            .sorted { $0.created < $1.created }
+    }
+
+    /// The one selected run, when exactly one is selected.
+    var currentRun: RunSummary? {
+        guard selection.count == 1, case .run(let id)? = selection.first else { return nil }
+        return library.run(id: id)
+    }
+
+    /// The selected project, or the project of the selected run.
+    var currentProject: ProjectGroup? {
+        if selection.count == 1, case .project(let name)? = selection.first { return library.projects.first { $0.name == name } }
+        if let run = currentRun { return library.projects.first { $0.name == run.project } }
+        return nil
+    }
+
+    /// Two to four runs selected: the detail shows the comparison.
+    var isComparing: Bool { (2...4).contains(selectedRuns.count) && selection.allSatisfy { if case .run = $0 { true } else { false } } }
+
+    var commandContext: RunCommandContext {
+        let selectionKind: RunCommandContext.Selection
+        if let session, currentRun != nil {
+            selectionKind = .run(state: session.displayState, helperReachable: session.isHelperReachable,
+                                 hasCheckpoint: session.snapshot.hasCheckpoint)
+        } else if selection.count > 1 {
+            selectionKind = .several
+        } else if currentProject != nil {
+            selectionKind = .project
+        } else {
+            selectionKind = .nothing
+        }
+        let draftErrors = editable.map { $0.target.isEditable && $0.settings.hasErrors } ?? false
+        return RunCommandContext(selection: selectionKind, isBusy: isBusy, settingsHaveErrors: draftErrors)
+    }
+
+    func availability(_ command: RunCommand) -> CommandAvailability { commandContext.availability(command) }
+
+    private func selectionChanged() {
+        let run = currentRun
+        if session?.url != run?.url { openSession(run) }
+        loadEditableSettings()
+    }
+
+    // MARK: The open run
+
+    private func openSession(_ run: RunSummary?) {
+        session?.close()
+        session = nil
+        viewer.stop()
+        player.pause()
+        stage.header = nil
+        stage.frame = nil
+        guard let run else { return }
+        let session = RunSession(url: run.url)
+        session.onEvent = { [weak self, weak session] event in
+            guard let self, let session else { return }
+            self.handle(event, in: session)
+        }
+        self.session = session
+        Task {
+            await session.open()
+            guard self.session === session else { return }
+            await self.connectStage(to: session)
+            self.loadEditableSettings()
+        }
+    }
+
+    /// Live runs show the viewer socket; others replay their recording.
+    func connectStage(to session: RunSession) async {
+        session.isHelperReachable = session.displayState.isLive ? await helper.isReachable(session.url) : false
+        guard self.session === session else { return }
+        if session.displayState.isLive {
+            stageSource = .live
+            player.pause()
+            viewer.start(viewerTransport(session.url), stage: stage)
+        } else {
+            viewer.stop()
+            stageSource = .recording
+            await player.load(run: session.url, into: stage)
+        }
+    }
+
+    func setStageSource(_ source: StageSource) {
+        guard let session else { return }
+        stageSource = source
+        switch source {
+        case .live:
+            player.pause()
+            viewer.start(viewerTransport(session.url), stage: stage)
+        case .recording:
+            viewer.stop()
+            Task { await player.load(run: session.url, into: stage) }
+        }
+    }
+
+    // MARK: Errors
+
+    func report(_ error: HelperError) {
+        report(StudioAlert(error))
+    }
+
+    func report(_ alert: StudioAlert) {
+        errors.append(alert)
+        sounds.play(.error)
+    }
+
+    func dismiss(_ alert: StudioAlert) { errors.removeAll { $0.id == alert.id } }
+
+    /// Runs `body` with the busy flag set, so commands cannot overlap.
+    func busy(_ body: () async -> Void) async {
+        isBusy = true
+        await body()
+        isBusy = false
+    }
+
+    // MARK: Library actions
+
+    func revealInFinder(_ run: RunSummary) { NSWorkspace.shared.activateFileViewerSelecting([run.url]) }
+
+    /// Asks for confirmation (if the setting says so), then moves the run to the Trash.
+    func requestDeletion(_ run: RunSummary) {
+        if settings.confirmDelete { pendingDeletion = run } else { delete(run) }
+    }
+
+    func delete(_ run: RunSummary) {
+        pendingDeletion = nil
+        guard !run.state.isLive else {
+            report(StudioAlert(message: String(localized: "\(run.name) is training."), recovery: String(localized: "Stop the run before deleting it.")))
+            return
+        }
+        selection.remove(.run(run.id))
+        Task {
+            let result = await Task.detached { Result { try RunFolders.trash(run.url) } }.value
+            if case .failure(let error) = result {
+                report(StudioAlert(message: String(localized: "\(run.name) could not be moved to the Trash."), recovery: error.localizedDescription))
+            }
+            await library.rescan()
+        }
+    }
+
+    /// A new draft run in the same project with this run's settings, selected for editing.
+    func duplicateSettings(of run: RunSummary) {
+        Task {
+            let project = run.url.deletingLastPathComponent()
+            let result = await Task.detached { () -> Result<URL, Error> in
+                Result { try RunFolders.createRun(in: project, settings: RunConfigurationMapping.read(from: run.url) ?? StudioRunSettings()) }
+            }.value
+            switch result {
+            case .success(let url):
+                await library.rescan()
+                selection = [.run(url.path)]
+                inspectorTab = .setup
+            case .failure(let error):
+                report(StudioAlert(message: String(localized: "The settings could not be duplicated."), recovery: error.localizedDescription))
+            }
+        }
+    }
+
+    func newProject(named name: String) {
+        let root = library.root
+        Task {
+            let result = await Task.detached { Result { try RunFolders.createProject(named: name, in: root) } }.value
+            switch result {
+            case .success(let url):
+                await library.rescan()
+                selection = [.project(url.lastPathComponent)]
+                inspectorTab = .setup
+            case .failure(let error):
+                report(StudioAlert(message: String(localized: "The project could not be created."), recovery: error.localizedDescription))
+            }
+        }
+    }
+}

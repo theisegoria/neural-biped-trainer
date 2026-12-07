@@ -1,0 +1,153 @@
+import Foundation
+import NeuralBipedKit
+
+/// One evaluation report with the update it was taken at (from its file name, `<update>.json`).
+struct EvaluationEntry: Identifiable, Sendable, Equatable {
+    var id: String { fileName }
+    var fileName: String
+    var updateIndex: Int?
+    var report: EvaluationReport
+
+    /// Fraction of scenarios passed: the score the history chart draws.
+    var score: Double {
+        report.scenarios.isEmpty ? 0 : Double(report.scenarios.filter(\.passed).count) / Double(report.scenarios.count)
+    }
+
+    /// Robustness suites (pushes, friction, noise) are listed apart from the nominal suite.
+    var isRobustness: Bool { report.suite.localizedCaseInsensitiveContains("robust") }
+}
+
+/// Everything the app shows about one run, as of one read of its folder. Arrays are compact: charts are decimated.
+struct RunSnapshot: Sendable, Equatable {
+    var status: RunStatus?
+    /// Seconds since `status.json` was last written.
+    var statusAge: TimeInterval?
+    var charts = TrainingChartData()
+    var latestMetrics: MetricsRecord?
+    var interventions: [InterventionRecord] = []
+    /// Ordered by update index (then file name); `latest.json` is not repeated here.
+    var evaluations: [EvaluationEntry] = []
+    /// Lines or files that could not be read, in plain words. Reading carries on past them.
+    var problems: [String] = []
+    /// The run has a checkpoint to resume, evaluate or export from.
+    var hasCheckpoint = false
+    /// The run has an exported policy bundle.
+    var hasExport = false
+    /// The run has a recording of evaluation rollouts to replay.
+    var hasRecording = false
+
+    var displayState: RunDisplayState { RunDisplayState(status: status, statusAge: statusAge) }
+}
+
+/// Reads a run folder incrementally off the main thread: appended metrics and intervention lines, a replaced status,
+/// new evaluation reports. Each `poll` reads only what changed since the last one.
+actor RunTailer {
+    let run: URL
+    private var metricsTail = LineTail()
+    private var interventionsTail = LineTail()
+    private var columns = MetricsColumns()
+    private var interventions: [InterventionRecord] = []
+    private var statusStamp: FileStamp?
+    private var status: RunStatus?
+    private var evaluationStamps: [String: FileStamp] = [:]
+    private var evaluations: [String: EvaluationEntry] = [:]
+    private var problems: [String] = []
+    private let decoder = FormatsJSON.decoder()
+    private let chartBuckets: Int
+
+    init(run: URL, chartBuckets: Int = 240) {
+        self.run = run
+        self.chartBuckets = chartBuckets
+    }
+
+    /// Reads what changed and returns the run as it now stands.
+    func poll(now: Date = Date()) -> RunSnapshot {
+        readStatus()
+        readMetrics()
+        readInterventions()
+        readEvaluations()
+        return RunSnapshot(status: status, statusAge: statusStamp.map { now.timeIntervalSince($0.modified) },
+                           charts: columns.chartData(buckets: chartBuckets), latestMetrics: columns.last,
+                           interventions: interventions, evaluations: sortedEvaluations(), problems: problems,
+                           hasCheckpoint: hasCheckpoint(), hasExport: exists(RunLayout.url(RunLayout.export, in: run)),
+                           hasRecording: exists(RunLayout.url(RunLayout.recording, in: run)))
+    }
+
+    private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
+
+    private func hasCheckpoint() -> Bool {
+        let folder = RunLayout.url(RunLayout.checkpoints, in: run)
+        return ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).contains { $0.hasSuffix(".nbcheckpoint") }
+    }
+
+    private func readStatus() {
+        let url = RunLayout.url(RunLayout.status, in: run)
+        let stamp = FileStamp(url)
+        guard stamp != statusStamp else { return }
+        statusStamp = stamp
+        guard stamp != nil else { status = nil; return }
+        // The helper replaces the file atomically, so a read sees a whole status; keep the last good one if not.
+        if let data = try? Data(contentsOf: url), let decoded = try? decoder.decode(RunStatus.self, from: data) {
+            status = decoded
+        }
+    }
+
+    private func readMetrics() {
+        let (lines, reset) = metricsTail.read(RunLayout.url(RunLayout.metrics, in: run))
+        if reset { columns = MetricsColumns() }
+        var bad = 0
+        for line in lines {
+            if let record = try? decoder.decode(MetricsRecord.self, from: line) { columns.append(record) } else { bad += 1 }
+        }
+        if bad > 0 { note(String(localized: "\(bad) lines of \(RunLayout.metrics) could not be read and were skipped.")) }
+    }
+
+    private func readInterventions() {
+        let (lines, reset) = interventionsTail.read(RunLayout.url(RunLayout.interventions, in: run))
+        if reset { interventions.removeAll() }
+        var bad = 0
+        for line in lines {
+            if let record = try? decoder.decode(InterventionRecord.self, from: line) { interventions.append(record) } else { bad += 1 }
+        }
+        if bad > 0 { note(String(localized: "\(bad) lines of \(RunLayout.interventions) could not be read and were skipped.")) }
+    }
+
+    private func readEvaluations() {
+        let folder = RunLayout.url(RunLayout.evaluations, in: run)
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { $0.hasSuffix(".json") && !$0.hasPrefix(".") && $0 != "latest.json" }
+        let present = Set(names)
+        for gone in evaluations.keys where !present.contains(gone) {
+            evaluations[gone] = nil
+            evaluationStamps[gone] = nil
+        }
+        for name in names {
+            let url = folder.appendingPathComponent(name)
+            let stamp = FileStamp(url)
+            guard stamp != evaluationStamps[name] else { continue }
+            evaluationStamps[name] = stamp
+            guard let data = try? Data(contentsOf: url), let report = try? decoder.decode(EvaluationReport.self, from: data) else {
+                note(String(localized: "The evaluation report \(name) could not be read."))
+                continue
+            }
+            evaluations[name] = EvaluationEntry(fileName: name, updateIndex: Int(name.dropLast(5)), report: report)
+        }
+    }
+
+    private func sortedEvaluations() -> [EvaluationEntry] {
+        evaluations.values.sorted {
+            switch ($0.updateIndex, $1.updateIndex) {
+            case let (a?, b?) where a != b: a < b
+            case (_?, nil): true
+            case (nil, _?): false
+            default: $0.fileName < $1.fileName
+            }
+        }
+    }
+
+    private func note(_ problem: String) {
+        guard !problems.contains(problem) else { return }
+        problems.append(problem)
+        if problems.count > 20 { problems.removeFirst() }
+    }
+}
