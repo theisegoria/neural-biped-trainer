@@ -9,8 +9,15 @@
   "opus 5.5 med for sub agents and workflows, you (fable 5.2) for orchestration, planning, and difficult challenges").
   Delegate well-specified implementation, audits and searches; keep design decisions, integration, review of agent
   code before it lands, and anything hard in the main session.
+- **The main session does UI/UX refactoring and redesign, and all 3D rendering work, itself** (owner, 2026-12-07:
+  "if you need to refactor/redesign the UI/UX, do that yourself. and any 3D rendering work, do yourself"). Changes to
+  views, layout, theme and interaction in `Sources/NeuralBipedStudio`, and to the stage in
+  `Sources/NeuralBipedStudio/Viewport` (scene, materials, lighting, camera, overlays, capture), are not delegated.
+  Agents may still write the non-visual code behind the app: models, clients, parsing and tests.
 - Every agent prompt carries the usage rules: use the codebase-memory-mcp tools (`search_graph`, `get_code_snippet`,
   `trace_path`) for code discovery before grep/Read; read only targeted ranges; be economical.
+- Only the agent named as the GPU user may run tests gated by `NBS_GPU_TESTS=1`, offscreen rendering included. Say
+  so in every agent prompt.
 
 ## Product direction (owner, 2026-12-07)
 
