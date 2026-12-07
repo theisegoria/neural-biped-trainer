@@ -29,7 +29,13 @@ import Observation
         set { withMutation(keyPath: \.libraryPath) { defaults.set(newValue, forKey: Key.libraryPath) } }
     }
 
-    var libraryURL: URL { libraryPath.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? RunLibrary.defaultRoot }
+    /// The library folder: `NBS_LIBRARY_PATH` when set (UI tests), else the chosen folder, else the default.
+    var libraryURL: URL {
+        if let override = ProcessInfo.processInfo.environment["NBS_LIBRARY_PATH"], !override.isEmpty {
+            return URL(fileURLWithPath: override, isDirectory: true)
+        }
+        return libraryPath.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? RunLibrary.defaultRoot
+    }
 
     /// Show the pre-flight checks before a run starts.
     var preflightBeforeTraining: Bool {
