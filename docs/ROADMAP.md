@@ -105,17 +105,22 @@ After these, 90-second runs with and without the evaluator run to their budget w
 - Interventions are trimmed on resume like the metrics, the ceiling-recovery streak is saved in checkpoints, and
   the app has plain-word labels for the signal names the trainer writes.
 
+- *Starting exploration noise for character runs is now a log-std of -1.2* (0.3 in normalised action; it was -0.5).
+  Over 90 seconds: at -0.5 unaided standing was lost and regained during the walking stage; at -1.2 the policy stood
+  for the full 10 s at every evaluation and survived every walking scenario; at -2.0 the learning rate fell to its
+  floor and the supervisor intervened. One seed each.
+
 With these, a default 90-second run ends in the assisted-walking stage with no supervisor action; the policy stands
-for 9 to 10 s and survives 5 to 8 s of the 8 s walking scenarios, without yet tracking the commanded speed.
+for 10 s and survives the 8 s walking scenarios, without yet tracking the commanded speed.
 
 **Still open:**
 
 - No run has passed evaluation: only 90-second runs so far. Whether the walking stage is learned, and how long it
   takes, needs a long run.
-- Standing is passed by a policy that holds still, on one scenario, and is lost and regained during the walking
-  stage. A harder gate (a small push, or a longer streak) would be more stable; untested.
-- Episodes in training end after 2 to 4 s because of exploration noise (the starting log-std is -0.5), while the
-  same policy without noise stands for 10 s. A smaller starting noise may learn faster; untested.
+- Standing is passed by a policy that holds still, on one scenario. With the smaller starting noise below it is no
+  longer lost during the walking stage, so a harder gate has not been needed yet.
+- The policy stands through every walking scenario but does not move: its velocity error equals the commanded
+  speed. Whether and how fast walking is learned needs a long run.
 - The log-std collapse rule is absolute (3 nats below the start) and may false-alarm on a precise late policy
   (suspected from reading the code, not reproduced).
 - One dry run aborted inside MPSGraph ("multi-device variable handling"); it has not recurred and the cause is

@@ -153,6 +153,12 @@ public struct RunConfiguration: Codable, Sendable, Equatable {
     /// The memory budget in bytes.
     public var resolvedMemoryBudget: Int { memoryBudgetBytes ?? Int(ProcessInfo.processInfo.physicalMemory / 4) }
 
+    /// Starting exploration noise for a character run: a standard deviation of 0.3 in normalised action. Measured on
+    /// the built-in humanoid over 90 seconds: at the general default of -0.5 (0.6) the policy lost and regained
+    /// unaided standing during the walking stage; at -1.2 it stood for the full 10 s at every evaluation; at -2.0
+    /// the learning rate had to fall to its floor and the supervisor intervened.
+    public static let characterInitialLogStd: Float = -1.2
+
     /// A configuration sized to a character: hidden width and action scale from its `CharacterSummary`, observation
     /// and action counts from its compiled model, and a three-stage curriculum (assisted standing, assisted walking,
     /// unassisted walking) whose fallback thresholds are fractions of the episode length.
@@ -173,7 +179,8 @@ public struct RunConfiguration: Codable, Sendable, Equatable {
         let task = try BipedTrainingTask(character: character, simulation: simulation)
         let width = summary.suggestedHiddenWidth
         let network = ActorCriticConfiguration(observationCount: task.observationCount, actionCount: task.actionCount,
-                                               actorHidden: [width, width], criticHidden: [width, width])
+                                               actorHidden: [width, width], criticHidden: [width, width],
+                                               initialLogStd: Self.characterInitialLogStd)
         let ppo = PPOConfiguration(network: network, seed: seed)
         let episodeSteps = environment.episodeSeconds / (simulation.timestep * Double(environment.controlDecimation))
         return RunConfiguration(character: source, simulation: simulation, environment: environment, ppo: ppo,
