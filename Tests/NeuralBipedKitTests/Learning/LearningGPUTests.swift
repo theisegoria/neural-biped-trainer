@@ -239,6 +239,26 @@ struct LearningGPUTests {
         }
     }
 
+    /// Changing the ceiling touches the rate and nothing else: steps, updates and the weights carry on.
+    @Test func learningRateCeilingChangesInPlace() throws {
+        let env = PointMassEnvironment(environmentCount: 64)
+        let configuration = Self.toyConfiguration(observations: 2, actions: 1, seed: 5)
+        let trainer = try PPOTrainer(environment: env, configuration: configuration)
+        _ = trainer.update()
+        let before = trainer.state()
+        trainer.setLearningRateCeiling(configuration.minimumLearningRate * 2)
+        var after = trainer.state()
+        #expect(after.learningRate == configuration.minimumLearningRate * 2)
+        #expect(after.configuration.maximumLearningRate == configuration.minimumLearningRate * 2)
+        #expect(after.parameters == before.parameters && after.environmentSteps == before.environmentSteps
+                && after.updateCount == before.updateCount)
+        trainer.setLearningRateCeiling(0)
+        after = trainer.state()
+        #expect(after.configuration.maximumLearningRate == configuration.minimumLearningRate, "never below the minimum")
+        let report = trainer.update()
+        #expect(report.isFinite && report.learningRate == configuration.minimumLearningRate)
+    }
+
     @Test func ppoSolvesThePointMassWithMirrorAugmentation() throws {
         let flip = SignedPermutation(indices: [0, 1], signs: [-1, -1])
         let mirror = MirrorSymmetry(observation: flip, action: SignedPermutation(indices: [0], signs: [-1]))

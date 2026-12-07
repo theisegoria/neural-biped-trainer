@@ -33,7 +33,7 @@ public struct PPOTrainerState: Codable, Sendable, Equatable {
 ///
 /// Not thread-safe; use from one thread. The environment is driven only by this trainer while it runs.
 public final class PPOTrainer {
-    public let configuration: PPOConfiguration
+    public private(set) var configuration: PPOConfiguration
     public let environment: any VectorEnvironment
     public let graph: ActorCriticGraph
     public let rollout: RolloutBuffer
@@ -58,6 +58,10 @@ public final class PPOTrainer {
     private var mirroredObservations: [Float], mirroredPreTanh: [Float], mirroredLogProbabilities: [Float]
     private var normalizedReturns: [Float], normalizedOldValues: [Float]
     private var episodeReturn: [Float], episodeLength: [Int]
+    /// Set when the environment cuts its first episodes short to spread their time limits: such a cut-off is not
+    /// an episode, so an environment's first ending is left out of the statistics when it is a truncation.
+    public var skipsFirstTruncationInStatistics = false
+    private var firstEpisodePending: [Bool]
 
     /// A new run: initial parameters drawn from `configuration.seed`, environments reset with the same seed.
     public convenience init(environment: any VectorEnvironment, configuration: PPOConfiguration) throws {
@@ -123,6 +127,7 @@ public final class PPOTrainer {
         normalizedOldValues = normalizedReturns
         episodeReturn = .init(repeating: 0, count: n)
         episodeLength = .init(repeating: 0, count: n)
+        firstEpisodePending = .init(repeating: true, count: n)
         environment.reset(seed: freshOptimizer ? c.seed : state.environmentSeed, into: step)
     }
 
@@ -141,6 +146,16 @@ public final class PPOTrainer {
     }
 
     // MARK: One update
+
+    /// Sets the learning-rate ceiling, and the rate to at most it, without touching anything else: the graph, the
+    /// optimiser moments, the environments and their running episodes all carry on. The ceiling is kept at or above
+    /// the minimum rate.
+    public func setLearningRateCeiling(_ ceiling: Float) {
+        let c = max(ceiling, configuration.minimumLearningRate)
+        configuration.maximumLearningRate = c
+        configuration.initialLearningRate = min(max(configuration.initialLearningRate, configuration.minimumLearningRate), c)
+        learningRate = min(learningRate, c)
+    }
 
     /// Collects one rollout and runs one PPO update on it.
     public func update() -> UpdateReport {
@@ -255,9 +270,13 @@ public final class PPOTrainer {
                 episodeReturn[e] += reward
                 episodeLength[e] += 1
                 if ended {
-                    completed.count += 1
-                    completed.returnSum += episodeReturn[e]
-                    completed.lengthSum += episodeLength[e]
+                    let cutOff = skipsFirstTruncationInStatistics && firstEpisodePending[e] && !step.terminated[e]
+                    firstEpisodePending[e] = false
+                    if !cutOff {
+                        completed.count += 1
+                        completed.returnSum += episodeReturn[e]
+                        completed.lengthSum += episodeLength[e]
+                    }
                     episodeReturn[e] = 0
                     episodeLength[e] = 0
                 }

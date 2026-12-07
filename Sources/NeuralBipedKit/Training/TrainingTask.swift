@@ -118,8 +118,10 @@ public struct BipedTrainingTask: TrainingTask {
     }
 
     public func makeEnvironment(configuration: BipedEnvironmentConfiguration, count: Int, threads: Int) throws -> any VectorEnvironment {
-        try BipedVectorEnvironment(xml: xml, roles: roles, configuration: configuration, environmentCount: count,
-                                   threadCount: threads)
+        let environment = try BipedVectorEnvironment(xml: xml, roles: roles, configuration: configuration,
+                                                     environmentCount: count, threadCount: threads)
+        environment.staggersFirstEpisodes = true
+        return environment
     }
 
     /// Body names in model order (entry 0 is the world) and every geom as a shape on its body.

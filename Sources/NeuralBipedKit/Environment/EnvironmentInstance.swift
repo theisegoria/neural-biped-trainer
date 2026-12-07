@@ -40,6 +40,9 @@ final class EnvironmentInstance {
     // Episode state.
     private(set) var command = SIMD3<Double>.zero
     var stepCount = 0
+    /// Steps the current episode is credited towards its time limit before it starts. Zero except for a staggered
+    /// first episode; cleared when any episode begins.
+    var timeLimitLead = 0
     private var commandCountdown = 0
     private var pushCountdown = 0
     private var pushRemaining = 0
@@ -110,6 +113,7 @@ final class EnvironmentInstance {
         data.time = 0
 
         stepCount = 0
+        timeLimitLead = 0
         sampleCommand()
         delaySteps = Int.random(in: configuration.actionDelaySteps, using: &generator)
         pushRemaining = 0
@@ -248,7 +252,7 @@ final class EnvironmentInstance {
         let fell = root.position.z < configuration.termination.minimumHeightFraction * topology.nominalHeight
             || (root.row2 * topology.upAxis).sum() < configuration.termination.minimumUprightness
         let reward = computeReward(root: root, fell: fell)
-        let truncated = !fell && stepCount >= settings.episodeSteps
+        let truncated = !fell && stepCount + timeLimitLead >= settings.episodeSteps
 
         writeObservation(observation, root: root)
         guard fell || truncated else { return StepOutcome(reward: reward, terminated: false, truncated: false) }

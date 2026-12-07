@@ -12,6 +12,8 @@ public struct SupervisorConfiguration: Codable, Sendable, Equatable {
     /// raised one step back toward the configured one. Without this a noisy stretch early in a run would cap the
     /// rate for the rest of it. `nil` (run files written before this setting) means 10; 0 never raises it.
     public var learningRateRecoveryUpdates: Int? = 10
+    /// Updates after the environments restart before reward per step is used as a collapse baseline (10 when unset).
+    public var settlingUpdates: Int? = 10
     /// Updates after a learning-rate change during which another change for the same reason is only watched.
     public var cooldownUpdates = 3
     /// Rollbacks without a new best (score or return) before the run stops itself.
@@ -133,6 +135,8 @@ public struct SupervisorState: Codable, Sendable, Equatable {
     public var health = RunStatus.Health.healthy
     /// Set by any unhealthy update since the last checkpoint; a checkpoint is healthy only if it is clear.
     public var unhealthySinceCheckpoint = false
+    /// The collapse rule uses updates after this one; nil in checkpoints written before it existed.
+    public var collapseStartUpdate: Int?
     /// The signals behind each rollback, for the diagnosis.
     public var rollbackCauses: [String] = []
 
@@ -166,7 +170,7 @@ public struct Supervisor: Sendable, Equatable {
         if state.recentReports.count > c.historyWindow { state.recentReports.removeFirst(state.recentReports.count - c.historyWindow) }
 
         var findings: [SupervisorFinding] = []
-        let assessment = TrainingHealth.assess(state.history, thresholds: c.health)
+        let assessment = TrainingHealth.assess(state.history, thresholds: c.health, rewardsAfterUpdate: state.collapseStartUpdate ?? 0)
         for finding in assessment.findings {
             let response: SupervisorResponse = switch finding.action {
             case .none, .skipUpdate: .watch
@@ -181,7 +185,9 @@ public struct Supervisor: Sendable, Equatable {
         }
 
         // Throughput against its recent level.
-        let sps = o.report.samplesPerSecond
+        // Collection only: the update's time depends on how many minibatches ran before a KL stop, which is not a
+        // change in the machine.
+        let sps = o.report.collectionSamplesPerSecond
         if let median = Self.median(state.recentSamplesPerSecond), state.recentSamplesPerSecond.count >= 3,
            sps.isFinite, sps < c.samplesPerSecondDropFraction * median {
             findings.append(SupervisorFinding(signal: "samples-per-second-drop",
@@ -262,9 +268,19 @@ public struct Supervisor: Sendable, Equatable {
     }
 
     /// The learning-rate ceiling was lowered.
+    /// The environments were restarted (a new run, a resume, a rollback or a stage change), after the trainer's
+    /// update `update`. They all begin an episode on the same step, so reward per step swings for a few updates as
+    /// they pass through the same phase together, and a stage change also changes what is rewarded. The collapse
+    /// rule starts a new baseline once that has settled.
+    public mutating func environmentRestarted(afterUpdate update: Int) {
+        state.collapseStartUpdate = update + (configuration.settlingUpdates ?? 10)
+    }
+
     public mutating func loweredLearningRate() {
         state.learningRateReductions += 1
         state.cooldownRemaining = configuration.cooldownUpdates
+        // The lowering gets a fresh run of updates to show an effect before saturation is flagged again.
+        state.saturationStreak = 0
     }
 
     /// A checkpoint is being written: returns whether it is healthy, and starts a new healthy interval.
@@ -335,7 +351,7 @@ public struct Supervisor: Sendable, Equatable {
         case let .logStdSaturated(maximum, rise):
             ("log-std-saturated", "Largest log-std \(f(maximum)), \(f(rise)) nats above the start.")
         case let .returnCollapsed(current, best, fraction, updates):
-            ("return-collapsed", "Return \(f(current)) lost \(f(100 * fraction))% of its gain to the best \(f(best)) for \(updates) updates.")
+            ("return-collapsed", "Reward per step \(f(current)) lost \(f(100 * fraction))% of its gain to the best \(f(best)) for \(updates) updates.")
         }
         return SupervisorFinding(signal: name, detail: detail, response: response)
     }

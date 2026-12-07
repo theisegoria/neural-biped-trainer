@@ -77,6 +77,28 @@ struct TrainingGPUTests {
         #expect(!FileManager.default.fileExists(atPath: RunLayout.viewerSocket(for: folder).path))
     }
 
+    /// A paused run keeps rewriting its status, so the app does not take it for a helper that died.
+    @Test func pausedRunKeepsItsStatusFresh() throws {
+        let folder = F.folder("paused")
+        let run = try TrainingRun(creating: folder, configuration: F.cueConfiguration(updates: 100_000), task: CueTask())
+        try run.start(serve: false)
+        run.control.pause()
+        let url = RunLayout.url(RunLayout.status, in: folder)
+        func modified() -> Date? { (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date }
+        var first: Date?
+        for _ in 0..<200 where first == nil {
+            if (try? FormatsJSON.read(RunStatus.self, from: url))?.state == .paused { first = modified() }
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        let whenPaused = try #require(first, "the run never reported paused")
+        Thread.sleep(forTimeInterval: 2.5)
+        let later = try #require(modified())
+        #expect(later > whenPaused, "the status was not rewritten while paused")
+        #expect(try FormatsJSON.read(RunStatus.self, from: url).state == .paused)
+        run.control.stop()
+        #expect(run.wait() == .stopped)
+    }
+
     /// (a) NaN weights roll back to a healthy checkpoint and the run carries on.
     @Test func nonFiniteWeightsRollBack() throws {
         let folder = F.folder("nan")
@@ -88,6 +110,31 @@ struct TrainingGPUTests {
         let latest = try Self.latest(folder)
         #expect(latest.trainer.parameters.allFinite)
         #expect(latest.progress.discardedSamples > 0)
+        // A rollback lowers the rate, but never below the configured minimum, and it leaves that minimum alone.
+        let minimum = F.cueConfiguration(updates: 10).ppo.minimumLearningRate
+        #expect(latest.trainer.configuration.minimumLearningRate == minimum)
+        #expect(latest.trainer.learningRate >= minimum && latest.trainer.configuration.maximumLearningRate >= minimum)
+    }
+
+    /// A stage is promoted on a perfect score of its own scenarios. The first whole-suite scores of the next stage
+    /// are low, and must not be read as a regression from that perfect score.
+    @Test func lowFirstScoresInTheFinalStageAreNotARegression() throws {
+        struct StagedEvaluator: PolicyEvaluating {
+            var suiteName: String { "staged" }
+            func evaluate(_ policy: PolicySnapshot, stage: String?) throws -> EvaluationReport {
+                report(passed: stage == nil ? 0 : 4, of: 4)
+            }
+        }
+        let folder = F.folder("final-stage")
+        let stages = [CurriculumStage(name: "first"), CurriculumStage(name: "second")]
+        let outcome = try Self.run(folder, F.cueConfiguration(updates: 24, curriculum: stages), evaluator: StagedEvaluator())
+        #expect(Self.isFinished(outcome), "\(outcome)")
+        let interventions = try F.interventions(folder)
+        print("Final stage:", interventions.map { "\($0.updateIndex) \($0.signal) → \($0.action)" })
+        #expect(!interventions.contains { $0.action == "rollback" || $0.signal == "evaluation-regression" })
+        let latest = try Self.latest(folder)
+        #expect(latest.progress.curriculum.stageIndex == 1, "the run should have stayed in the final stage")
+        #expect(latest.progress.bestWholeSuiteScore == 0)
     }
 
     /// (b) An absurd learning rate is lowered or rolled back.

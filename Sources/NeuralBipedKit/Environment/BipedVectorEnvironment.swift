@@ -66,6 +66,11 @@ public final class BipedVectorEnvironment: VectorEnvironment {
                       environmentCount: environmentCount, threadCount: threadCount)
     }
 
+    /// Spreads the time limits of the first episodes after a `reset(seed:)` across one episode length. Without it
+    /// every environment reaches its time limit on the same step: a learner then sees no episode starts for a whole
+    /// episode, and afterwards all of them at once. For training; evaluation needs whole episodes and leaves it off.
+    public var staggersFirstEpisodes = false
+
     // MARK: VectorEnvironment
 
     public func reset(seed: UInt64, into buffers: StepBuffers) {
@@ -73,6 +78,12 @@ public final class BipedVectorEnvironment: VectorEnvironment {
         let root = SeededGenerator(seed: seed)
         for (index, instance) in instances.enumerated() { instance.generator = root.split(UInt64(index)) }
         dispatch(.reset, actions: [], buffers: buffers)
+        if staggersFirstEpisodes {
+            // Environment e's first episode ends e/n of an episode early, so time limits are spread evenly.
+            for (index, instance) in instances.enumerated() {
+                instance.timeLimitLead = index * instance.settings.episodeSteps / environmentCount
+            }
+        }
         for e in 0..<environmentCount {
             buffers.rewards[e] = 0
             buffers.terminated[e] = false

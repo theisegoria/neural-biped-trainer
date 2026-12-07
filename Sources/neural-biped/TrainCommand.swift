@@ -69,6 +69,8 @@ func trainCommand(arguments: [String]) throws -> Int32 {
                              + "and --suite cannot be combined with --resume.", recovery: "Edit run.json instead, or start a new run.")
         }
         configuration = try RunConfiguration.read(from: runFile)
+        // A run started without an evaluator stays without one: adding it would change what promotes a stage.
+        if configuration.evaluation.enabled == false { evaluate = false }
     } else {
         guard !exists else {
             throw BipedError("\(run.path) already holds a run.", recovery: "Pass --resume to continue it, or choose another folder.")
@@ -92,6 +94,7 @@ func trainCommand(arguments: [String]) throws -> Int32 {
         if let budgetMinutes { configuration.budget.maximumMinutes = budgetMinutes }
         if let seed { configuration.seed = seed }
         if let suite { configuration.evaluation.suite = suite }
+        if !evaluate { configuration.evaluation.enabled = false }
     }
     // Built before anything is written, so an unknown suite or an unjudgeable curriculum stage stops here.
     let evaluator = evaluate ? try configuration.makeEvaluator(relativeTo: run) : nil

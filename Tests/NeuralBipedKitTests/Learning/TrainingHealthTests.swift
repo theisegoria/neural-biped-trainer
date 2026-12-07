@@ -3,7 +3,8 @@ import Testing
 @testable import NeuralBipedKit
 
 @Suite("Learning: training health") struct LearningHealthTests {
-    /// A calm update, with small run-to-run noise.
+    /// A calm update, with small run-to-run noise. `return` sets the update's reward per step as well as the mean
+    /// return of its finished episodes.
     static func report(_ i: Int, return episodeReturn: Float? = nil) -> UpdateReport {
         let wobble = Float(i % 3) * 0.05
         return UpdateReport(update: i, environmentSteps: i * 1000, policyLoss: -0.01, valueLoss: 0.5 + wobble, entropy: 2,
@@ -12,7 +13,7 @@ import Testing
                             earlyStopped: false, learningRateAtStart: 3e-4, learningRate: 3e-4, clipRange: 0.2, targetKL: 0.01,
                             meanLogStd: -0.5, minimumLogStd: -0.6, maximumLogStd: -0.4,
                             meanEpisodeReturn: episodeReturn ?? Float(i), meanEpisodeLength: 100, completedEpisodes: 10,
-                            meanReward: 0.1, explainedVariance: 0.8, collectionSeconds: 1, updateSeconds: 0.5,
+                            meanReward: episodeReturn ?? Float(i), explainedVariance: 0.8, collectionSeconds: 1, updateSeconds: 0.5,
                             collectionSamplesPerSecond: 1000, updateSamplesPerSecond: 5000, samplesPerSecond: 666)
     }
 
@@ -104,6 +105,20 @@ import Testing
         var mild = Self.calm
         mild.append(Self.report(31, return: 20)); mild.append(Self.report(32, return: 19))
         #expect(signals(mild).isEmpty)
+    }
+
+    /// After the environments restart, reward per step swings while they pass through the same phase together.
+    /// Those updates are not a baseline, so the swing is not a collapse; a real one afterwards still is.
+    @Test func rewardSwingAfterARestartIsNotACollapse() {
+        var h = (1...20).map { Self.report($0, return: 0.8) }
+        let swing: [Float] = [1.1, 1.0, 0.87, 0.67, 0.65, 0.66, 0.68, 0.67, 0.68, 0.68]
+        for (i, r) in swing.enumerated() { h.append(Self.report(21 + i, return: r)) }
+        #expect(TrainingHealth.assess(h).action == .rollBack, "judged from the start, the swing looks like a collapse")
+        #expect(TrainingHealth.assess(h, rewardsAfterUpdate: 30).findings.isEmpty)
+        for i in 31...40 { h.append(Self.report(i, return: 0.68 + Float(i - 30) * 0.05)) }   // learns: 0.73 … 1.18
+        #expect(TrainingHealth.assess(h, rewardsAfterUpdate: 30).findings.isEmpty)
+        h.append(Self.report(41, return: 0.3)); h.append(Self.report(42, return: 0.3))
+        #expect(TrainingHealth.assess(h, rewardsAfterUpdate: 30).action == .rollBack)
     }
 
     @Test func noisyReturnIsNotACollapse() {

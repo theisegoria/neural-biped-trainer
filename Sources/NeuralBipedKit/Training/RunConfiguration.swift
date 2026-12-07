@@ -69,10 +69,14 @@ public struct EvaluationCadence: Codable, Sendable, Equatable {
     /// The built-in evaluation suite the run is judged on, by name. `nil` (and run files written before this
     /// setting existed) means the locomotion suite.
     public var suite: String?
+    /// `false` when the run was started without an evaluator, so that resuming it does not add one. `nil` (and run
+    /// files written before this setting existed) means evaluated.
+    public var enabled: Bool?
 
-    public init(everyUpdates: Int = 25, suite: String? = nil) {
+    public init(everyUpdates: Int = 25, suite: String? = nil, enabled: Bool? = nil) {
         self.everyUpdates = everyUpdates
         self.suite = suite
+        self.enabled = enabled
     }
 }
 

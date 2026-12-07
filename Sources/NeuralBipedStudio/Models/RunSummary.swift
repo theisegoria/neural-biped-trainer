@@ -12,11 +12,15 @@ enum RunDisplayState: String, Sendable, CaseIterable, Codable {
 
     /// The helper writes `status.json` about once a second; a live status older than this is treated as interrupted.
     static let staleAfter: TimeInterval = 20
+    /// An evaluation runs to its end without a status write, and a whole suite on a complex character can take
+    /// minutes, so an evaluating run is given longer.
+    static let staleAfterWhileEvaluating: TimeInterval = 600
 
     init(status: RunStatus?, statusAge: TimeInterval?) {
         guard let status else { self = .draft; return }
         let live: Set<RunStatus.State> = [.preparing, .training, .evaluating, .paused]
-        if live.contains(status.state), let age = statusAge, age > Self.staleAfter {
+        if live.contains(status.state), let age = statusAge,
+           age > (status.state == .evaluating ? Self.staleAfterWhileEvaluating : Self.staleAfter) {
             self = .interrupted
             return
         }

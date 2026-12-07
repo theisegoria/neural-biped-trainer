@@ -58,11 +58,30 @@ import Testing
         #expect(passes == [nil, nil])
     }
 
+    /// Training with the assist on lowers it one step at a time, never in one jump, and never below the stage's end.
+    @Test func assistComesDownStepByStepOnTrainingStatistics() {
+        var c = Curriculum(stages: Self.stages)
+        let step = (1 - 0.4) / Double(AssistSchedule.trainingSteps)
+        c.annealOnTraining(meanEpisodeLength: nil, meanReturn: nil)
+        c.annealOnTraining(meanEpisodeLength: 50, meanReturn: 1)
+        #expect(c.assistStrength == 1)
+        // One update whose episodes ran the whole time limit is one step, not the whole way.
+        c.annealOnTraining(meanEpisodeLength: 1_000_000, meanReturn: 1)
+        #expect(abs(c.assistStrength - (1 - step)) < 1e-9)
+        for _ in 0..<100 { c.annealOnTraining(meanEpisodeLength: 120, meanReturn: 1) }
+        #expect(abs(c.assistStrength - 0.4) < 1e-9)
+        #expect(c.stage.name == "stand", "annealing never promotes")
+        // The final stage has no assist to lower.
+        var final = Curriculum(stages: Self.stages, state: { var s = CurriculumState(assist: 0.9); s.stageIndex = 2; return s }())
+        final.annealOnTraining(meanEpisodeLength: 1_000, meanReturn: 1)
+        #expect(final.assistStrength == 0)
+    }
+
     @Test func fallbackPromotionIsMarkedWeaker() {
         var c = Curriculum(stages: Self.stages)
         let early = [train(&c, length: nil, return: nil), train(&c, length: 50)]
         #expect(early == [nil, nil])
-        #expect(abs(c.assistStrength - 0.7) < 1e-9)
+        #expect(c.assistStrength == 1, "episodes below the threshold do not lower the assist")
         // 120, then 90 breaks the streak, then three in a row promote.
         let streak = [120.0, 90, 120, 120].map { train(&c, length: $0) }
         #expect(streak == [nil, nil, nil, nil])

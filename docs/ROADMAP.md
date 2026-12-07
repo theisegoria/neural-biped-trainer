@@ -57,16 +57,52 @@ prototype in three ways:
   the run after 25 to 30 seconds. The best and starting levels are now medians of three updates, and a fall must also
   be three standard deviations outside the usual change between updates.
 
+**Bugs found by an audit of the training code and by further smoke runs, and fixed (2026-12-07):**
+
+- *A promotion to the final stage was undone.* The first whole-suite scores were compared with the previous
+  stage's perfect score on its own scenarios, read as a regression, and the run rolled back to the earlier stage
+  until the supervisor stopped it. The whole-suite best is now tracked on its own, and a rollback to `best` is
+  taken only when `best` is from the current stage.
+- *The assist could not come down.* With an evaluator it was lowered only by the unassisted evaluation score, which
+  stays at zero while the policy leans on a full assist; without one it dropped from start to end in a single
+  update. It now comes down one step in twenty each time an update's episodes meet the stage's training thresholds,
+  in both modes.
+- *Every environment hit its time limit on the same step,* so the learner saw no episode starts for a whole episode
+  and then all of them at once. Training environments now spread the first time limits evenly; those cut-offs are
+  left out of the episode statistics.
+- *Collapse was judged on the wrong number.* The mean return of the few episodes that ended in an update depends on
+  whether they were falls or time limits. Collapse is now judged on reward per step over all samples, must be a real
+  share of the best level, and starts a new baseline ten updates after any environment restart (a rollback or stage
+  change puts every environment in the same phase, and the swing that follows had the supervisor rolling back in a
+  loop).
+- *Every learning-rate change rebuilt the trainer,* restarting all episodes and recompiling the graph (the cause of
+  the throughput warnings every 10 to 15 updates). The ceiling now changes in place.
+- *Rollbacks pushed the learning rate below its configured minimum,* further each time. The minimum now holds.
+- *Lowering a ceiling already at its minimum* repeated a no-op and marked every later checkpoint unhealthy. It is now
+  reported once.
+- *A paused run showed as "Interrupted"* in the app after 20 seconds, because its status was written once. It is now
+  kept fresh; an evaluating run is given ten minutes.
+- *Resuming a run started with `--no-evaluator` added an evaluator.* The choice is now saved in `run.json`.
+- The throughput watch now compares collection speed only; the update's time depends on how many minibatches ran.
+
+After these, 90-second runs with and without the evaluator run to their budget with no supervisor stop.
+
 **Still open, seen in the same runs:**
 
 - The rate that holds the KL target is low (1e-5 to 6e-5), and it drifts down towards the 1e-5 floor as training
   proceeds. A larger batch does not change this: with 256 environments (6,144 samples an update, about 38,000
   samples a second) the rate sits in the same range, 2e-5 to 9e-5. Why the policy is this sensitive to a step is
   not known.
-- During assisted standing the unassisted evaluation gets worse before it gets better: survival without the assist
-  falls from 6.7 s (the untrained policy) to about 1.1 s by update 100 and stays there to update 400, while the
-  assisted training reward rises. 90 seconds is about 600,000 samples, far too few to say whether the assist
-  schedule recovers this; it needs a long run.
+- Promotion out of assisted standing happens too early and is then undone. With the evaluator, the stand stage is
+  one scenario, and a barely trained policy that holds still passes it twice (10 s unassisted at updates 25 and 50);
+  in assisted walking it falls after about 1.7 s and the curriculum steps back. Without the evaluator the same
+  promote-and-step-back cycle repeats on episode length. The gate needs more than one scenario or a longer streak;
+  this needs a long run to tune.
+- Not fixed from the audit: the log-std collapse rule is absolute (3 nats below the start) and may false-alarm on a
+  precise late policy (suspected, not reproduced); `interventions.jsonl` is not trimmed on resume, so update numbers
+  in it can repeat; the supervisor's recovery streak restarts on resume.
+- One dry run aborted inside MPSGraph ("multi-device variable handling"); it has not recurred and the cause is
+  unknown.
 
 **Compute benchmark, GPU and Neural Engine stages run (2026-12-07, M5, 4 + 6 cores, humanoid, 256×256 network).**
 Another job was using two to three cores throughout, so the absolute numbers are low and vary by up to 40% between

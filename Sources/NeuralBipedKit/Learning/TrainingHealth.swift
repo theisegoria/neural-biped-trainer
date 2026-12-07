@@ -69,21 +69,25 @@ public struct HealthThresholds: Codable, Sendable, Equatable {
     public var logStdCollapseDrop: Float = 3
     /// Nats the largest log-std may rise above the starting mean before it counts as saturated.
     public var logStdSaturationRise: Float = 1.5
-    /// Fraction of the gain (first return to best return) lost before return counts as collapsed.
+    /// Fraction of the gain in reward per step (starting level to best level) lost before it counts as collapsed.
     public var returnDropFraction: Float = 0.5
     /// Consecutive updates the return must stay collapsed.
     public var returnConsecutiveUpdates: Int = 2
     /// The fall must also exceed this many standard deviations of the return's usual change between updates
     /// (3 when unset; optional so that runs saved before it existed still load).
     public var returnNoiseMultiple: Float? = 3
+    /// The fall must also exceed this fraction of the best level (0.25 when unset).
+    public var returnLevelFraction: Float? = 0.25
 
     public init() {}
 }
 
 /// Pure classification of a run from its update history. The supervisor that acts on it is separate.
 public enum TrainingHealth {
-    /// Assesses the last report of `history` (oldest first) against the reports before it.
-    public static func assess(_ history: [UpdateReport], thresholds t: HealthThresholds = HealthThresholds()) -> HealthAssessment {
+    /// Assesses the last report of `history` (oldest first) against the reports before it. The reward-collapse rule
+    /// looks only at reports whose `update` is after `rewardsAfterUpdate`: see `Supervisor.environmentRestarted`.
+    public static func assess(_ history: [UpdateReport], thresholds t: HealthThresholds = HealthThresholds(),
+                              rewardsAfterUpdate: Int = 0) -> HealthAssessment {
         guard let latest = history.last else { return HealthAssessment(status: .healthy, action: .none, findings: []) }
         var findings: [HealthFinding] = []
         func flag(_ signal: HealthSignal, _ status: HealthStatus, _ action: RecommendedAction) {
@@ -134,24 +138,28 @@ public enum TrainingHealth {
             }
         }
 
-        // Return falling sharply from its running best. The return of one update is the mean over the few episodes
-        // that ended in it, so it is noisy: the best and the starting level are medians of three updates, and a fall
-        // counts only when it is also well outside the usual change from one update to the next.
-        let returns = history.compactMap(\.meanEpisodeReturn).filter(\.isFinite)
-        if returns.count >= 4 {
-            let steps = zip(returns.dropFirst(), returns).map { abs($0 - $1) }
+        // Reward per step falling sharply from its running best. It is judged on the mean reward of every sample
+        // in the update, not on the returns of the episodes that happened to end in it: those are a handful, and
+        // whether they were falls or time limits decides their mean more than the policy does. The best and the
+        // starting level are medians of three updates, and a fall counts only when it is more than half the gain,
+        // well outside the usual change from one update to the next, and a real share of the best level.
+        let rewards = history.filter { $0.update > rewardsAfterUpdate }.map(\.meanReward).filter(\.isFinite)
+        if rewards.count >= 4 {
+            let steps = zip(rewards.dropFirst(), rewards).map { abs($0 - $1) }
             let noise = 1.4826 * (median(steps) ?? 0) / Float(2).squareRoot()
-            let first = median(Array(returns.prefix(3))) ?? returns[0]
+            let first = median(Array(rewards.prefix(3))) ?? rewards[0]
             var best = first, collapsedRun = 0, fraction: Float = 0
-            for (i, r) in returns.enumerated() {
-                if i >= 2, let smoothed = median(Array(returns[(i - 2)...i])) { best = max(best, smoothed) }
+            for (i, r) in rewards.enumerated() {
+                if i >= 2, let smoothed = median(Array(rewards[(i - 2)...i])) { best = max(best, smoothed) }
                 let gain = best - first
-                let lost = gain > 0 ? (best - r) / gain : 0
-                if gain > 0, lost > t.returnDropFraction, best - r > (t.returnNoiseMultiple ?? 3) * noise {
+                let fall = best - r
+                let lost = gain > 0 ? fall / gain : 0
+                if gain > 0, lost > t.returnDropFraction, fall > (t.returnNoiseMultiple ?? 3) * noise,
+                   fall > (t.returnLevelFraction ?? 0.25) * abs(best) {
                     collapsedRun += 1; fraction = lost
                 } else { collapsedRun = 0 }
             }
-            if collapsedRun >= t.returnConsecutiveUpdates, let current = returns.last {
+            if collapsedRun >= t.returnConsecutiveUpdates, let current = rewards.last {
                 flag(.returnCollapsed(current: current, best: best, fraction: fraction, consecutiveUpdates: collapsedRun),
                      .diverged, .rollBack)
             }

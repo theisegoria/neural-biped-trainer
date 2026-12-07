@@ -33,6 +33,12 @@ struct LibraryTests {
         let summary = LibraryScanner.summarize(run, project: "P", now: Date().addingTimeInterval(RunDisplayState.staleAfter + 5))
         #expect(summary.state == .interrupted)
         #expect(LibraryScanner.summarize(run, project: "P", now: Date()).state == .training)
+
+        // An evaluation writes no status until it ends, so it is given longer.
+        let evaluating = try SampleRuns.writeRun(at: folder.url.appendingPathComponent("P/e"), state: .evaluating, updates: 5)
+        #expect(LibraryScanner.summarize(evaluating, project: "P", now: Date().addingTimeInterval(120)).state == .evaluating)
+        let longAfter = Date().addingTimeInterval(RunDisplayState.staleAfterWhileEvaluating + 5)
+        #expect(LibraryScanner.summarize(evaluating, project: "P", now: longAfter).state == .interrupted)
     }
 
     @Test("Sorting by name, newest and best score; search filters runs and projects")

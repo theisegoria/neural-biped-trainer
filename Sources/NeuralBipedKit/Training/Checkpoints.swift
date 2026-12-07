@@ -16,6 +16,8 @@ public struct RunProgress: Codable, Sendable, Equatable {
     /// Score (fraction passed) of the best evaluation.
     public var bestEvaluationScore: Double?
     public var latestEvaluationScore: Double?
+    /// Best score on the whole suite, which only the final stage is judged on; nil before the first such evaluation.
+    public var bestWholeSuiteScore: Double?
     /// Best smoothed training return, used for `best` when there is no evaluator.
     public var bestTrainingReturn: Double?
     /// The most recent training returns (for smoothing).

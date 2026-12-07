@@ -29,6 +29,12 @@ public struct StageOverrides: Codable, Sendable, Equatable {
 
 /// Balance assist within a stage: it starts at `start` and anneals towards `end` as competence grows (it never rises
 /// within a stage). The final stage's must be zero throughout.
+///
+/// Two things lower it. An evaluation, which runs unassisted, sets it no higher than `strength(competence:)` of the
+/// fraction passed. Training with the assist on lowers it one step of `trainingSteps` at a time, each time an
+/// update's episodes meet the stage's training thresholds: the policy copes at this level, so it gets less. Without
+/// the second, a policy that stands only with full assist would never pass an unassisted evaluation and the assist
+/// would never come down.
 public struct AssistSchedule: Codable, Sendable, Equatable {
     public var start: Double
     public var end: Double
@@ -39,6 +45,14 @@ public struct AssistSchedule: Codable, Sendable, Equatable {
     }
 
     public static let off = AssistSchedule(start: 0, end: 0)
+
+    /// Updates meeting the training thresholds that take the assist from `start` to `end`.
+    public static let trainingSteps = 20
+
+    /// The assist one training step below `current`, not below `end`.
+    public func lowered(from current: Double) -> Double {
+        max(end, current - (start - end) / Double(Self.trainingSteps))
+    }
 
     /// The assist at a competence in 0...1.
     public func strength(competence: Double) -> Double {
@@ -283,8 +297,8 @@ public struct Curriculum: Sendable, Equatable {
     /// finished in the update) change nothing.
     public mutating func observe(meanEpisodeLength: Double?, meanReturn: Double?) -> CurriculumEvent? {
         guard let length = meanEpisodeLength, let value = meanReturn else { return nil }
+        annealOnTraining(meanEpisodeLength: length, meanReturn: value)
         if let fallback = stage.promotion.fallback {
-            anneal(competence: fallback.competence(meanEpisodeLength: length, meanReturn: value))
             if fallback.met(meanEpisodeLength: length, meanReturn: value) {
                 state.fallbackStreak += 1
             } else {
@@ -298,6 +312,14 @@ public struct Curriculum: Sendable, Equatable {
             if state.regressionStreak >= demotion.consecutiveEvaluations * 5 { return move(by: -1, byFallback: true) }
         }
         return nil
+    }
+
+    /// Lowers the assist one step when an update's finished episodes meet the stage's training thresholds. Called
+    /// for every update, with or without an evaluator; it never promotes.
+    public mutating func annealOnTraining(meanEpisodeLength: Double?, meanReturn: Double?) {
+        guard !isFinalStage, let length = meanEpisodeLength, let value = meanReturn,
+              let fallback = stage.promotion.fallback, fallback.met(meanEpisodeLength: length, meanReturn: value) else { return }
+        state.assist = min(state.assist, stage.assist.lowered(from: state.assist))
     }
 
     /// Fraction of scenarios passed, 0 for an empty report.

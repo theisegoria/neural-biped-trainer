@@ -21,6 +21,7 @@ final class RunLoop {
     private var segmentStart: ContinuousClock.Instant
     private var elapsedAtSegmentStart: Double
     private var paused = false
+    private var ceilingAtFloorReported = false
     private var lastStatusWrite: ContinuousClock.Instant?
     private var lastCheckpointUpdate: Int
     private var lastCheckpointElapsed: Double
@@ -66,6 +67,8 @@ final class RunLoop {
         } else {
             trainer = try PPOTrainer(environment: environment, configuration: Self.ppoConfiguration(run: run))
         }
+        trainer.skipsFirstTruncationInStatistics = Self.staggers(environment)
+        supervisor.environmentRestarted(afterUpdate: trainer.updateCount)
         segmentStart = clock.now
         elapsedAtSegmentStart = progress.elapsedSeconds
         lastCheckpointUpdate = progress.updatesPerformed
@@ -113,6 +116,10 @@ final class RunLoop {
                                                                     threads: run.configuration.threadCount))
     }
 
+    private static func staggers(_ environment: InstrumentedEnvironment) -> Bool {
+        (environment.base as? BipedVectorEnvironment)?.staggersFirstEpisodes ?? false
+    }
+
     /// Replaces the trainer with one restored from `state` (environments restart their episodes from
     /// `state.environmentSeed`), on a new environment when `rebuildEnvironment`.
     private func restore(_ state: PPOTrainerState, freshOptimizer: Bool, rebuildEnvironment: Bool) throws {
@@ -121,6 +128,8 @@ final class RunLoop {
             environment.afterStep = { [weak self] in self?.publishFrame($0) }
         }
         trainer = try PPOTrainer(environment: environment, state: state)
+        trainer.skipsFirstTruncationInStatistics = Self.staggers(environment)
+        supervisor.environmentRestarted(afterUpdate: trainer.updateCount)
         if freshOptimizer { trainer.graph.resetOptimizer() }
     }
 
@@ -155,6 +164,8 @@ final class RunLoop {
                 if pending.stop { return try finish(.stopped, state: .stopped, message: "Stopped on request.") }
                 if run.control.isPaused {
                     enterPause()
+                    // Keeps the status fresh: the app reads a live status that stopped updating as a crashed helper.
+                    writeStatus(force: false)
                     Thread.sleep(forTimeInterval: 0.05)
                     continue
                 }
@@ -268,8 +279,11 @@ final class RunLoop {
                                               meanReturn: report.meanEpisodeReturn.map(Double.init)) {
                 try apply(event)
             }
-        } else if update % configuration.evaluation.everyUpdates == 0, let outcome = try evaluate() {
-            return outcome
+        } else {
+            // Evaluation is unassisted, so it cannot be what first lowers the assist: training statistics do.
+            curriculum.annealOnTraining(meanEpisodeLength: report.meanEpisodeLength.map(Double.init),
+                                        meanReturn: report.meanEpisodeReturn.map(Double.init))
+            if update % configuration.evaluation.everyUpdates == 0, let outcome = try evaluate() { return outcome }
         }
         if update - lastCheckpointUpdate >= configuration.checkpoints.everyUpdates
             || elapsed - lastCheckpointElapsed >= configuration.checkpoints.everySeconds {
@@ -277,7 +291,7 @@ final class RunLoop {
         }
         if update == 1 || update % 10 == 0 {
             log.write(String(format: "update %d  samples %d  return %@  length %@  %.0f samples/s  lr %.2e  stage %@  health %@",
-                             update, totalSamples, report.meanEpisodeReturn.map { String(format: "%.2f", $0) } ?? "-",
+                             update, totalSamples, (report.meanEpisodeReturn.map(Double.init) ?? progress.recentReturns.last).map { String(format: "%.2f", $0) } ?? "-",
                              report.meanEpisodeLength.map { String(format: "%.0f", $0) } ?? "-", report.samplesPerSecond,
                              report.learningRate, curriculum.stage.name, supervisor.state.health.rawValue))
         }
@@ -357,25 +371,31 @@ final class RunLoop {
         ceilingRecoveryStreak += 1
         guard ceilingRecoveryStreak >= needed else { return }
         ceilingRecoveryStreak = 0
-        var state = trainer.state()
-        state.configuration.maximumLearningRate = min(ceiling / configuration.supervisor.learningRateReduction, configured)
-        try restore(state, freshOptimizer: false, rebuildEnvironment: false)
+        // In place: rebuilding the trainer would restart every environment's episode and recompile the graph.
+        trainer.setLearningRateCeiling(min(ceiling / configuration.supervisor.learningRateReduction, configured))
         let detail = String(format: "Healthy for %d updates with the rate at its ceiling. Ceiling raised from %.3g to %.3g.",
-                            needed, ceiling, state.configuration.maximumLearningRate)
+                            needed, ceiling, trainer.configuration.maximumLearningRate)
         try record(signal: "learning-rate-at-ceiling", action: "raise-learning-rate", detail: detail)
         log.write("Supervisor: learning-rate-at-ceiling → \(detail)")
     }
 
     private func lowerLearningRate(_ decision: SupervisorDecision) throws {
-        var state = trainer.state()
-        var c = state.configuration
-        c.maximumLearningRate = max(c.maximumLearningRate * configuration.supervisor.learningRateReduction, c.minimumLearningRate)
-        c.initialLearningRate = min(max(c.initialLearningRate, c.minimumLearningRate), c.maximumLearningRate)
-        state.configuration = c
-        state.learningRate = min(state.learningRate, c.maximumLearningRate)
-        try restore(state, freshOptimizer: false, rebuildEnvironment: false)
+        let before = trainer.configuration.maximumLearningRate
+        trainer.setLearningRateCeiling(before * configuration.supervisor.learningRateReduction)
+        let after = trainer.configuration.maximumLearningRate
         supervisor.loweredLearningRate()
-        let detail = String(format: "Learning-rate ceiling lowered to %.3g; rate now %.3g.", c.maximumLearningRate, state.learningRate)
+        guard after < before else {
+            // Already at the floor: there is nothing lower to try, so say so once instead of repeating a no-op.
+            if !ceilingAtFloorReported {
+                ceilingAtFloorReported = true
+                let detail = String(format: "The learning-rate ceiling is already at its minimum (%.3g); it cannot be lowered further.", after)
+                try recordAction("watch", for: decision, detail: detail)
+                log.write("Supervisor: \(decision.findings.map(\.signal).joined(separator: ", ")) → \(detail)")
+            }
+            return
+        }
+        ceilingAtFloorReported = false
+        let detail = String(format: "Learning-rate ceiling lowered to %.3g; rate now %.3g.", after, trainer.learningRate)
         try recordAction("lower-learning-rate", for: decision, detail: detail)
         log.write("Supervisor: \(decision.findings.map(\.signal).joined(separator: ", ")) → \(detail)")
     }
@@ -386,7 +406,11 @@ final class RunLoop {
     private func rollBack(_ decision: SupervisorDecision, toBest: Bool) throws -> RunOutcome? {
         let causes = decision.findings.filter { $0.response >= .rollBack }.map(\.signal)
         var target: (checkpoint: Checkpoint, name: String)?
-        if toBest, let best = try? Checkpoint.read(from: store.bestURL) { target = (best, store.bestURL.lastPathComponent) }
+        // `best` may have been saved in an earlier stage; going back to it would undo the promotion.
+        if toBest, let best = try? Checkpoint.read(from: store.bestURL),
+           best.progress.curriculum.stageIndex == curriculum.state.stageIndex {
+            target = (best, store.bestURL.lastPathComponent)
+        }
         if target == nil, let healthy = store.newestHealthy() { target = (healthy.checkpoint, healthy.url.lastPathComponent) }
         guard let target else {
             let diagnosis = "Training failed (\(causes.joined(separator: ", "))) and there is no healthy checkpoint to roll back to."
@@ -396,9 +420,11 @@ final class RunLoop {
         let current = trainer.configuration
         var state = target.checkpoint.trainer
         var c = state.configuration
-        c.maximumLearningRate = max(current.maximumLearningRate * f, current.minimumLearningRate * f)
-        let rate = min(min(state.learningRate, trainer.learningRate) * f, c.maximumLearningRate)
-        c.minimumLearningRate = min(c.minimumLearningRate, rate)
+        // The configured minimum is a floor for the ceiling and the rate, however many rollbacks there are.
+        let floor = configuration.ppo.minimumLearningRate
+        c.minimumLearningRate = floor
+        c.maximumLearningRate = max(current.maximumLearningRate * f, floor)
+        let rate = max(min(min(state.learningRate, trainer.learningRate) * f, c.maximumLearningRate), floor)
         c.initialLearningRate = min(max(c.initialLearningRate, c.minimumLearningRate), c.maximumLearningRate)
         let number = UInt64(supervisor.state.rollbacks + 1)
         c.seed ^= number &* 0x9E37_79B9_7F4A_7C15
@@ -467,8 +493,9 @@ final class RunLoop {
         let score = Curriculum.score(report)
         progress.latestEvaluationScore = score
         let rank = Double(curriculum.state.stageIndex) + score
-        let finalIndex = Double(curriculum.stages.count - 1)
-        let bestFinal = (progress.bestEvaluationRank ?? -1) >= finalIndex ? progress.bestEvaluationScore : nil
+        // The best whole-suite score so far. A stage's own score is on other scenarios and is not comparable.
+        let bestFinal = progress.bestWholeSuiteScore
+        if final { progress.bestWholeSuiteScore = max(progress.bestWholeSuiteScore ?? 0, score) }
         log.write(String(format: "Evaluation at update %d (%@): %.0f%% of %d scenarios passed.", progress.updatesPerformed,
                          final ? "whole suite" : "stage \(curriculum.stage.name)", 100 * score, report.scenarios.count))
         if rank > (progress.bestEvaluationRank ?? -.infinity) {
