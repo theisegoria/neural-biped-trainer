@@ -76,9 +76,9 @@ import Observation
         isScanning = true
         let root = root
         let scanned = await Task.detached { LibraryScanner.scan(root) }.value
+        isScanning = false
         guard root == self.root else { return }
         projects = scanned
-        isScanning = false
         hasScanned = true
         scheduleStaleCheck()
     }

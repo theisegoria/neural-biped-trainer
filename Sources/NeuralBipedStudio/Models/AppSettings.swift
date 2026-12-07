@@ -13,7 +13,6 @@ import Observation
         static let notifyOnIntervention = "NBSNotifyOnIntervention"
         static let defaultCamera = "NBSDefaultCamera"
         static let showContactsByDefault = "NBSShowContacts"
-        static let followByDefault = "NBSFollowByDefault"
         static let sortOrder = "NBSSortOrder"
         static let helperPath = "NBSHelperPath"
     }
