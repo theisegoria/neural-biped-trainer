@@ -31,6 +31,7 @@ final class StageDriver {
         let dt = dt.isFinite ? min(max(dt, 0), 0.25) : 0
         clock += dt
         if stage.headerRevision != headerRevision { rebuild(stage) }
+        scene.bodyStyle = stage.bodyStyle
         guard let plan = scene.plan else { return }
 
         if stage.frameRevision != frameRevision, let frame = stage.frame {

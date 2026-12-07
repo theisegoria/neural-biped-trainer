@@ -6,7 +6,7 @@ exported to Core ML and ONNX for use in a game or other host.
 
 Everything is Swift. MuJoCo's C library is the only third-party dependency.
 
-> **Status: 0.1.0-alpha.1, a development snapshot.** It builds and its tests pass, but no training run has yet
+> **Status: 0.1.0-alpha.3, a development snapshot.** It builds and its tests pass, but no training run has yet
 > produced a policy that passes evaluation: only 90-second runs have been made, after which the policy stands and
 > stays up but does not yet walk. See [CHANGELOG.md](CHANGELOG.md) for what works and what does not, and
 > [docs/ROADMAP.md](docs/ROADMAP.md) for the plan.
@@ -138,6 +138,7 @@ Sources/neural-biped        the command-line tool and training helper
 Tests/                      Swift Testing suites and fixtures
 Vendor/MuJoCo               MuJoCo 3.17.0 as an xcframework (arm64)
 Resources/Sounds            interface sounds, with their provenance
+Resources/Bodies            the modelled human bodies drawn on the stage, with their provenance
 Reference/                  the original Python worker and SwiftUI shell, kept as the behaviour to compare against
 docs/ROADMAP.md             the plan, decisions and measurements
 ```
@@ -145,4 +146,5 @@ docs/ROADMAP.md             the plan, decisions and measurements
 ## Acknowledgements
 
 Physics by [MuJoCo](https://github.com/google-deepmind/mujoco) (Apache License 2.0); see [NOTICE](NOTICE). The
-interface sounds were generated with ElevenLabs.
+human bodies on the stage come from the [Blender Studio](https://studio.blender.org)'s Human Base Meshes bundle (CC0).
+The interface sounds were generated with ElevenLabs.

@@ -7,3 +7,7 @@ The library in Vendor/MuJoCo/CMuJoCo.xcframework is the arm64 slice of libmujoco
 official `mujoco` 3.17.0 Python wheel, with its install name changed to @rpath/libmujoco.dylib
 and an ad-hoc signature. SHA-256 of the vendored library:
 e24832c4469396c4bdde47f5496eda0797fd6478607b3288ab85bfa6d96f4908
+
+The modelled human bodies in Resources/Bodies are derived from the realistic male and female bodies of
+Human Base Meshes: Asset Bundle 1.4.1 by the Blender Studio and the Blender community (blender.org),
+released into the public domain under CC0. See Resources/Bodies/PROVENANCE.md.

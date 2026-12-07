@@ -37,6 +37,14 @@ final class StageScene {
     /// Build the skin inside `apply(_:)` instead of in the background: for offscreen captures and tests, where the
     /// first frame must already show it.
     var buildsSkinSynchronously = false
+    /// Which body a human-shaped character is drawn with. Changing it rebuilds the skin at the next pose.
+    var bodyStyle: StageBodyStyle = .male {
+        didSet {
+            guard bodyStyle != oldValue else { return }
+            dropSkin()
+            updateFigureVisibility()
+        }
+    }
     /// Draw the collision shapes instead of the skin.
     var showsCollisionShapes = false {
         didSet { if showsCollisionShapes != oldValue { updateFigureVisibility() } }
@@ -207,12 +215,13 @@ final class StageScene {
     private func requestSkin(plan: StageScenePlan, pose: StagePose) {
         skinRequested = true
         if buildsSkinSynchronously {
-            if let built = StageSkin.build(plan: plan, pose: pose) { install(built) }
+            if let built = StageSkin.build(plan: plan, pose: pose, style: bodyStyle) { install(built) }
             return
         }
         let generation = figureGeneration
+        let style = bodyStyle
         Task.detached(priority: .userInitiated) { [weak self] in
-            let built = StageSkin.build(plan: plan, pose: pose)
+            let built = StageSkin.build(plan: plan, pose: pose, style: style)
             await MainActor.run {
                 guard let self, let built, self.figureGeneration == generation else { return }
                 self.install(built)

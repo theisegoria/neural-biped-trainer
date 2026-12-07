@@ -133,6 +133,7 @@ final class StageCapture {
         m.showsCenterOfMass = stage.showsCenterOfMass
         m.showsVelocity = stage.showsVelocity
         m.showsTrail = stage.showsTrail
+        m.bodyStyle = stage.bodyStyle
         m.cameraMode = stage.cameraMode
         m.camera = stage.camera.resting
         m.selectedBodyName = stage.selectedBodyName

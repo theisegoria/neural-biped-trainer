@@ -3,6 +3,35 @@
 Newest first. Each entry is also published as a GitHub release. Versions before 1.0 are development snapshots:
 they build and pass their tests, but no training run has yet produced a policy that passes evaluation.
 
+## 0.1.0-alpha.3 — 2026-12-07
+
+### New
+
+- **A modelled human body on the stage.** Human-shaped characters are drawn with a realistic male or female body
+  (face, hands with fingers, feet with toes, muscle forms), fitted to the character's own bone lengths, joint widths,
+  limb thickness and soles, and moved with its skeleton every frame. The bodies come from the Blender Studio's Human
+  Base Meshes bundle (public domain, CC0); `Resources/Bodies/PROVENANCE.md` says how they were made.
+- **Settings > Viewport > Body:** Male (the default), Female, or the body generated from the character's collision
+  shapes. Characters of other shapes always get the generated body.
+
+### Fixed
+
+- The stage drew training and evaluation runs as capsules and boxes instead of a body: it refused any character
+  description that includes MuJoCo's world body, which those streams do. Only the demo recordings got a body.
+
+### Measured
+
+- On the five built-in humanoids the fitted body stands within 4 mm of the collision soles and reaches the top of the
+  head shapes. The reference humanoid faces along another axis, so it gets the generated body.
+
+### Known limits
+
+- The body is one skin colour: eyes included, no per-side colour.
+- The hands are open, as in the base mesh; they do not curl.
+- Checked in offscreen renders and the running app on the built-in humanoid with a demo recording. Choosing the body
+  in Settings was checked by setting the preference and relaunching, not by switching while the app ran.
+- The limits listed under 0.1.0-alpha.1 still apply, except the README and the primitive-shape figure.
+
 ## 0.1.0-alpha.2 — 2026-12-07
 
 ### New

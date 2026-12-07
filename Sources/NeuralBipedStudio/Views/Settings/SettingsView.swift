@@ -141,6 +141,13 @@ private struct ViewportSettings: View {
                 ForEach(StageOptions.Camera.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
             }
             Toggle("Show contacts", isOn: $settings.showContactsByDefault)
+            Section {
+                Picker("Body", selection: $settings.bodyStyle) {
+                    ForEach(StageBodyStyle.allCases) { Text($0.title).tag($0) }
+                }
+            } footer: {
+                Text("How a human-shaped character is drawn. Male and female are modelled bodies fitted to the character's skeleton; characters of other shapes always get a body generated from their collision shapes.")
+            }
         }
         .formStyle(.grouped)
         .fixedSize(horizontal: false, vertical: true)

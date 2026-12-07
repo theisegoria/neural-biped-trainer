@@ -137,6 +137,22 @@ shapes glow through the skin. Checked in offscreen renders and in the running ap
 other built-in characters have not been looked at. The forms are an artist's simplification, not measured anatomy:
 the hands are mittens and the head has no face.
 
+**A modelled human body for human-shaped characters (2026-12-07).** The owner chose a real base mesh over more
+sculpting, with male and female both available. The realistic bodies of Blender Studio's Human Base Meshes bundle
+(CC0) are exported by `Scripts/export-bodies.py` with joints from the bundle's face sets and Blender's automatic
+weights, and stored in `Resources/Bodies` (1.4 MB each, provenance in `PROVENANCE.md`). At run time
+(`StageBodyFit`) the character's skeleton is turned into the body's pose, and each part of the body is mapped onto
+the character: the trunk so the hip joints and shoulders land on the character's, the limbs stretched to its bone
+lengths and limb thickness, the feet to its heels, toes and soles, the head kept in shape with its crown at the top
+of the character's head. The body then moves with the character's bodies like the generated one. Settings > Viewport
+chooses Male (the default), Female or the generated body. A character without a pelvis, chest, head and both arms
+and legs, or one whose sides cannot be read (the reference humanoid, which faces along another axis), gets the
+generated body. Checked by test on all six built-in characters (height and soles match the collision shapes to a
+few millimetres on the five that fit), in offscreen renders of the humanoid, and in the running app with a demo
+recording. The same work found that the skeleton reader refused any header that includes MuJoCo's world body, which
+the training stream and evaluation recordings both do, so those runs were drawn as shapes; bodies without shapes are
+now left out of the skeleton.
+
 **Compute benchmark, GPU and Neural Engine stages run (2026-12-07, M5, 4 + 6 cores, humanoid, 256×256 network).**
 Another job was using two to three cores throughout, so the absolute numbers are low and vary by up to 40% between
 runs; the ordering did not change between three runs.
@@ -156,7 +172,7 @@ runs; the ordering did not change between three runs.
   its thread count from it; `--threads` overrides it. The environment count is not applied, since it sets the batch
   size. No preset has been saved on the development Mac yet: it should come from a benchmark on a quiet machine.
 
-Not done yet: a full training run that passes evaluation (only smoke runs so far, by the owner's choice); push forces and joint locking from the app; a benchmark on a quiet machine and a saved hardware preset; choosing the preset and running the benchmark from Settings; contact shadows on the stage, and fingers, a face and per-side colour on the body mesh; an accessibility pass (Reduce Motion, Reduce
+Not done yet: a full training run that passes evaluation (only smoke runs so far, by the owner's choice); push forces and joint locking from the app; a benchmark on a quiet machine and a saved hardware preset; choosing the preset and running the benchmark from Settings; contact shadows on the stage, and eye and per-side colour on the body mesh; an accessibility pass (Reduce Motion, Reduce
 Transparency, Increase Contrast, keyboard navigation); making the natural preset and realistic humanoid defaults.
 
 ## What it becomes

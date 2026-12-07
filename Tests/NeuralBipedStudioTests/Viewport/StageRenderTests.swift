@@ -78,5 +78,13 @@ import Testing
         for index in [40, 55, 70] {
             try StageCapture.writePNG(try await show(index), to: folder.appendingPathComponent("walk_\(index).png"))
         }
+        for style in [StageBodyStyle.female, .generated] {
+            mirror.bodyStyle = style
+            for preset in [StageCameraPreset.front, .side] {
+                mirror.camera.apply(preset, reduceMotion: true)
+                mirror.camera.distance = 3.1
+                try StageCapture.writePNG(try await show(0), to: folder.appendingPathComponent("\(style.rawValue)_\(preset.rawValue).png"))
+            }
+        }
     }
 }

@@ -13,7 +13,7 @@ APP=build/"Neural Biped Studio.app"
 MUJOCO=Vendor/MuJoCo/CMuJoCo.xcframework/macos-arm64/libmujoco.dylib
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources/Sounds"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources/Sounds" "$APP/Contents/Resources/Bodies"
 cp "$BIN/NeuralBipedStudio" "$APP/Contents/MacOS/Neural Biped Studio"
 cp "$BIN/neural-biped" "$APP/Contents/MacOS/neural-biped"
 cp "$MUJOCO" "$APP/Contents/Frameworks/libmujoco.dylib"
@@ -29,6 +29,10 @@ done
 # Interface sound cues (Resources/Sounds/<cue>.caf or .wav); none yet is fine, the cues are then silent.
 sounds=(Resources/Sounds/*.(caf|wav)(N))
 (( ${#sounds} )) && cp $sounds "$APP/Contents/Resources/Sounds/"
+
+# Modelled human bodies for the stage (Resources/Bodies/*.nbsbody); without them the stage generates every body.
+bodies=(Resources/Bodies/*.nbsbody(N))
+(( ${#bodies} )) && cp $bodies "$APP/Contents/Resources/Bodies/"
 
 # Liquid Glass app icon: Icon Composer document -> asset catalog (layered icon) + Finder .icns.
 xcrun actool Resources/NeuralBipedStudio.icon --compile "$APP/Contents/Resources" --platform macosx \

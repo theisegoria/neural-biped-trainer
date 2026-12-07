@@ -15,6 +15,7 @@ import Observation
         static let showContactsByDefault = "NBSShowContacts"
         static let sortOrder = "NBSSortOrder"
         static let helperPath = "NBSHelperPath"
+        static let bodyStyle = "NBSBodyStyle"
     }
 
     @ObservationIgnored let defaults: UserDefaults
@@ -79,6 +80,12 @@ import Observation
     var sortOrder: RunSortOrder {
         get { access(keyPath: \.sortOrder); return defaults.string(forKey: Key.sortOrder).flatMap(RunSortOrder.init(rawValue:)) ?? .newest }
         set { withMutation(keyPath: \.sortOrder) { defaults.set(newValue.rawValue, forKey: Key.sortOrder) } }
+    }
+
+    /// The body a human-shaped character is drawn with on the stage.
+    var bodyStyle: StageBodyStyle {
+        get { access(keyPath: \.bodyStyle); return defaults.string(forKey: Key.bodyStyle).flatMap(StageBodyStyle.init(rawValue:)) ?? .male }
+        set { withMutation(keyPath: \.bodyStyle) { defaults.set(newValue.rawValue, forKey: Key.bodyStyle) } }
     }
 
     /// A training helper chosen by hand (development), or nil to use the bundled one.

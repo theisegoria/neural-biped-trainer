@@ -33,7 +33,9 @@ struct StageWorkspace: View {
         .onAppear {
             studio.stageOptions.applyOverlays(to: studio.stage)
             studio.stageOptions.applyCamera(to: studio.stage)
+            studio.stage.bodyStyle = studio.settings.bodyStyle
         }
+        .onChange(of: studio.settings.bodyStyle) { studio.stage.bodyStyle = studio.settings.bodyStyle }
         .onChange(of: studio.stageOptions.camera) { studio.stageOptions.applyCamera(to: studio.stage) }
         .onChange(of: studio.stageOptions.cameraResetRequest) { studio.stage.resetCamera() }
         .onChange(of: overlayState) { studio.stageOptions.applyOverlays(to: studio.stage) }

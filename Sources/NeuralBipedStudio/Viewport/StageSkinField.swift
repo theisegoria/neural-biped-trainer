@@ -134,7 +134,8 @@ struct StageSkeleton: Equatable, Sendable {
     static let legSpread: Float = 0.12
 
     /// Nil when the bodies cannot be read as one tree: fewer than two bodies with shapes, a pose that is too
-    /// short, or a body that is not near any other.
+    /// short, or a body that is not near any other. Bodies without shapes, such as MuJoCo's world body, are left
+    /// out of the tree.
     init?(plan: StageScenePlan, pose: StagePose) {
         let n = plan.bodyCount
         guard let root = plan.rootBody, n >= 2, pose.bodyCount >= n else { return nil }
@@ -143,6 +144,8 @@ struct StageSkeleton: Equatable, Sendable {
             shapes[s.bodyIndex].append(StageSkin.core(of: s, bodyPosition: pose.positions[s.bodyIndex],
                                                       bodyOrientation: pose.orientations[s.bodyIndex]))
         }
+        let shaped = (0..<n).filter { !shapes[$0].isEmpty }
+        guard shaped.count >= 2, !shapes[root].isEmpty else { return nil }
         // A joint sits at the end of its parent's bone. So a body's parent is the body whose middle (a capsule's
         // axis, a sphere's centre, a box's central plane) its origin is nearest to: the forearm for a wrist, even
         // while the hand passes through the thigh.
@@ -150,9 +153,9 @@ struct StageSkeleton: Equatable, Sendable {
             shapes[parent].map { $0.distance(pose.positions[child]) }.min() ?? .infinity
         }
         var parent = [Int?](repeating: nil, count: n)
-        for c in 0..<n where c != root {
+        for c in shaped where c != root {
             var best: (parent: Int, distance: Float)?
-            for p in 0..<n where p != c {
+            for p in shaped where p != c {
                 let d = gap(c, p)
                 if d < (best?.distance ?? .infinity) { best = (p, d) }
             }
@@ -161,7 +164,7 @@ struct StageSkeleton: Equatable, Sendable {
         }
         // That must be a tree hanging from the root. If two bodies chose each other, grow the tree outward from
         // the root instead, attaching the nearest unattached body each time.
-        let isTree = (0..<n).allSatisfy { start in
+        let isTree = shaped.allSatisfy { start in
             var at = start, steps = 0
             while let p = parent[at], steps <= n { at = p; steps += 1 }
             return at == root && steps <= n
@@ -170,10 +173,10 @@ struct StageSkeleton: Equatable, Sendable {
             parent = [Int?](repeating: nil, count: n)
             var attached = [Bool](repeating: false, count: n)
             attached[root] = true
-            for _ in 1..<n {
+            for _ in 1..<shaped.count {
                 var best: (child: Int, parent: Int, distance: Float)?
-                for c in 0..<n where !attached[c] {
-                    for p in 0..<n where attached[p] {
+                for c in shaped where !attached[c] {
+                    for p in shaped where attached[p] {
                         let d = gap(c, p)
                         if d < (best?.distance ?? .infinity) { best = (c, p, d) }
                     }
@@ -336,8 +339,14 @@ struct StageSkin: Sendable {
 
     /// Builds the skin, or nil when the bodies cannot be read as one figure or the surface is empty.
     /// `cell` is the mesh resolution in metres.
-    static func build(plan: StageScenePlan, pose: StagePose, cell: Float = StageSkin.defaultCell) -> StageSkin? {
+    /// With a modelled `style`, a human-shaped character gets that body fitted to it; any other character, and
+    /// `.generated`, gets the body generated from its collision shapes.
+    static func build(plan: StageScenePlan, pose: StagePose, style: StageBodyStyle = .generated,
+                      cell: Float = StageSkin.defaultCell) -> StageSkin? {
         guard let skeleton = StageSkeleton(plan: plan, pose: pose) else { return nil }
+        if let asset = StageBodyAsset.bundled(style), let fitted = StageBodyFit.skin(asset: asset, plan: plan, skeleton: skeleton) {
+            return fitted
+        }
         return build(plan: plan, skeleton: skeleton, cell: cell)
     }
 
