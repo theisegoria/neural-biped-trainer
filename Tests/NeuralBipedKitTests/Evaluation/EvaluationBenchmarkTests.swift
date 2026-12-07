@@ -56,6 +56,32 @@ import Testing
         #expect(r.reasoning.contains("Core ML, CPU and GPU: not measured"))
     }
 
+    @Test func hardwarePresetIsStoredAndAppliesOnlyToItsMachine() throws {
+        let machine = MachineInfo.current()
+        let report = BenchmarkReport(
+            machine: machine, character: "box", observationCount: 10, actionCount: 2, hiddenWidths: [32, 32], rolloutSteps: 24,
+            quick: true, physics: [], inference: [], wholeLoop: [],
+            update: UpdateMeasurement(status: .notMeasured, minibatchRows: 384, note: "skipped"),
+            recommended: RecommendedSettings(environmentCount: 64, threadCount: 7, inferenceBackend: .cpu,
+                                             samplesPerSecond: 5000, reasoning: "test"),
+            notMeasured: ["GPU update"])
+        let preset = HardwarePreset(report: report, measuredAt: Date(timeIntervalSince1970: 1_800_000_000))
+        #expect(preset.threadCount == 7 && preset.environmentCount == 64 && preset.quick && preset.notMeasured == ["GPU update"])
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("nbs-preset-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("nested/hardware-preset.json")
+        #expect(HardwarePreset.load(from: url, for: machine) == nil, "no file, no preset")
+        try preset.write(to: url)
+        #expect(HardwarePreset.load(from: url, for: machine) == preset)
+
+        var other = machine
+        other.chip = "Some other chip"
+        #expect(HardwarePreset.load(from: url, for: other) == nil, "a preset from another chip is ignored")
+        try Data("not json".utf8).write(to: url)
+        #expect(HardwarePreset.load(from: url, for: machine) == nil, "an unreadable preset is ignored")
+    }
+
     @Test(.enabled(if: gpu)) func gpuStagesMeasureWhenEnabled() async throws {
         let character = try StableBox.character()
         let options = ComputeBenchmark.Options(quick: true, environmentCounts: [16], secondsPerMeasurement: 0.1,

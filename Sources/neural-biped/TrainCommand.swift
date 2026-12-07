@@ -4,7 +4,7 @@ import NeuralBipedKit
 import Synchronization
 
 private let trainUsage = """
-    usage: neural-biped train --run <folder> [--config <run.json>] [--character <name>] [--environments N]
+    usage: neural-biped train --run <folder> [--config <run.json>] [--character <name>] [--environments N] [--threads N]
                               [--budget-steps N] [--budget-minutes N] [--seed N] [--suite <name>] [--no-evaluator]
                               [--preflight-only] [--resume] [--no-serve]
 
@@ -12,13 +12,15 @@ private let trainUsage = """
     (aborting on a failed check), then trains until an evaluation passes, a budget ends, or the run is stopped.
     The policy is judged on the locomotion suite as it trains (--suite natural-locomotion adds the gait checks);
     --no-evaluator trains on training statistics alone, and such a run can finish but never pass.
+    A new run with default settings uses the thread count of this Mac's hardware preset (neural-biped benchmark
+    --save) when there is one, else the performance cores; --threads overrides both.
     Exit status: 0 passed or finished, 2 stopped by the supervisor, 3 dry run failed, 1 other errors.
     """
 
 /// `neural-biped train`: run a training job in a run folder, or resume one.
 func trainCommand(arguments: [String]) throws -> Int32 {
     var folder: String?, configPath: String?, character: String?
-    var environments: Int?, budgetSteps: Int?, budgetMinutes: Double?, seed: UInt64?
+    var environments: Int?, threads: Int?, budgetSteps: Int?, budgetMinutes: Double?, seed: UInt64?
     var preflightOnly = false, resume = false, serve = true, evaluate = true
     var suite: String?
     var remaining = arguments[...]
@@ -37,6 +39,7 @@ func trainCommand(arguments: [String]) throws -> Int32 {
         case "--config": configPath = try value(argument)
         case "--character": character = try value(argument)
         case "--environments": environments = try number(argument, Int.self)
+        case "--threads": threads = try number(argument, Int.self)
         case "--budget-steps": budgetSteps = try number(argument, Int.self)
         case "--budget-minutes": budgetMinutes = try number(argument, Double.self)
         case "--seed": seed = try number(argument, UInt64.self)
@@ -57,11 +60,12 @@ func trainCommand(arguments: [String]) throws -> Int32 {
     let exists = FileManager.default.fileExists(atPath: runFile.path)
 
     var configuration: RunConfiguration
+    var presetNote: String?
     if resume {
         guard exists else { throw BipedError("There is no run to resume in \(run.path).", recovery: "Start one without --resume.") }
-        guard configPath == nil, character == nil, environments == nil, budgetSteps == nil, budgetMinutes == nil, seed == nil,
+        guard configPath == nil, character == nil, environments == nil, threads == nil, budgetSteps == nil, budgetMinutes == nil, seed == nil,
               suite == nil else {
-            throw BipedError("A resumed run keeps its configuration; --config, --character, --environments, --budget-*, --seed "
+            throw BipedError("A resumed run keeps its configuration; --config, --character, --environments, --threads, --budget-*, --seed "
                              + "and --suite cannot be combined with --resume.", recovery: "Edit run.json instead, or start a new run.")
         }
         configuration = try RunConfiguration.read(from: runFile)
@@ -77,6 +81,13 @@ func trainCommand(arguments: [String]) throws -> Int32 {
                 environmentCount: environments ?? 64, seed: seed ?? 0, relativeTo: run)
         }
         if let environments { configuration.environmentCount = environments }
+        if let threads {
+            guard threads >= 1 else { throw BipedError("--threads must be at least 1.") }
+            configuration.threadCount = threads
+        } else if configPath == nil, let preset = HardwarePreset.load() {
+            configuration.threadCount = preset.threadCount
+            presetNote = "Using \(preset.threadCount) threads, from this Mac's benchmark of \(preset.measuredAt)."
+        }
         if let budgetSteps { configuration.budget.maximumSamples = budgetSteps }
         if let budgetMinutes { configuration.budget.maximumMinutes = budgetMinutes }
         if let seed { configuration.seed = seed }
@@ -87,6 +98,7 @@ func trainCommand(arguments: [String]) throws -> Int32 {
 
     try FileManager.default.createDirectory(at: run, withIntermediateDirectories: true)
     let log = try RunLog(run: run) { print($0) }
+    if let presetNote { log.write(presetNote) }
     log.write("Dry run for \(run.path)…")
     let report = TrainingRun.preflight(configuration, evaluatorAvailable: evaluator != nil, folder: run)
     try FormatsJSON.write(report, to: run.appendingPathComponent("preflight.json"))

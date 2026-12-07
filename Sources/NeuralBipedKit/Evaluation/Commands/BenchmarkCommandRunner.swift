@@ -2,7 +2,8 @@ import Foundation
 
 extension NeuralBipedCommands {
     static let benchmarkUsage = """
-        usage: neural-biped benchmark [--character <name | file>] [--quick] [--counts N,...] [--seconds S] [--out FILE] [--json]
+        usage: neural-biped benchmark [--character <name | file>] [--quick] [--counts N,...] [--seconds S] [--out FILE] [--json] [--save]
+          --save stores the recommendation as this Mac's hardware preset; new training runs then use its thread count.
           GPU stages run only with NBS_GPU_TESTS=1 and Neural Engine stages only with NBS_ANE_TESTS=1 in the environment.
         """
 
@@ -10,7 +11,7 @@ extension NeuralBipedCommands {
     public static func benchmark(_ arguments: [String], output: CommandOutput) throws -> Int32 {
         if arguments.contains("--help") { output.line(benchmarkUsage); return 0 }
         let args = try CommandArguments(arguments, command: "benchmark",
-                                        options: ["character", "out", "counts", "seconds"], flags: ["quick", "json"])
+                                        options: ["character", "out", "counts", "seconds"], flags: ["quick", "json", "save"])
         try args.noPositionals()
         let character = try EvaluationCharacters.resolve(args.value("character") ?? "reference-humanoid")
         var seconds: Double?
@@ -25,11 +26,13 @@ extension NeuralBipedCommands {
         let benchmark = ComputeBenchmark(character: character, options: options)
         let report = try runBlocking { try await benchmark.run() }
         if let out = args.value("out") { try CommandHelpers.writeJSON(report, to: CommandHelpers.url(out)) }
+        if args.flag("save") { try HardwarePreset(report: report).write() }
         if args.flag("json") {
             output.line(try CommandHelpers.json(report))
         } else {
             printBenchmark(report, to: output)
             if let out = args.value("out") { output.line("Report written to \(CommandHelpers.url(out).path).") }
+            if args.flag("save") { output.line("Hardware preset saved to \(HardwarePreset.defaultURL.path).") }
         }
         return 0
     }

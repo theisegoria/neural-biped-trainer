@@ -68,8 +68,26 @@ prototype in three ways:
   assisted training reward rises. 90 seconds is about 600,000 samples, far too few to say whether the assist
   schedule recovers this; it needs a long run.
 
-Not done yet: a full training run that passes evaluation (only smoke runs so far, by the owner's choice); push forces and joint locking from the app; the GPU and Neural Engine benchmark
-stages; a skinned body mesh and contact shadows on the stage; an accessibility pass (Reduce Motion, Reduce
+**Compute benchmark, GPU and Neural Engine stages run (2026-12-07, M5, 4 + 6 cores, humanoid, 256×256 network).**
+Another job was using two to three cores throughout, so the absolute numbers are low and vary by up to 40% between
+runs; the ordering did not change between three runs.
+
+- *Rollout inference stays on the CPU.* Accelerate takes 0.05 ms for 64 environments and 0.8 ms for 1,024, against
+  about 1 ms and 10 to 20 ms for the physics of the same step. Core ML on the Neural Engine (Float16) takes 0.1 to
+  0.8 ms a batch, so it is not faster even before its cost of loading new weights: 180 to 420 ms after every
+  update, against 0.15 ms on the CPU. With that charged once per 24-step rollout the Neural Engine collects 3,400
+  samples a second at 64 environments and 32,000 at 1,024, against 64,000 and 51,000 for the CPU. Core ML on the GPU
+  is slower than both.
+- *Physics is the bottleneck, and the efficiency cores help.* All ten cores collect 64,000 to 87,000 samples a second
+  at 64 environments against 40,000 to 55,000 on the four performance cores. In a training run: 64,100 against
+  52,200.
+- *The GPU update* takes 2 to 14 ms for a 384-row minibatch (the spread is the other job's GPU use).
+- `neural-biped benchmark --save` stores the recommendation as this Mac's hardware preset
+  (`~/Library/Application Support/Neural Biped Studio/hardware-preset.json`). A new run with default settings takes
+  its thread count from it; `--threads` overrides it. The environment count is not applied, since it sets the batch
+  size. No preset has been saved on the development Mac yet: it should come from a benchmark on a quiet machine.
+
+Not done yet: a full training run that passes evaluation (only smoke runs so far, by the owner's choice); push forces and joint locking from the app; a benchmark on a quiet machine and a saved hardware preset; choosing the preset and running the benchmark from Settings; a skinned body mesh and contact shadows on the stage; an accessibility pass (Reduce Motion, Reduce
 Transparency, Increase Contrast, keyboard navigation); making the natural preset and realistic humanoid defaults.
 
 ## What it becomes
