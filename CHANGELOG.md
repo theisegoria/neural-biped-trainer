@@ -3,6 +3,14 @@
 Newest first. Each entry is also published as a GitHub release. Versions before 1.0 are development snapshots:
 they build and pass their tests, but no training run has yet produced a policy that passes evaluation.
 
+## 0.1.0-alpha.7 — 2026-12-11
+
+### App icon
+
+- Created a teal-and-copper biped with OpenAI GPT-Image-2.6 Sunburst at high quality and assembled the layered app icon in Apple Icon Composer.
+- Included the editable document, generation prompt, master artwork, and previews of all six appearances.
+- Verified the macOS asset compiler produces the asset catalog and Finder icon. Checked the silhouette at 32 pixels and set a dedicated monochrome fill for tinted appearances.
+
 ## 0.1.0-alpha.6 — 2026-12-11
 
 ### Studio training and policy export

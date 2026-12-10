@@ -1,0 +1,8 @@
+Use case: stylized-concept
+Asset type: transparent foreground layer for a polished native macOS app icon, Neural Biped Studio.
+Primary request: a single elegant dimensional stylized biped taking a confident walking stride, facing right in a clean three-quarter side view. Clearly recognizable humanoid silhouette with a smooth oval head, compact torso, two articulated arms, two strong separated legs, feet firmly shaped, no fingers or facial details. Near arm and leg warm copper, far arm and leg deep teal, torso light cool teal ceramic and copper shoulder accents. Sculpted premium enamel and softly brushed metal, bevelled rounded forms, restrained highlights, beautiful tactile volume. Human locomotion and engineering, not a toy robot or busy machine.
+Composition: square 1024x1024 canvas, entire figure centered, occupying about 78% of height and 70% of width, balanced negative space, all limbs inside canvas. Strong readable silhouette at 32 pixels. One isolated object, no floor or pedestal, transparent background with clean antialiased alpha.
+Lighting: soft studio key from upper left, subtle highlights, clean separation between limbs. No cast shadow outside the figure.
+Palette: luminous pale teal, deeper petrol teal, warm brushed copper. High contrast separated planes; no neon glow.
+Quality: highest, finished app-icon artwork.
+Constraints: no text, no letters, no logos, no watermark, no icon tile, no border, no background, no diagrams, no additional objects. Exactly two arms and two legs in an anatomically coherent natural walk. Preserve transparency.

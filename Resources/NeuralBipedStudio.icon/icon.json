@@ -1,42 +1,48 @@
 {
-  "fill-specializations": [
+  "fill-specializations" : [
     {
-      "value": {
-        "automatic-gradient": "extended-srgb:0.00000,0.42000,0.45000,1.00000"
+      "value" : {
+        "automatic-gradient" : "extended-srgb:0.02500,0.18000,0.21000,1.00000"
       }
     },
     {
-      "appearance": "tinted",
-      "value": "system-dark"
+      "appearance" : "tinted",
+      "value" : "system-dark"
     }
   ],
-  "groups": [
+  "groups" : [
     {
-      "layers": [
+      "layers" : [
         {
-          "image-name": "Walker.png",
-          "name": "Walker",
-          "position": {
-            "scale": 0.72,
-            "translation-in-points": [
+          "fill-specializations" : [
+            {
+              "appearance" : "tinted",
+              "value" : "system-light"
+            }
+          ],
+          "image-name" : "Biped-Sunburst.png",
+          "name" : "Stride",
+          "position" : {
+            "scale" : 0.82,
+            "translation-in-points" : [
               0,
               0
             ]
           }
         }
       ],
-      "shadow": {
-        "kind": "layer-color",
-        "opacity": 0.5
+      "shadow" : {
+        "kind" : "layer-color",
+        "opacity" : 0.25
       },
-      "specular": true,
-      "translucency": {
-        "enabled": false,
-        "value": 0.5
+      "specular" : true,
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0.5
       }
     }
   ],
-  "supported-platforms": {
-    "squares": "shared"
+  "supported-platforms" : {
+    "squares" : "shared"
   }
 }
