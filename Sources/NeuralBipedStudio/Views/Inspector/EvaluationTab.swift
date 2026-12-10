@@ -134,12 +134,15 @@ private struct ScoreHistoryChart: View {
     let entries: [EvaluationEntry]
 
     var body: some View {
+        let usesUpdates = entries.allSatisfy { $0.updateIndex != nil }
+        let axis = usesUpdates ? String(localized: "Update") : String(localized: "Evaluation")
         VStack(alignment: .leading, spacing: Theme.Space.tight) {
             Text("Score history").font(.subheadline.weight(.semibold))
             Chart(Array(entries.enumerated()), id: \.offset) { i, entry in
-                LineMark(x: .value("Update", entry.updateIndex ?? i), y: .value("Scenarios passed", entry.score))
+                let x = usesUpdates ? (entry.updateIndex ?? i + 1) : i + 1
+                LineMark(x: .value(axis, x), y: .value("Scenarios passed", entry.score))
                     .foregroundStyle(Theme.Chart.evaluation)
-                PointMark(x: .value("Update", entry.updateIndex ?? i), y: .value("Scenarios passed", entry.score))
+                PointMark(x: .value(axis, x), y: .value("Scenarios passed", entry.score))
                     .foregroundStyle(entry.report.passed ? Theme.good : Theme.bad)
                     .symbol(entry.report.passed ? .circle : .cross)
             }
@@ -148,7 +151,7 @@ private struct ScoreHistoryChart: View {
                 AxisGridLine()
                 AxisValueLabel { if let y = value.as(Double.self) { Text(verbatim: Formatting.percent(y)) } }
             } }
-            .chartXAxisLabel(String(localized: "Update"))
+            .chartXAxisLabel(axis)
             .frame(height: Theme.Size.compactChartHeight)
         }
         .accessibilityElement(children: .ignore)

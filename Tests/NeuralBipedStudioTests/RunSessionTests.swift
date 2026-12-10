@@ -99,14 +99,14 @@ struct RunTailerTests {
         try Data().write(to: checkpoints.appendingPathComponent("latest.nbcheckpoint"))
         let evaluations = RunLayout.url(RunLayout.evaluations, in: run)
         try FileManager.default.createDirectory(at: evaluations, withIntermediateDirectories: true)
-        for (i, name) in ["10.json", "manual-123-abc.json", "20.json", "latest.json"].enumerated() {
+        for (i, name) in ["10.json", "manual-123-abc.json", "update-000020.json", "latest.json"].enumerated() {
             let url = evaluations.appendingPathComponent(name)
             try FormatsJSON.write(SampleRuns.evaluation(passed: true), to: url)
             try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: Double(i + 1))], ofItemAtPath: url.path)
         }
         let snapshot = await RunTailer(run: run).poll()
         #expect(snapshot.hasCheckpoint)
-        #expect(snapshot.evaluations.map(\.fileName) == ["10.json", "manual-123-abc.json", "20.json"])
+        #expect(snapshot.evaluations.map(\.fileName) == ["10.json", "manual-123-abc.json", "update-000020.json"])
         #expect(snapshot.evaluations.map(\.updateIndex) == [10, nil, 20])
     }
 
@@ -159,7 +159,7 @@ struct RunSessionTests {
         let folder = try TemporaryFolder()
         defer { folder.cleanUp() }
         let run = try SampleRuns.writeRun(at: folder.url.appendingPathComponent("run"), state: .training, updates: 300)
-        let session = RunSession(url: run)
+        let session = RunSession(url: run, helperReachability: { _ in true })
         var events: [RunSessionEvent] = []
         session.onEvent = { events.append($0) }
         await session.open(watch: false)

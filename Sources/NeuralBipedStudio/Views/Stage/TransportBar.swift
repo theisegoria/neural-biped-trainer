@@ -103,13 +103,32 @@ private struct RecordingControls: View {
                 Text(player.loadError ?? String(localized: "No recorded evaluations yet"))
                     .font(.callout).foregroundStyle(.secondary).lineLimit(1)
             } else {
-                Slider(value: Binding(get: { Double(player.position) }, set: { player.pause(); player.seek(to: Int($0.rounded())) }),
-                       in: 0...Double(max(count - 1, 1)))
-                    .frame(minWidth: 120)
-                    .layoutPriority(-1)
-                    .accessibilityLabel(Text("Frame"))
-                    .accessibilityValue(Text("\(player.position + 1) of \(count)"))
-                    .help(String(localized: "Scrub the recording (⌥⌘← and ⌥⌘→ step one frame)"))
+                VStack(alignment: .leading, spacing: 0) {
+                    if let current = player.currentScenario {
+                        Menu {
+                            ForEach(player.recording.scenarios, id: \.firstPacket) { scenario in
+                                Button(Formatting.plainWords(scenario.scenario)) {
+                                    player.pause()
+                                    player.seek(to: scenario.firstPacket)
+                                }
+                            }
+                        } label: {
+                            Text(verbatim: Formatting.plainWords(current.scenario))
+                                .font(.caption.weight(.semibold)).lineLimit(1)
+                        }
+                        .menuStyle(.button).buttonStyle(.borderless)
+                        .accessibilityLabel(Text("Evaluation scenario"))
+                        .accessibilityValue(Text(verbatim: Formatting.plainWords(current.scenario)))
+                        .help("Jump to the start of a recorded evaluation")
+                    }
+                    Slider(value: Binding(get: { Double(player.position) }, set: { player.pause(); player.seek(to: Int($0.rounded())) }),
+                           in: 0...Double(max(count - 1, 1)))
+                        .frame(minWidth: 120)
+                        .layoutPriority(-1)
+                        .accessibilityLabel(Text("Frame"))
+                        .accessibilityValue(Text("\(player.position + 1) of \(count)"))
+                        .help(String(localized: "Scrub the recording (⌥⌘← and ⌥⌘→ step one frame)"))
+                }
                 Text(verbatim: player.currentTime.formatted(.number.precision(.fractionLength(2))) + " s")
                     .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                     .accessibilityHidden(true)

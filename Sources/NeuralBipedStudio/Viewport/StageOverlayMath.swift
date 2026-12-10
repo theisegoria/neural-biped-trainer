@@ -157,3 +157,19 @@ enum StageVelocity {
         return SIMD3(v.x, 0, v.z)
     }
 }
+
+/// Root velocity in the same heading frame and units as the policy's three commands.
+struct StageMotionReading: Equatable {
+    let target: SIMD3<Float>
+    let observed: SIMD3<Float>
+
+    init?(command: [Float], velocity: SIMD3<Float>, heading: Float, previousHeading: Float, dt: Double) {
+        guard command.count >= 3, command.prefix(3).allSatisfy(\.isFinite), dt.isFinite, dt > 1e-6,
+              velocity.x.isFinite, velocity.z.isFinite, heading.isFinite, previousHeading.isFinite else { return nil }
+        target = SIMD3(command[0], command[1], command[2])
+        let cosine = cos(heading), sine = sin(heading)
+        let delta = heading - previousHeading
+        let yawRate = atan2(sin(delta), cos(delta)) / Float(dt)
+        observed = SIMD3(velocity.x * cosine - velocity.z * sine, -velocity.x * sine - velocity.z * cosine, yawRate)
+    }
+}

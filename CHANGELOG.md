@@ -3,6 +3,16 @@
 Newest first. Each entry is also published as a GitHub release. Versions before 1.0 are development snapshots:
 they build and pass their tests, but no training run has yet produced a policy that passes evaluation.
 
+## 0.1.0-alpha.8 — 2026-12-11
+
+### Training and replay diagnostics
+
+- The velocity overlay shows commanded and measured forward speed, lateral speed, and turn rate in the actor’s heading frame.
+- The Training inspector shows unassisted standing, walking and turning checks as the trainer produces them. Select a motion to see its pass status, physical error, survival rate and error history.
+- Indexed recordings support jumping straight to a named evaluation scenario. Existing recordings without an index still play and scrub.
+- Evaluation history reads native checkpoint update numbers. Mixed manual and checkpoint histories show evaluation order. A run keeps its correct state when its helper is reachable and its status file has aged.
+- Verified CPU tests for native run history, recording selection, index bounds and the turn-rate calculation across a full rotation.
+
 ## 0.1.0-alpha.7 — 2026-12-11
 
 ### App icon

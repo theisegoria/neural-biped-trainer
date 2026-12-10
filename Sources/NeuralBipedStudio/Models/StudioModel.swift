@@ -191,7 +191,7 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
         session?.close()
         session = nil
         viewer.stop()
-        player.pause()
+        player.unload()
         stage.header = nil
         stage.frame = nil
         guard let run else { return }
@@ -216,7 +216,7 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
         guard self.session === session else { return }
         if session.displayState.isLive {
             stageSource = .live
-            player.pause()
+            player.unload()
             viewer.start(viewerTransport(session.url), stage: stage)
         } else {
             viewer.stop()
@@ -230,7 +230,7 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
         stageSource = source
         switch source {
         case .live:
-            player.pause()
+            player.unload()
             viewer.start(viewerTransport(session.url), stage: stage)
         case .recording:
             viewer.stop()

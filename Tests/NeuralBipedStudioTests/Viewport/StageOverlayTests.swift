@@ -5,6 +5,16 @@ import simd
 @testable import NeuralBipedStudio
 
 @Suite struct StageOverlayTests {
+    @Test func velocitiesAreMeasuredInTheHeadingFrameAcrossTheYawWrap() throws {
+        let check = try #require(StageMotionReading(command: [1, 0, 0.2], velocity: [-1, 0, 0],
+            heading: -.pi + 0.01, previousHeading: .pi - 0.01, dt: 0.1))
+        #expect(abs(check.observed.x - 1) < 0.001)
+        #expect(abs(check.observed.y) < 0.011)
+        #expect(abs(check.observed.z - 0.2) < 0.001)
+        #expect(check.target == SIMD3<Float>(1, 0, 0.2))
+        #expect(StageMotionReading(command: [], velocity: .zero, heading: 0, previousHeading: 0, dt: 0) == nil)
+    }
+
     @Test func arrowLengthScalesClampsAndThresholds() {
         #expect(StageArrows.length(magnitude: 500, scale: 0.001, threshold: 1, maximum: 0.7) == 0.5)
         #expect(StageArrows.length(magnitude: 5000, scale: 0.001, threshold: 1, maximum: 0.7) == 0.7)

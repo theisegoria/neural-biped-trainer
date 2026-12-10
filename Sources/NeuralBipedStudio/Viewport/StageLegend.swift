@@ -10,8 +10,21 @@ struct StageLegend: View {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(shown) { overlay in
                     if overlay == .velocity {
-                        row(symbol: "arrow.right", color: StagePalette.commanded, text: "Commanded velocity")
-                        row(symbol: "arrow.right", color: StagePalette.actual, text: "Actual velocity")
+                        if let reading = stage.motionReading {
+                            Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 2) {
+                                GridRow {
+                                    Color.clear.frame(width: 1, height: 1)
+                                    Text("Target").foregroundStyle(StagePalette.color(StagePalette.commanded))
+                                    Text("Actual").foregroundStyle(StagePalette.color(StagePalette.actual))
+                                }
+                                motionRow("Forward · m/s", reading, axis: 0)
+                                motionRow("Lateral · m/s", reading, axis: 1)
+                                motionRow("Turn · rad/s", reading, axis: 2)
+                            }.monospacedDigit()
+                        } else {
+                            row(symbol: "arrow.right", color: StagePalette.commanded, text: "Commanded velocity")
+                            row(symbol: "arrow.right", color: StagePalette.actual, text: "Actual velocity")
+                        }
                     } else {
                         row(symbol: overlay.symbol, color: StagePalette.color(for: overlay), text: overlay.title)
                     }
@@ -21,9 +34,15 @@ struct StageLegend: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Overlay key")
-            .accessibilityValue(shown.map(\.accessibilityDescription).joined(separator: " "))
+            .accessibilityElement(children: .contain)
+        }
+    }
+
+    private func motionRow(_ label: LocalizedStringKey, _ reading: StageMotionReading, axis: Int) -> some View {
+        GridRow {
+            Text(label).foregroundStyle(.secondary).gridColumnAlignment(.leading)
+            Text(reading.target[axis], format: .number.precision(.fractionLength(2)))
+            Text(reading.observed[axis], format: .number.precision(.fractionLength(2)))
         }
     }
 

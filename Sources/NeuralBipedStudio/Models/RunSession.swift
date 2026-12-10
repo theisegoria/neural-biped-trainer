@@ -75,8 +75,10 @@ enum RunSessionEvent: Sendable, Equatable {
         repeat {
             readAgain = false
             let next = await tailer.poll()
-            if let helperReachability { isHelperReachable = await helperReachability(url) }
-            apply(next)
+            let reachable = await helperReachability?(url)
+            let previousState = displayState
+            if let reachable { isHelperReachable = reachable }
+            apply(next, previousState: previousState)
         } while readAgain
         reading = false
         scheduleStaleCheck()
@@ -100,7 +102,7 @@ enum RunSessionEvent: Sendable, Equatable {
     /// A live run's status goes stale without any file event when the helper dies: look again now and then.
     private func scheduleStaleCheck() {
         staleCheck?.cancel()
-        guard RunDisplayState(status: status, statusAge: nil).isLive else { return }
+        guard watcher != nil, RunDisplayState(status: status, statusAge: nil).isLive else { return }
         staleCheck = Task {
             try? await Task.sleep(for: .seconds(RunDisplayState.staleAfter / 2))
             guard !Task.isCancelled else { return }
@@ -108,14 +110,12 @@ enum RunSessionEvent: Sendable, Equatable {
         }
     }
 
-    private func apply(_ next: RunSnapshot) {
+    private func apply(_ next: RunSnapshot, previousState: RunDisplayState) {
         let previous = snapshot
         let wasLoaded = isLoaded
         if !isLoaded { isLoaded = true }
-        guard next != previous else { return }
-        snapshot = next
+        if next != previous { snapshot = next }
         guard wasLoaded, let onEvent else { return }
-        let previousState = RunDisplayState(status: previous.status, statusAge: isHelperReachable ? nil : previous.statusAge)
         let nextState = displayState
         if previousState != nextState {
             onEvent(.stateChanged(from: previousState, to: nextState))

@@ -18,7 +18,8 @@ final class StageDriver {
     private var frameRevision = -1
     private var clock: Double = 0
     private var latestRoot: SIMD3<Float>?
-    private var previousRoot: (position: SIMD3<Float>, time: Double)?
+    private var previousRoot: (position: SIMD3<Float>, heading: Float, time: Double)?
+    private var readoutClock = -1.0
     private var velocity: SIMD3<Float>?
     private var snapFollow = true
     private var selectedName: String?
@@ -80,6 +81,8 @@ final class StageDriver {
         selectedName = nil
         stage.rootPosition = nil
         stage.rootSpeed = 0
+        stage.motionReading = nil
+        readoutClock = -1
         if let header = stage.header {
             let plan = StageScenePlan(header: header)
             scene.build(plan)
@@ -101,16 +104,26 @@ final class StageDriver {
             trail.removeAll()
             velocity = nil
             previousRoot = nil
+            stage.motionReading = nil
+            stage.rootSpeed = 0
             snapFollow = true
         }
         guard let r = plan.rootBody, r < frame.bodyCount else { latestRoot = nil; return }
         let p = StageAxes.stage(SIMD3(frame.bodyPositions[3 * r], frame.bodyPositions[3 * r + 1], frame.bodyPositions[3 * r + 2]))
         latestRoot = p
+        let pose = StageAxes.bodyPose(positions: frame.bodyPositions, orientations: frame.bodyOrientations, index: r)
+        let forward = pose.1.act(SIMD3<Float>(1, 0, 0))
+        let heading = atan2(-forward.z, forward.x)
         if let prev = previousRoot, let v = StageVelocity.planar(from: prev.position, to: p, dt: frame.time - prev.time) {
             velocity = velocity.map { $0 + (v - $0) * 0.25 } ?? v
             stage.rootSpeed = simd_length(velocity ?? v)
+            if clock - readoutClock >= 0.25 {
+                readoutClock = clock
+                stage.motionReading = StageMotionReading(command: frame.command, velocity: v, heading: heading,
+                                                         previousHeading: prev.heading, dt: frame.time - prev.time)
+            }
         }
-        previousRoot = (p, frame.time)
+        previousRoot = (p, heading, frame.time)
     }
 
     private func updateOverlays(_ stage: StageModel, plan: StageScenePlan, root: SIMD3<Float>?) {

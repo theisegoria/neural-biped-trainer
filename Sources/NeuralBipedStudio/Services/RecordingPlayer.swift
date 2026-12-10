@@ -11,12 +11,14 @@ struct Recording: Sendable, Equatable {
     }
 
     var segments: [Segment]
+    var scenarios: [RecordingIndex.Segment] = []
 
     var frameCount: Int { segments.reduce(0) { $0 + $1.frames.count } }
     var isEmpty: Bool { frameCount == 0 }
 
     /// The segment and frame at a flat frame index.
     func locate(_ index: Int) -> (segment: Int, frame: Int)? {
+        guard index >= 0 else { return nil }
         var remaining = index
         for (s, segment) in segments.enumerated() {
             if remaining < segment.frames.count { return (s, remaining) }
@@ -44,7 +46,19 @@ struct Recording: Sendable, Equatable {
     static func load(from run: URL) throws -> Recording {
         let url = RunLayout.url(RunLayout.recording, in: run)
         guard FileManager.default.fileExists(atPath: url.path) else { return Recording(segments: []) }
-        return try decode(Data(contentsOf: url, options: .mappedIfSafe))
+        var recording = try decode(Data(contentsOf: url, options: .mappedIfSafe))
+        if let data = try? Data(contentsOf: url.appendingPathExtension("index.json")),
+           let index = try? JSONDecoder().decode(RecordingIndex.self, from: data) {
+            let count = recording.frameCount
+            var next = 0
+            for scenario in index.segments {
+                guard scenario.firstPacket == next, scenario.packetCount > 0,
+                      scenario.packetCount <= count - next else { return recording }
+                next += scenario.packetCount
+            }
+            if next == count { recording.scenarios = index.segments }
+        }
+        return recording
     }
 }
 
@@ -64,7 +78,25 @@ struct Recording: Sendable, Equatable {
     @ObservationIgnored private var playback: Task<Void, Never>?
     @ObservationIgnored private var shownSegment: Int?
 
+    @ObservationIgnored private var loadGeneration = 0
+
     init() {}
+
+    var currentScenario: RecordingIndex.Segment? {
+        recording.scenarios.last { $0.firstPacket <= position }
+    }
+
+    /// Invalidate a background decode before switching the stage to another live run.
+    func unload() {
+        loadGeneration += 1
+        pause()
+        isLoading = false
+        loadError = nil
+        recording = Recording(segments: [])
+        position = 0
+        shownSegment = nil
+        stage = nil
+    }
 
     var frameCount: Int { recording.frameCount }
 
@@ -78,10 +110,13 @@ struct Recording: Sendable, Equatable {
     /// Loads `run`'s recording and shows its first frame on `stage`.
     func load(run: URL, into stage: StageModel) async {
         pause()
+        loadGeneration += 1
+        let generation = loadGeneration
         self.stage = stage
         isLoading = true
         loadError = nil
         let result = await Task.detached { () -> Result<Recording, Error> in Result { try Recording.load(from: run) } }.value
+        guard generation == loadGeneration else { return }
         isLoading = false
         switch result {
         case .success(let recording): show(recording)
@@ -95,6 +130,10 @@ struct Recording: Sendable, Equatable {
     func show(_ recording: Recording, on stage: StageModel? = nil) {
         if let stage { self.stage = stage }
         self.recording = recording
+        if recording.isEmpty {
+            self.stage?.header = nil
+            self.stage?.frame = nil
+        }
         shownSegment = nil
         position = 0
         seek(to: 0)

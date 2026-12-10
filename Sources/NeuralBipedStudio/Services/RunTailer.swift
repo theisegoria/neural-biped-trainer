@@ -132,7 +132,9 @@ actor RunTailer {
                 note(String(localized: "The evaluation report \(name) could not be read."))
                 continue
             }
-            evaluations[name] = EvaluationEntry(fileName: name, updateIndex: Int(name.dropLast(5)), report: report, recordedAt: stamp?.modified)
+            let stem = url.deletingPathExtension().lastPathComponent
+            let digits = stem.hasPrefix("update-") ? stem.dropFirst("update-".count) : stem[...]
+            evaluations[name] = EvaluationEntry(fileName: name, updateIndex: Int(digits), report: report, recordedAt: stamp?.modified)
         }
     }
 

@@ -88,6 +88,29 @@ struct ViewerAndRecordingTests {
         #expect(stage.frame?.step == 59)
     }
 
+    @Test("A recording exposes indexed scenarios and drops an index from a different recording")
+    func indexedReplay() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let url = RunLayout.url(RunLayout.recording, in: folder.url)
+        let clip = SampleRuns.recording(frames: 8).segments[0]
+        try DemoRecording.encoded(header: clip.header, packets: clip.frames).write(to: url)
+        let indexURL = url.appendingPathExtension("index.json")
+        let index = #"{"path":"recording.nbframes","segments":[{"scenario":"stand","firstPacket":0,"packetCount":3},{"scenario":"turn","firstPacket":3,"packetCount":5}]}"#
+        try Data(index.utf8).write(to: indexURL)
+        let player = RecordingPlayer()
+        let stage = StageModel()
+        await player.load(run: folder.url, into: stage)
+        #expect(player.currentScenario?.scenario == "stand")
+        player.seek(to: 3)
+        #expect(player.currentScenario?.scenario == "turn")
+        #expect(stage.frame?.step == 3)
+        try Data(index.replacingOccurrences(of: #""packetCount":5"#, with: #""packetCount":6"#).utf8).write(to: indexURL)
+        await player.load(run: folder.url, into: stage)
+        #expect(player.frameCount == 8)
+        #expect(player.currentScenario == nil)
+    }
+
     @Test("A recording with two segments switches headers as playback crosses them")
     func segments() throws {
         let first = SampleRuns.recording(frames: 3).segments[0]

@@ -95,7 +95,13 @@ enum Formatting {
         switch key {
         case "score": return (String(localized: "Score"), score(value))
         case "survivalFraction", "survivedFraction": return (String(localized: "Stayed upright"), score(value))
-        case "velocityError": return (String(localized: "Speed error"), String(localized: "\(fixed(2)) m/s"))
+        case "planarVelocityError", "velocityError": return (String(localized: "Speed error"), String(localized: "\(fixed(2)) m/s"))
+        case "yawRateError": return (String(localized: "Turn rate error"), String(localized: "\(fixed(2)) rad/s"))
+        case "standDrift": return (String(localized: "Standing drift"), String(localized: "\(fixed(3)) m"))
+        case "meanSurvivalSeconds": return (String(localized: "Mean survival"), String(localized: "\(fixed(2)) s"))
+        case "footSlip": return (String(localized: "Planted foot speed"), String(localized: "\(fixed(3)) m/s"))
+        case "meanPower": return (String(localized: "Mean power"), String(localized: "\(fixed(2)) W"))
+        case "meanTorque": return (String(localized: "Mean torque"), String(localized: "\(fixed(2)) N·m"))
         case "energyPerMetre": return (String(localized: "Effort per metre"), fixed(2))
         case "largestPushNewtons": return (String(localized: "Largest push survived"), String(localized: "\(fixed(0)) N"))
         default:

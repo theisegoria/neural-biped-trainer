@@ -30,6 +30,7 @@ import SwiftUI
     }
     /// Whether a frame has arrived; observed separately from `frame` so views do not redraw on every frame.
     private(set) var hasFrame = false
+    var motionReading: StageMotionReading?
     /// Whether playback is paused (a paused stage still orbits and zooms).
     var isPaused = false
 
@@ -109,7 +110,7 @@ struct StageView: View {
             }
         }
         .overlay(alignment: .bottomLeading) {
-            if stage.showsLegend, stage.header != nil { StageLegend(stage: stage).padding(14) }
+            if stage.showsLegend, stage.header != nil { StageLegend(stage: stage).padding(.leading, 14).padding(.bottom, 74) }
         }
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)

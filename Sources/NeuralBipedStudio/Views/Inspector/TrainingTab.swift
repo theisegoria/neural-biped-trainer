@@ -1,3 +1,4 @@
+import NeuralBipedKit
 import SwiftUI
 
 /// The run as it trains: progress and time remaining, the supervisor's health and interventions, and the charts.
@@ -9,6 +10,7 @@ struct TrainingTab: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Space.large) {
                     ProgressSection(session: session)
+                    MotionChecks(entries: session.snapshot.evaluations)
                     RunHealthSection(session: session)
                     ChartsSection(charts: session.snapshot.charts)
                     if !session.snapshot.problems.isEmpty { ProblemsSection(problems: session.snapshot.problems) }
@@ -46,7 +48,7 @@ private struct ProgressSection: View {
                     row("Updates", status.updateIndex.formatted())
                     row("Throughput", Formatting.rate(status.samplesPerSecond))
                     if let stage = status.curriculumStage { row("Curriculum", stage) }
-                    if let best = status.bestEvaluationScore { row("Best score", Formatting.score(best)) }
+                    if let best = status.bestEvaluationScore { row("Best checkpoint pass rate", Formatting.score(best)) }
                 } else {
                     row("Status", String(localized: "Not started"))
                 }
@@ -64,6 +66,90 @@ private struct ProgressSection: View {
         GridRow {
             Text(title).foregroundStyle(.secondary)
             Text(verbatim: value).monospacedDigit().textSelection(.enabled)
+        }
+    }
+}
+
+/// Track a single physical measurement across like-for-like evaluations, including after a
+/// curriculum demotion. Each displayed value identifies the evaluation that measured it.
+private struct MotionChecks: View {
+    private enum Check: String, CaseIterable {
+        case slow = "walk-forward-slow"
+        case fast = "walk-forward-fast"
+        case turn
+        case stand
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .slow: "Slow walk"
+            case .fast: "Fast walk"
+            case .turn: "Turn"
+            case .stand: "Stand"
+            }
+        }
+        var metric: EvaluationMetric {
+            switch self {
+            case .slow, .fast: .planarVelocityError
+            case .turn: .yawRateError
+            case .stand: .standDrift
+            }
+        }
+        var axis: LocalizedStringKey {
+            switch self {
+            case .slow, .fast: "Planar velocity error (m/s)"
+            case .turn: "Turn rate error (rad/s)"
+            case .stand: "Standing drift (m)"
+            }
+        }
+    }
+
+    let entries: [EvaluationEntry]
+    @State private var selected = Check.slow
+
+    var body: some View {
+        let available = Check.allCases.filter { check in
+            entries.contains { entry in entry.report.scenarios.contains { $0.name == check.rawValue } }
+        }
+        if let check = available.contains(selected) ? selected : available.first {
+            let values = entries.compactMap { entry -> (EvaluationEntry, EvaluationReport.ScenarioResult)? in
+                guard let result = entry.report.scenarios.first(where: { $0.name == check.rawValue }),
+                      result.metrics[check.metric.rawValue]?.isFinite == true else { return nil }
+                return (entry, result)
+            }
+            if let (entry, result) = values.last, let value = result.metrics[check.metric.rawValue] {
+                VStack(alignment: .leading, spacing: Theme.Space.small) {
+                    HStack {
+                        Text("Unassisted motion").font(.headline)
+                        Spacer()
+                        PassBadge(passed: result.passed, compact: true)
+                    }
+                    Picker("Motion", selection: Binding(get: { check }, set: { selected = $0 })) {
+                        ForEach(available, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden().pickerStyle(.segmented)
+                    LabeledContent(check.axis) {
+                        Text(value, format: .number.precision(.fractionLength(3))).monospacedDigit()
+                    }
+                    .font(.callout)
+                    if let survival = result.metrics["survivalFraction"] {
+                        LabeledContent("Survival", value: Formatting.percent(survival)).font(.callout)
+                    }
+                    if let update = entry.updateIndex {
+                        Text("Measured at update \(update.formatted())").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text("Manual evaluation").font(.caption).foregroundStyle(.secondary)
+                    }
+                    let points = values.compactMap { entry, result -> ChartPoint? in
+                        guard let index = entry.updateIndex, let y = result.metrics[check.metric.rawValue] else { return nil }
+                        return ChartPoint(id: index, x: Double(index), y: y)
+                    }
+                    if points.count > 1 {
+                        MetricChart(title: "Error by update", lines: [
+                            ChartLine(name: String(localized: "Error"), color: Theme.Chart.evaluation, points: points)
+                        ], height: Theme.Size.compactChartHeight, xLabel: String(localized: "Update"))
+                    }
+                }
+            }
         }
     }
 }
