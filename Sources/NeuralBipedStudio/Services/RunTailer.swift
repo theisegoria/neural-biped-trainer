@@ -7,6 +7,8 @@ struct EvaluationEntry: Identifiable, Sendable, Equatable {
     var fileName: String
     var updateIndex: Int?
     var report: EvaluationReport
+    /// File modification time places manual and training evaluations on one timeline.
+    var recordedAt: Date? = nil
 
     /// Fraction of scenarios passed: the score the history chart draws.
     var score: Double {
@@ -25,7 +27,7 @@ struct RunSnapshot: Sendable, Equatable {
     var charts = TrainingChartData()
     var latestMetrics: MetricsRecord?
     var interventions: [InterventionRecord] = []
-    /// Ordered by update index (then file name); `latest.json` is not repeated here.
+    /// Ordered by recording time (then update index and file name); `latest.json` is not repeated here.
     var evaluations: [EvaluationEntry] = []
     /// Lines or files that could not be read, in plain words. Reading carries on past them.
     var problems: [String] = []
@@ -130,13 +132,14 @@ actor RunTailer {
                 note(String(localized: "The evaluation report \(name) could not be read."))
                 continue
             }
-            evaluations[name] = EvaluationEntry(fileName: name, updateIndex: Int(name.dropLast(5)), report: report)
+            evaluations[name] = EvaluationEntry(fileName: name, updateIndex: Int(name.dropLast(5)), report: report, recordedAt: stamp?.modified)
         }
     }
 
     private func sortedEvaluations() -> [EvaluationEntry] {
         evaluations.values.sorted {
-            switch ($0.updateIndex, $1.updateIndex) {
+            if let a = $0.recordedAt, let b = $1.recordedAt, a != b { return a < b }
+            return switch ($0.updateIndex, $1.updateIndex) {
             case let (a?, b?) where a != b: a < b
             case (_?, nil): true
             case (nil, _?): false

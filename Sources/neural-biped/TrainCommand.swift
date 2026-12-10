@@ -6,12 +6,14 @@ import Synchronization
 private let trainUsage = """
     usage: neural-biped train --run <folder> [--config <run.json>] [--character <name>] [--environments N] [--threads N]
                               [--budget-steps N] [--budget-minutes N] [--seed N] [--suite <name>] [--no-evaluator]
-                              [--preflight-only] [--resume] [--no-serve]
+                              [--preflight-only] [--resume | --draft] [--no-serve]
 
     Creates the run folder with default settings for the character when no configuration is given, runs the dry run
     (aborting on a failed check), then trains until an evaluation passes, a budget ends, or the run is stopped.
     The policy is judged on the locomotion suite as it trains (--suite natural-locomotion adds the gait checks);
     --no-evaluator trains on training statistics alone, and such a run can finish but never pass.
+    --draft starts an existing run.json only when the folder has no status, metrics or checkpoints.
+    --resume restores the last checkpoint and keeps the saved configuration.
     A new run with default settings uses the thread count of this Mac's hardware preset (neural-biped benchmark
     --save) when there is one, else the performance cores; --threads overrides both.
     Exit status: 0 passed or finished, 2 stopped by the supervisor, 3 dry run failed, 1 other errors.
@@ -21,7 +23,7 @@ private let trainUsage = """
 func trainCommand(arguments: [String]) throws -> Int32 {
     var folder: String?, configPath: String?, character: String?
     var environments: Int?, threads: Int?, budgetSteps: Int?, budgetMinutes: Double?, seed: UInt64?
-    var preflightOnly = false, resume = false, serve = true, evaluate = true
+    var preflightOnly = false, resume = false, draft = false, serve = true, evaluate = true
     var suite: String?
     var remaining = arguments[...]
     func value(_ flag: String) throws -> String {
@@ -47,6 +49,7 @@ func trainCommand(arguments: [String]) throws -> Int32 {
         case "--no-evaluator": evaluate = false
         case "--preflight-only": preflightOnly = true
         case "--resume": resume = true
+        case "--draft": draft = true
         case "--no-serve": serve = false
         case "--help", "-h":
             print(trainUsage)
@@ -61,13 +64,15 @@ func trainCommand(arguments: [String]) throws -> Int32 {
 
     var configuration: RunConfiguration
     var presetNote: String?
-    if resume {
-        guard exists else { throw BipedError("There is no run to resume in \(run.path).", recovery: "Start one without --resume.") }
+    guard !(resume && draft) else { throw BipedError("--resume and --draft cannot be combined.") }
+    if resume || draft {
+        guard exists else { throw BipedError("There is no saved run configuration in \(run.path).", recovery: "Start one without --resume.") }
         guard configPath == nil, character == nil, environments == nil, threads == nil, budgetSteps == nil, budgetMinutes == nil, seed == nil,
               suite == nil else {
-            throw BipedError("A resumed run keeps its configuration; --config, --character, --environments, --threads, --budget-*, --seed "
-                             + "and --suite cannot be combined with --resume.", recovery: "Edit run.json instead, or start a new run.")
+            throw BipedError("A saved run keeps its configuration; --config, --character, --environments, --threads, --budget-*, --seed "
+                             + "and --suite cannot be combined with --resume or --draft.", recovery: "Edit run.json instead, or start a new run.")
         }
+        if draft { try TrainingRun.validateDraft(in: run) }
         configuration = try RunConfiguration.read(from: runFile)
         // A run started without an evaluator stays without one: adding it would change what promotes a stage.
         if configuration.evaluation.enabled == false { evaluate = false }
@@ -113,6 +118,7 @@ func trainCommand(arguments: [String]) throws -> Int32 {
     if preflightOnly { return 0 }
 
     let training = resume ? try TrainingRun.resume(from: run, evaluator: evaluator)
+                          : draft ? try TrainingRun.startDraft(from: run, evaluator: evaluator)
                           : try TrainingRun(creating: run, configuration: configuration, evaluator: evaluator)
     // SIGINT and SIGTERM stop the run after a checkpoint; a second signal exits at once.
     let signals = Atomic<Int>(0)

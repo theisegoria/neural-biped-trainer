@@ -1,0 +1,89 @@
+import Foundation
+import NeuralBipedKit
+import Testing
+@testable import NeuralBipedStudio
+
+@Suite("Native Studio training")
+struct NativeTrainingMappingTests {
+    @Test("Studio writes a configuration the native trainer can validate")
+    func nativeConfiguration() throws {
+        var settings = StudioRunSettings()
+        settings.seed = 31
+        settings.budget.environmentCount = 8
+        settings.budget.horizon = 16
+        settings.budget.totalSteps = 100_000
+        settings.budget.timeLimitHours = 0.5
+        settings.budget.stopOnPass = false
+        settings.optimizer.adaptiveLearningRate = false
+        settings.optimizer.hiddenWidth = 128
+        settings.optimizer.hiddenLayers = 2
+        settings.curriculum.promotionScore = 0.9
+        let data = try RunConfigurationMapping.encode(settings)
+        let native = try FormatsJSON.decoder().decode(RunConfiguration.self, from: data)
+        try native.validate(evaluatorAvailable: true)
+        #expect(native.character == .builtIn(name: CharacterRegistry.defaultName, options: [:]))
+        #expect(native.seed == 31)
+        #expect(native.environmentCount == 8)
+        #expect(native.ppo.stepsPerRollout == 16)
+        #expect(native.ppo.minimumLearningRate == native.ppo.maximumLearningRate)
+        #expect(native.ppo.network.actorHidden == [128, 128])
+        #expect(native.budget.maximumMinutes == 30)
+        #expect(native.budget.stopOnPass == false)
+        #expect(native.curriculum[0].promotion.minimumScore == 0.9)
+        #expect(native.environment.commands.forwardVelocity == 1...1)
+        #expect(native.environment.rewardWeights["linearVelocityTracking"] == settings.rewards.forwardVelocity)
+    }
+
+    @Test("Legacy drafts migrate, and native drafts retain all advanced fields")
+    func drafts() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let file = RunLayout.url(RunLayout.configuration, in: folder.url)
+        let legacy = RunConfigurationMapping.Document(character: "canonical-humanoid", seed: 97,
+                                                       settings: StudioRunSettings(), createdBy: "old Studio")
+        try FormatsJSON.write(legacy, to: file)
+        try RunConfigurationMapping.prepareDraft(in: folder.url)
+        #expect(try RunConfiguration.read(from: file).seed == 97)
+        #expect(RunConfigurationMapping.isEditableDraft(in: folder.url))
+        var native = try RunConfiguration.read(from: file)
+        native.threadCount = 3
+        native.checkpoints.everyUpdates = 7
+        native.ppo.network.actorHidden = [128, 64]
+        try native.write(to: file)
+        #expect(!RunConfigurationMapping.isEditableDraft(in: folder.url))
+        let original = try Data(contentsOf: file)
+        try RunConfigurationMapping.prepareDraft(in: folder.url)
+        #expect(try Data(contentsOf: file) == original)
+        #expect(RunConfigurationMapping.read(from: folder.url)?.seed == 97)
+        try Data("{}".utf8).write(to: RunLayout.url(RunLayout.status, in: folder.url))
+        #expect(throws: (any Error).self) { try RunConfigurationMapping.prepareDraft(in: folder.url) }
+        #expect(try Data(contentsOf: file) == original)
+    }
+
+    @Test("Draft startup and checkpoint resume have different command lines")
+    func invocations() {
+        let run = URL(fileURLWithPath: "/tmp/run with spaces")
+        #expect(HelperInvocation.train(run: run).arguments == ["train", "--run", run.path, "--draft"])
+        #expect(HelperInvocation.train(run: run, resume: true).arguments == ["train", "--run", run.path, "--resume"])
+        let stopped = RunCommandContext(selection: .run(state: .stopped, helperReachable: false, hasCheckpoint: true))
+        #expect(stopped.availability(.resume).isEnabled)
+        let missing = RunCommandContext(selection: .run(state: .stopped, helperReachable: false, hasCheckpoint: false))
+        #expect(!missing.availability(.resume).isEnabled)
+    }
+
+    @Test("Unsupported settings cannot silently start native training")
+    func unsupportedSettings() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        var settings = StudioRunSettings()
+        settings.task.terrain = .rough
+        #expect(settings.hasErrors)
+        #expect(throws: (any Error).self) { try RunConfigurationMapping.write(settings, to: folder.url) }
+        settings.task.terrain = .flat
+        settings.curriculum.advanceOnCompetence = false
+        #expect(settings.hasErrors)
+        settings.curriculum.advanceOnCompetence = true
+        settings.optimizer.entropyCoefficient = 0.1
+        #expect(settings.hasErrors)
+    }
+}

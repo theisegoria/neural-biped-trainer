@@ -51,6 +51,7 @@ struct RunCommandContext: Equatable, Sendable {
         let notResponding = CommandAvailability.disabled(String(localized: "The training helper is not responding."))
         switch command {
         case .train:
+            if reachable { return .disabled(String(localized: "A helper is already running for this run.")) }
             if state.isLive { return .disabled(state == .paused ? String(localized: "The run is paused; resume it instead.")
                                                                  : String(localized: "The run is already training.")) }
             if settingsHaveErrors && state == .draft { return .disabled(String(localized: "Fix the settings marked in Setup first.")) }
@@ -61,8 +62,11 @@ struct RunCommandContext: Equatable, Sendable {
             }
             return reachable ? .enabled : notResponding
         case .resume:
-            guard state == .paused else { return .disabled(String(localized: "The run is not paused.")) }
-            return reachable ? .enabled : notResponding
+            if state == .paused { return reachable ? .enabled : notResponding }
+            if [.stopped, .interrupted, .failed].contains(state), hasCheckpoint {
+                return reachable ? .disabled(String(localized: "A helper is already running for this run.")) : .enabled
+            }
+            return .disabled(String(localized: "The run has no checkpoint to resume."))
         case .stop:
             guard state.isLive else { return .disabled(String(localized: "The run is not training.")) }
             return reachable ? .enabled : notResponding

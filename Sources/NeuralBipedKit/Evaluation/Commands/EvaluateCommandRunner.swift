@@ -7,6 +7,7 @@ public enum NeuralBipedCommands {
         usage: neural-biped evaluate --policy <checkpoint | bundle folder | .nbpolicy | run folder> --character <name | file>
                                      [--suite locomotion | natural-locomotion] [--stage NAME] [--record FILE] [--out REPORT.json] [--json]
                                      [--threads N] [--episodes N] [--prefix NAME] [--environment FILE]
+          Or use --run FOLDER [--checkpoint best | latest] to load the trained character, physics and suite.
         """
 
     /// `evaluate`: runs the suite on a policy, prints a table and writes the report. Exit status 0 when every
@@ -15,22 +16,36 @@ public enum NeuralBipedCommands {
         if arguments.contains("--help") { output.line(evaluateUsage); return 0 }
         let args = try CommandArguments(arguments, command: "evaluate",
                                         options: ["policy", "character", "suite", "stage", "record", "out", "threads",
-                                                  "episodes", "prefix", "environment"],
+                                                  "episodes", "prefix", "environment", "run", "checkpoint"],
                                         flags: ["json"])
         try args.noPositionals()
-        let policyURL = CommandHelpers.url(try args.required("policy", "checkpoint, bundle or .nbpolicy"))
-        let loaded = try PolicyLoader.load(policyURL, prefix: args.value("prefix"))
-        let character = try resolveCharacter(args.value("character"), manifest: loaded.manifest,
-                                             environment: CommandHelpers.environment(args.value("environment"), policyURL: policyURL))
-        let evaluator = try makeEvaluator(character, args: args, recording: args.value("record").map(CommandHelpers.url))
+        let context = try CommandHelpers.policyContext(args)
+        let loaded = context.loaded, character = context.character
+        let recordingURL = args.value("record").map(CommandHelpers.url)
+            ?? (args.value("run") != nil ? context.run.map { RunLayout.url(RunLayout.recording, in: $0) } : nil)
+        let evaluator = try makeEvaluator(character, args: args, recording: recordingURL,
+                                          defaultSuite: context.suite)
         let run = try evaluator.run(loaded.policy, stage: args.value("stage"))
-        if let out = args.value("out") { try CommandHelpers.writeJSON(run.report, to: CommandHelpers.url(out)) }
+        if let recording = run.recording, let recordingURL {
+            try CommandHelpers.writeJSON(recording, to: recordingURL.appendingPathExtension("index.json"))
+        }
+        var reportURL = args.value("out").map(CommandHelpers.url)
+        if reportURL == nil, let folder = context.run {
+            let stamp = String(format: "%.6f", Date().timeIntervalSince1970)
+            reportURL = RunLayout.url(RunLayout.evaluations, in: folder)
+                .appendingPathComponent("manual-\(stamp)-\(UUID().uuidString).json")
+        }
+        if let reportURL { try CommandHelpers.writeJSON(run.report, to: reportURL) }
+        if let folder = context.run {
+            try CommandHelpers.writeJSON(run.report, to: RunLayout.url(RunLayout.evaluations, in: folder)
+                .appendingPathComponent("latest.json"))
+        }
         if args.flag("json") {
             output.line(try CommandHelpers.json(run))
         } else {
             output.line("Evaluated \(loaded.url.lastPathComponent) (\(loaded.source.rawValue), prefix '\(loaded.prefix)') on \(character.name).")
             printRun(run, to: output)
-            if let out = args.value("out") { output.line("Report written to \(CommandHelpers.url(out).path).") }
+            if let reportURL { output.line("Report written to \(reportURL.path).") }
         }
         return run.passed ? 0 : 1
     }
@@ -46,8 +61,9 @@ public enum NeuralBipedCommands {
                          recovery: "Built-in characters: \(CharacterRegistry.names.joined(separator: ", ")).")
     }
 
-    static func makeEvaluator(_ character: EvaluationCharacter, args: CommandArguments, recording: URL?) throws -> PolicyEvaluator {
-        let suiteName = args.value("suite") ?? EvaluationSuite.locomotionName
+    static func makeEvaluator(_ character: EvaluationCharacter, args: CommandArguments, recording: URL?,
+                              defaultSuite: String? = nil) throws -> PolicyEvaluator {
+        let suiteName = args.value("suite") ?? defaultSuite ?? EvaluationSuite.locomotionName
         let episodes = try args.integer("episodes", range: 1...256) ?? 8
         let suite: EvaluationSuite
         switch suiteName {

@@ -89,6 +89,27 @@ struct RunTailerTests {
         #expect(snapshot.evaluations.first?.updateIndex == 60)
     }
 
+    @Test("Native checkpoints and manual evaluations join the run history in time order")
+    func nativeArtifacts() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let run = try SampleRuns.writeRun(at: folder.url.appendingPathComponent("run"), state: .finished, updates: 0)
+        let checkpoints = RunLayout.url(RunLayout.checkpoints, in: run)
+        try FileManager.default.createDirectory(at: checkpoints, withIntermediateDirectories: true)
+        try Data().write(to: checkpoints.appendingPathComponent("latest.nbcheckpoint"))
+        let evaluations = RunLayout.url(RunLayout.evaluations, in: run)
+        try FileManager.default.createDirectory(at: evaluations, withIntermediateDirectories: true)
+        for (i, name) in ["10.json", "manual-123-abc.json", "20.json", "latest.json"].enumerated() {
+            let url = evaluations.appendingPathComponent(name)
+            try FormatsJSON.write(SampleRuns.evaluation(passed: true), to: url)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: Double(i + 1))], ofItemAtPath: url.path)
+        }
+        let snapshot = await RunTailer(run: run).poll()
+        #expect(snapshot.hasCheckpoint)
+        #expect(snapshot.evaluations.map(\.fileName) == ["10.json", "manual-123-abc.json", "20.json"])
+        #expect(snapshot.evaluations.map(\.updateIndex) == [10, nil, 20])
+    }
+
     @Test("Unreadable lines are skipped and reported")
     func badLines() async throws {
         let folder = try TemporaryFolder()
@@ -113,6 +134,26 @@ struct RunTailerTests {
 @MainActor
 @Suite("Run session")
 struct RunSessionTests {
+    @Test("A reachable helper keeps stale status controllable and reachability refreshes")
+    func reachableStaleStatus() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let run = try SampleRuns.writeRun(at: folder.url.appendingPathComponent("run"), state: .training, updates: 0)
+        let status = RunLayout.url(RunLayout.status, in: run)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -60)], ofItemAtPath: status.path)
+        let session = RunSession(url: run, helperReachability: { _ in true })
+        await session.open(watch: false)
+        defer { session.close() }
+        #expect(session.snapshot.displayState == .interrupted)
+        #expect(session.isHelperReachable)
+        #expect(session.displayState == .training)
+        session.isHelperReachable = false
+        #expect(session.displayState == .interrupted)
+        await session.refresh()
+        #expect(session.isHelperReachable)
+        #expect(session.displayState == .training)
+    }
+
     @Test("Events follow state changes, new interventions and new evaluations")
     func events() async throws {
         let folder = try TemporaryFolder()

@@ -174,7 +174,10 @@ public struct PolicyBundle: Sendable {
         do { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) } catch {
             throw BipedError("Could not create the export folder \(url.lastPathComponent).", recovery: "Check that the location is writable.")
         }
-        try? FileManager.default.removeItem(at: url.appendingPathComponent(validationName))
+        let oldValidation = url.appendingPathComponent(validationName)
+        if FileManager.default.fileExists(atPath: oldValidation.path) {
+            try FileManager.default.removeItem(at: oldValidation)
+        }
         // Core ML first: its options are the ones that can still be rejected.
         try CoreMLPolicyExporter.write(policy, to: url.appendingPathComponent(coreMLName),
                                        options: .init(precision: manifest.coreMLPrecision, batch: manifest.coreMLBatch,
@@ -224,6 +227,15 @@ public struct PolicyBundle: Sendable {
     @discardableResult
     public func validate(sampleCount: Int = 64, seed: UInt64 = 0x5EED, computeUnits: MLComputeUnits = .cpuOnly,
                          tolerance: Double? = nil) async throws -> PolicyValidationReport {
+        let report = try await validationResult(sampleCount: sampleCount, seed: seed, computeUnits: computeUnits,
+                                                tolerance: tolerance)
+        try FormatsJSON.write(report, to: url.appendingPathComponent(PolicyBundle.validationName))
+        return report
+    }
+
+    /// Parity only, without publishing a verdict. Export waits for its motion evaluation before publishing.
+    func validationResult(sampleCount: Int = 64, seed: UInt64 = 0x5EED, computeUnits: MLComputeUnits = .cpuOnly,
+                          tolerance: Double? = nil) async throws -> PolicyValidationReport {
         guard sampleCount > 0 else { throw BipedError("Validation needs at least one observation.") }
         let n = policy.observationCount
         let norm = policy.observationNormalizer
@@ -268,7 +280,6 @@ public struct PolicyBundle: Sendable {
             precision: manifest.coreMLPrecision, computeUnits: Self.name(computeUnits), sampleCount: sampleCount, seed: seed,
             coreMLMaxAbsoluteError: worst, tolerance: tolerance ?? (manifest.coreMLPrecision == .float16 ? 2e-2 : 1e-4),
             exportsMatchPolicy: onnxMatches && archived == policy)
-        try FormatsJSON.write(report, to: url.appendingPathComponent(PolicyBundle.validationName))
         return report
     }
 

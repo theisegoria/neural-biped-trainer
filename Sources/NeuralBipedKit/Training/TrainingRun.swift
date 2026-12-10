@@ -81,6 +81,21 @@ public final class TrainingRun: Sendable {
         try configuration.write(to: file)
     }
 
+    /// Starts a saved configuration that has never produced runtime state. Keeps the draft intact on failure.
+    public static func startDraft(from folder: URL, evaluator: (any PolicyEvaluating)? = nil) throws -> TrainingRun {
+        try validateDraft(in: folder)
+        let configuration = try RunConfiguration.read(from: RunLayout.url(RunLayout.configuration, in: folder))
+        try configuration.validate(evaluatorAvailable: evaluator != nil)
+        return try TrainingRun(folder: folder, configuration: configuration, task: nil, evaluator: evaluator, resuming: false)
+    }
+
+    public static func validateDraft(in folder: URL) throws {
+        let artifacts = [RunLayout.status, RunLayout.metrics, RunLayout.checkpoints]
+        guard !artifacts.contains(where: { FileManager.default.fileExists(atPath: RunLayout.url($0, in: folder).path) }) else {
+            throw BipedError("This run has already started.", recovery: "Resume its checkpoint, or create a new run.")
+        }
+    }
+
     /// Reopens the run in `folder` to continue from its `latest` checkpoint (or, if that is unreadable, its newest
     /// healthy one). Environments start new episodes on resume.
     public static func resume(from folder: URL, task: (any TrainingTask)? = nil,

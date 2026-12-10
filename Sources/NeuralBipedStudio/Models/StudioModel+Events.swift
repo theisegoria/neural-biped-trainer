@@ -18,7 +18,13 @@ extension StudioModel {
     func handle(_ event: HelperEvent) async {
         switch event {
         case .launched(let run, let invocation, _):
-            if case .train = invocation { sounds.play(.trainingStarted) }
+            switch invocation {
+            case .evaluate, .export:
+                processingRuns.insert(run)
+                return
+            default:
+                sounds.play(.trainingStarted)
+            }
             if let session, session.url.path == run.path {
                 // The helper creates its sockets a moment after launch; give it that moment, then connect the stage.
                 try? await Task.sleep(for: .milliseconds(600))
@@ -26,7 +32,23 @@ extension StudioModel {
                 if self.session === session { await connectStage(to: session) }
             }
         case .exited(let run, let invocation, let status):
-            if status != 0 {
+            processingRuns.remove(run)
+            let judged: Bool
+            switch invocation {
+            case .evaluate:
+                judged = status == 1
+                if status != 0 && !judged { awaitingEvaluation.remove(run.path) }
+            case .export(_, let destination, _):
+                judged = status == 1
+                if status == 0 || judged {
+                    do { try ExportInfo.remember(destination, for: run) }
+                    catch { report(StudioAlert(message: "Could not save the export location.", recovery: error.localizedDescription)) }
+                    exportRevision[run, default: 0] += 1
+                }
+            default:
+                judged = false
+            }
+            if status != 0 && !judged {
                 let output = await helper.recentOutput(for: run)
                 report(.helperExited(status: status, lastOutput: output))
             }

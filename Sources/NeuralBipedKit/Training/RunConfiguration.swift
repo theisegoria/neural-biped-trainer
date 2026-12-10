@@ -18,8 +18,12 @@ public enum CharacterSource: Codable, Sendable, Equatable {
             }
             character = try entry.make(options)
         case let .file(path):
-            let url = path.hasPrefix("/") || folder == nil
-                ? URL(fileURLWithPath: path) : URL(fileURLWithPath: path, relativeTo: folder).standardizedFileURL
+            let url: URL
+            if let folder, !path.hasPrefix("/") {
+                url = folder.appendingPathComponent(path).standardizedFileURL
+            } else {
+                url = URL(fileURLWithPath: path)
+            }
             character = try FormatsJSON.read(CharacterDescription.self, from: url)
         }
         try CharacterValidator(character).validate()
@@ -36,6 +40,8 @@ public enum MirrorSetting: String, Codable, Sendable {
 
 /// When a run ends without passing. At least one limit must be set; a set limit must be positive.
 public struct RunBudget: Codable, Sendable, Equatable {
+    /// Whether passing evaluation ends training. Nil preserves the original stop-on-pass behavior.
+    public var stopOnPass: Bool?
     /// Environment steps, all environments together, including steps discarded by rollbacks.
     public var maximumSamples: Int?
     /// Training wall-clock minutes, excluding time paused, summed across resumes.

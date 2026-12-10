@@ -30,5 +30,5 @@ do {
     exit(try command.run(Array(arguments.dropFirst())))
 } catch {
     FileHandle.standardError.write(Data("neural-biped \(name): \(error)\n".utf8))
-    exit(1)
+    exit(name == "evaluate" || name == "export" ? 64 : 1)
 }

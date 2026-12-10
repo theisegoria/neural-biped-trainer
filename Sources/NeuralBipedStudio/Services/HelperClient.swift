@@ -80,6 +80,9 @@ actor HelperClient {
     func start(_ invocation: HelperInvocation) throws(HelperError) {
         let key = invocation.run.path
         if processes[key] != nil { throw .rejected(String(localized: "A helper is already running for this run.")) }
+        if case .train = invocation, isReachable(invocation.run) {
+            throw .rejected(String(localized: "A helper is already running for this run."))
+        }
         guard let executable = executable() else { throw .helperNotFound(searched: searched()) }
         let process: any HelperProcess
         do {

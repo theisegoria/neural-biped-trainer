@@ -1,8 +1,7 @@
 import Foundation
 
-/// The settings a person edits before a run: what the Setup tab shows and what a project saves. Until the training
-/// helper's own configuration type lands, this is the app's model of it; `RunConfigurationMapping` is the one place
-/// that turns it into `run.json` and back.
+/// The settings a person edits before a run: what the Setup tab shows and what a project saves.
+/// `RunConfigurationMapping` translates these into the native helper's `run.json`.
 struct StudioRunSettings: Codable, Sendable, Equatable {
     /// What the character is asked to do.
     struct TaskSettings: Codable, Sendable, Equatable {
@@ -166,6 +165,15 @@ extension StudioRunSettings {
         if curriculum.initialAssist > 0 && !curriculum.advanceOnCompetence && budget.stopOnPass {
             issues.append(SettingsIssue(field: "curriculum.initialAssist", severity: .warning,
                                         message: String(localized: "Evaluation runs with the assist off; a clock-driven curriculum may pass late.")))
+        }
+        if task.terrain == .rough {
+            issues.append(SettingsIssue(field: "task.terrain", severity: .error, message: "Rough terrain is not supported by the native trainer yet. Select Flat."))
+        }
+        if !curriculum.advanceOnCompetence {
+            issues.append(SettingsIssue(field: "curriculum.initialAssist", severity: .error, message: "The native trainer requires competence-based curriculum advancement."))
+        }
+        if optimizer.entropyCoefficient != 0 {
+            issues.append(SettingsIssue(field: "optimizer.entropyCoefficient", severity: .error, message: "The native trainer currently requires an entropy coefficient of zero."))
         }
         return issues
     }

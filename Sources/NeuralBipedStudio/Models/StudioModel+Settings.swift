@@ -6,6 +6,8 @@ struct EditableSettings: Equatable, Sendable {
     enum Target: Equatable, Sendable {
         /// A run that has not started: edits rewrite its `run.json`.
         case draftRun(URL)
+        /// A native configuration with settings beyond this editor; Train uses it unchanged.
+        case nativeDraft(URL)
         /// A project with no run selected: edits rewrite its `project.json`, the next run's starting point.
         case project(URL)
         /// A run that has started: its settings are a record, shown read-only.
@@ -16,7 +18,7 @@ struct EditableSettings: Equatable, Sendable {
         var isEditable: Bool {
             switch self {
             case .draftRun, .project: true
-            case .startedRun, .unreadable: false
+            case .nativeDraft, .startedRun, .unreadable: false
             }
         }
 
@@ -24,6 +26,8 @@ struct EditableSettings: Equatable, Sendable {
         var lockedReason: String? {
             switch self {
             case .draftRun, .project: nil
+            case .nativeDraft:
+                String(localized: "This native draft includes advanced settings. Train uses run.json unchanged; edit that file to adjust them.")
             case .startedRun(_, let live):
                 live ? String(localized: "Settings can't change while the run is training. Duplicate them to start a variant.")
                      : String(localized: "This run has started, so its settings are a record. Duplicate them to start a variant.")
@@ -58,7 +62,10 @@ extension StudioModel {
             let state = session?.displayState ?? run.state
             let settings = session?.settings
             if let settings {
-                editable = EditableSettings(target: state == .draft ? .draftRun(run.url) : .startedRun(run.url, live: state.isLive),
+                let target: EditableSettings.Target = state == .draft
+                    ? (RunConfigurationMapping.isEditableDraft(in: run.url) ? .draftRun(run.url) : .nativeDraft(run.url))
+                    : .startedRun(run.url, live: state.isLive)
+                editable = EditableSettings(target: target,
                                             settings: settings)
             } else if session?.isLoaded == true {
                 editable = EditableSettings(target: .unreadable(run.url), settings: StudioRunSettings())
@@ -99,7 +106,7 @@ extension StudioModel {
                         var document = ProjectDocument.read(from: project)
                         document.settings = settings
                         try document.write(to: project)
-                    case .startedRun, .unreadable: break
+                    case .nativeDraft, .startedRun, .unreadable: break
                     }
                 }
             }.value

@@ -54,6 +54,17 @@ public enum PolicyLoader {
 
     static func loadArchive(_ url: URL, prefix: String, strict: Bool, source: LoadedPolicy.Source) throws -> LoadedPolicy {
         let archive = try TensorArchive(contentsOf: url)
+        struct SchemaHeader: Decodable { var schema: String }
+        if (try? archive.header(as: SchemaHeader.self).schema) == Checkpoint.schema {
+            guard !strict || prefix == defaultPrefix else {
+                throw BipedError("Native training checkpoints contain one policy; --prefix must be policy or omitted.")
+            }
+            let trainer = try Checkpoint(archive: archive).trainer
+            let policy = PolicySnapshot(actor: trainer.parameters.actor,
+                observationNormalizer: trainer.observationNormalizer.state(clip: trainer.configuration.observationClip),
+                logStd: trainer.parameters.logStd)
+            return LoadedPolicy(policy: policy, source: source, url: url, prefix: "native", manifest: nil)
+        }
         if archive.attributes["\(prefix).actor.layers"] != nil {
             return LoadedPolicy(policy: try archive.loadPolicy(prefix: prefix), source: source, url: url, prefix: prefix,
                                 manifest: try? archive.header(as: PolicyManifest.self))

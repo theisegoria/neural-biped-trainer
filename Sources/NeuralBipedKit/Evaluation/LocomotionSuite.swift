@@ -21,7 +21,7 @@ extension EvaluationSuite {
     /// The default suite, scaled to `character`.
     ///
     /// Scales: `S = sqrt(g h)` is the character's natural speed (h its standing root height); commands are fractions
-    /// of the training command ranges. Velocity tolerance `0.08 S`, yaw-rate tolerance `0.08 S / h`, standing drift
+    /// of the training command ranges; omitted directions use nonzero default challenges. Velocity tolerance `0.08 S`, yaw-rate tolerance `0.08 S / h`, standing drift
     /// `0.25 h`; push sizes are whole-body speed changes of 5, 10, 15 and 20% of `S`; added mass is 10% of the
     /// character's mass on its heaviest body outside the legs.
     ///
@@ -30,13 +30,21 @@ extension EvaluationSuite {
         let h = character.nominalHeight, mass = character.totalMass, speed = character.speedScale
         let training = character.environment
         let commands = training.commands
-        let forwardMax = max(commands.forwardVelocity.upperBound, 0)
-        let backward = 0.8 * min(commands.forwardVelocity.lowerBound, 0)
-        let lateral = 0.8 * max(commands.lateralVelocity.upperBound, 0)
-        let yaw = 0.8 * max(commands.yawRate.upperBound, 0)
-
         let planarTolerance = 0.08 * speed
         let yawTolerance = 0.08 * speed / h
+        let defaults = BipedEnvironmentConfiguration.Commands()
+        // A training preset may omit a direction. The full suite still challenges that motion:
+        // never turn "walk backward", "sidestep" or "turn" into another standing test.
+        // Preserve all existing nonzero targets. Fallback targets use the native default range,
+        // with a tolerance floor so a motionless policy cannot pass the omitted challenge.
+        let forwardMax = commands.forwardVelocity.upperBound > 0 ? commands.forwardVelocity.upperBound
+            : max(defaults.forwardVelocity.upperBound, 4 * planarTolerance)
+        let backward = commands.forwardVelocity.lowerBound < 0 ? 0.8 * commands.forwardVelocity.lowerBound
+            : -max(-0.8 * defaults.forwardVelocity.lowerBound, 2 * planarTolerance)
+        let lateral = commands.lateralVelocity.upperBound > 0 ? 0.8 * commands.lateralVelocity.upperBound
+            : max(0.8 * defaults.lateralVelocity.upperBound, 2 * planarTolerance)
+        let yaw = commands.yawRate.upperBound > 0 ? 0.8 * commands.yawRate.upperBound
+            : max(0.8 * defaults.yawRate.upperBound, 2 * yawTolerance)
         let scales = ScoreScales(planarVelocity: planarTolerance, yawRate: yawTolerance)
         let nominalSurvival = 0.85, robustSurvival = 0.75
         let f = EvaluationFormat.number

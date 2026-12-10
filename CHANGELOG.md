@@ -3,7 +3,20 @@
 Newest first. Each entry is also published as a GitHub release. Versions before 1.0 are development snapshots:
 they build and pass their tests, but no training run has yet produced a policy that passes evaluation.
 
-## Unreleased
+## 0.1.0-alpha.6 — 2026-12-11
+
+### Studio training and policy export
+
+- Train now starts a native configuration, migrates unstarted legacy drafts, and resumes a stopped run from its checkpoint. Pause and Resume also work over a live trainer connection.
+- Evaluate reads checkpoints written by the production trainer, uses the trained character and simulation settings, and saves a scenario report and indexed replay.
+- Export honors the chosen checkpoint, precision, batch and destination, evaluates the exported Core ML model, and publishes the combined validation result after both checks finish.
+- Walking and turning scenarios challenge omitted command directions. A forward-only policy must demonstrate a real turn to pass the turn scenario.
+
+### Verified in the release app
+
+- Started a run, paused it, resumed live training, stopped at update 50, restored the checkpoint, and stopped again at update 88.
+- The app displayed a 16-scenario report and a 6,832-frame replay. The exported 16-bit model had a maximum parity error of 0.005508 against its 0.02 tolerance. Its policy failed locomotion evaluation.
+- Added regression coverage for the native checkpoint reader, run settings, control transport, evaluation and export. The short workflow run establishes app operation. Learned locomotion is measured separately.
 
 ### New
 

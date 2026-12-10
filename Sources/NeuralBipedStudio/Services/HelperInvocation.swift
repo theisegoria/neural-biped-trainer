@@ -27,7 +27,7 @@ struct ExportOptions: Codable, Sendable, Equatable {
 /// the helper's commands change.
 enum HelperInvocation: Sendable, Equatable {
     /// Train, or resume, the run in a run folder.
-    case train(run: URL)
+    case train(run: URL, resume: Bool = false)
     /// Run the evaluation suite on a run's best checkpoint.
     case evaluate(run: URL)
     /// Write a policy bundle from a run's checkpoint to `destination`.
@@ -35,14 +35,14 @@ enum HelperInvocation: Sendable, Equatable {
 
     var run: URL {
         switch self {
-        case .train(let run), .evaluate(let run), .export(let run, _, _): run
+        case .train(let run, _), .evaluate(let run), .export(let run, _, _): run
         }
     }
 
     var arguments: [String] {
         switch self {
-        case .train(let run):
-            ["train", "--run", run.path]
+        case .train(let run, let resume):
+            ["train", "--run", run.path, resume ? "--resume" : "--draft"]
         case .evaluate(let run):
             ["evaluate", "--run", run.path]
         case .export(let run, let destination, let options):

@@ -542,7 +542,7 @@ final class RunLoop {
             try store.saveBest(currentCheckpoint(healthy: progress.healthy))
         }
         if final {
-            if report.passed {
+            if report.passed && configuration.budget.stopOnPass != false {
                 return try finish(.passed, state: .finished, message: "Passed evaluation at update \(progress.updatesPerformed).")
             }
             let decision = supervisor.observeEvaluation(score: score, best: bestFinal)

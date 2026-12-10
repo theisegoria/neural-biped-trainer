@@ -67,6 +67,10 @@ extension StudioModel {
             case .resume(let url):
                 run = url
             case .newRun(let project, let settings):
+                guard !settings.hasErrors else {
+                    report(StudioAlert(message: "Training could not start.", recovery: "Fix the settings marked in Setup first."))
+                    return
+                }
                 let result = await Task.detached { Result { try RunFolders.createRun(in: project, settings: settings) } }.value
                 switch result {
                 case .success(let url): run = url
@@ -75,11 +79,21 @@ extension StudioModel {
                     return
                 }
             }
-            do throws(HelperError) {
-                try await helper.start(.train(run: run))
+            do {
+                // Wait for debounced editor writes before reading the configuration for launch.
+                await settingsSave?.value
+                let hasCheckpoint = ((try? FileManager.default.contentsOfDirectory(atPath:
+                    RunLayout.url(RunLayout.checkpoints, in: run).path)) ?? []).contains { $0.hasSuffix(".nbcheckpoint") }
+                if !hasCheckpoint {
+                    if let editor = editable, editor.target == .draftRun(run), editor.settings.hasErrors {
+                        throw BipedError("Fix the settings marked in Setup first.")
+                    }
+                    try RunConfigurationMapping.prepareDraft(in: run)
+                }
+                try await helper.start(.train(run: run, resume: hasCheckpoint))
                 started = run
             } catch {
-                report(error)
+                report(StudioAlert(message: "Training could not start.", recovery: error.localizedDescription))
             }
         }
         guard let started else { return nil }
@@ -92,7 +106,11 @@ extension StudioModel {
     // MARK: Control
 
     func pause() { control(.pause) }
-    func resume() { control(.resume) }
+    func resume() {
+        guard availability(.resume).isEnabled else { return }
+        if session?.displayState == .paused { control(.resume) }
+        else { train() }
+    }
     func stop() { control(.stop) }
 
     /// Evaluate now: asks a live helper, or launches an evaluation of a finished run's best checkpoint.

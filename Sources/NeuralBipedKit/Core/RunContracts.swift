@@ -33,7 +33,8 @@ public enum RunLayout {
     /// they are in a short temporary folder named from a stable hash of the run folder's path.
     public static func socketDirectory(for run: URL) -> URL {
         var hash: UInt64 = 0xCBF2_9CE4_8422_2325
-        for byte in run.standardizedFileURL.path.utf8 { hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01B3 }
+        let canonical = run.resolvingSymlinksInPath().standardizedFileURL
+        for byte in canonical.path.utf8 { hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01B3 }
         return URL(fileURLWithPath: "/tmp", isDirectory: true)
             .appendingPathComponent("nbs-" + String(hash, radix: 16), isDirectory: true)
     }

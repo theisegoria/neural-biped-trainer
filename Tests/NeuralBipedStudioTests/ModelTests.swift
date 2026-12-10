@@ -14,7 +14,7 @@ struct CommandAvailabilityTests {
     @Test("Every display state, reachable and with a checkpoint", arguments: RunDisplayState.allCases)
     func everyState(_ state: RunDisplayState) {
         let expected: Set<RunCommand> = switch state {
-        case .draft, .finished, .failed, .stopped, .interrupted: [.train, .evaluate, .export]
+        case .draft, .finished, .failed, .stopped, .interrupted: [.evaluate, .export]
         case .preparing: [.pause, .stop, .export]
         case .training: [.pause, .stop, .evaluate, .export]
         case .evaluating: [.pause, .stop, .export]
@@ -27,6 +27,13 @@ struct CommandAvailabilityTests {
     func noCheckpointUnreachable(_ state: RunDisplayState) {
         let result = enabled(.run(state: state, helperReachable: false, hasCheckpoint: false))
         #expect(result == (state.isLive ? [] : [.train]))
+    }
+
+    @Test("Stopped, interrupted and failed runs resume checkpoints only without a live helper",
+          arguments: [RunDisplayState.stopped, .interrupted, .failed])
+    func resumeCheckpoint(_ state: RunDisplayState) {
+        #expect(enabled(.run(state: state, helperReachable: false, hasCheckpoint: true)).contains(.resume))
+        #expect(!enabled(.run(state: state, helperReachable: true, hasCheckpoint: true)).contains(.resume))
     }
 
     @Test("Nothing, several, project and busy selections, with reasons")
@@ -103,7 +110,6 @@ struct MappingRoundTripTests {
         defer { folder.cleanUp() }
         var settings = StudioRunSettings()
         settings.task.command = .velocityTracking
-        settings.task.terrain = .rough
         settings.optimizer.learningRate = 1.25e-4
         settings.budget.environmentCount = 128
         settings.seed = 987_654_321

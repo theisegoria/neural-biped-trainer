@@ -15,7 +15,7 @@ struct HelperClientTests {
         var events = client.events.makeAsyncIterator()
 
         try await client.start(.train(run: run))
-        #expect(launcher.launches.first?.arguments == ["train", "--run", run.path])
+        #expect(launcher.launches.first?.arguments == ["train", "--run", run.path, "--draft"])
         #expect(launcher.launches.first?.executable == executable)
         #expect(await client.isRunning(run))
         let launched = await events.next()
@@ -90,6 +90,30 @@ struct HelperClientTests {
         try await client.send(.push(x: 40, y: 0, z: 0), to: run)
         let decoded = try server.received.map { try FormatsJSON.decoder().decode(RunControlCommand.self, from: $0) }
         #expect(decoded == [.pause, .push(x: 40, y: 0, z: 0)])
+    }
+
+    @Test("The native helper control server accepts Studio pause, resume and stop commands")
+    func nativeControlServer() async throws {
+        let path = shortSocketPath("native-control.sock")
+        let server = try ControlServer(url: URL(fileURLWithPath: path)) { command in
+            switch command {
+            case .pause, .resume, .stop: RunControlReply(accepted: true)
+            default: RunControlReply(accepted: false, message: "Unexpected command")
+            }
+        }
+        defer { server.stop() }
+        let launcher = FakeLauncher()
+        let client = HelperClient(executable: { [executable] in executable }, launcher: launcher,
+                                  socketPath: { _ in path }, timeout: 2)
+        #expect(await client.isReachable(run))
+        for command: RunControlCommand in [.pause, .resume, .stop] {
+            #expect(try await client.send(command, to: run).accepted)
+        }
+        await #expect(throws: HelperError.rejected("A helper is already running for this run.")) {
+            try await client.start(.train(run: run))
+        }
+        #expect(launcher.launches.isEmpty)
+        await client.disconnect(run)
     }
 
     @Test("A declined command throws rejected with the helper's reason")

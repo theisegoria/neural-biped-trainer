@@ -22,6 +22,7 @@ enum RunSessionEvent: Sendable, Equatable {
     /// A helper answers on this run's control socket. Set by the app model.
     var isHelperReachable = false
 
+    @ObservationIgnored private let helperReachability: (@Sendable (URL) async -> Bool)?
     @ObservationIgnored private let tailer: RunTailer
     @ObservationIgnored private var watcher: FolderWatcher?
     @ObservationIgnored private var pending: Task<Void, Never>?
@@ -30,12 +31,15 @@ enum RunSessionEvent: Sendable, Equatable {
     @ObservationIgnored private var staleCheck: Task<Void, Never>?
     @ObservationIgnored var onEvent: ((RunSessionEvent) -> Void)?
 
-    init(url: URL, chartBuckets: Int = 240) {
+    init(url: URL, chartBuckets: Int = 240, helperReachability: (@Sendable (URL) async -> Bool)? = nil) {
+        self.helperReachability = helperReachability
         self.url = url
         tailer = RunTailer(run: url, chartBuckets: chartBuckets)
     }
 
-    var displayState: RunDisplayState { snapshot.displayState }
+    var displayState: RunDisplayState {
+        RunDisplayState(status: snapshot.status, statusAge: isHelperReachable ? nil : snapshot.statusAge)
+    }
     var status: RunStatus? { snapshot.status }
     var name: String { url.lastPathComponent }
 
@@ -71,6 +75,7 @@ enum RunSessionEvent: Sendable, Equatable {
         repeat {
             readAgain = false
             let next = await tailer.poll()
+            if let helperReachability { isHelperReachable = await helperReachability(url) }
             apply(next)
         } while readAgain
         reading = false
@@ -95,7 +100,7 @@ enum RunSessionEvent: Sendable, Equatable {
     /// A live run's status goes stale without any file event when the helper dies: look again now and then.
     private func scheduleStaleCheck() {
         staleCheck?.cancel()
-        guard displayState.isLive else { return }
+        guard RunDisplayState(status: status, statusAge: nil).isLive else { return }
         staleCheck = Task {
             try? await Task.sleep(for: .seconds(RunDisplayState.staleAfter / 2))
             guard !Task.isCancelled else { return }
@@ -110,8 +115,10 @@ enum RunSessionEvent: Sendable, Equatable {
         guard next != previous else { return }
         snapshot = next
         guard wasLoaded, let onEvent else { return }
-        if previous.displayState != next.displayState {
-            onEvent(.stateChanged(from: previous.displayState, to: next.displayState))
+        let previousState = RunDisplayState(status: previous.status, statusAge: isHelperReachable ? nil : previous.statusAge)
+        let nextState = displayState
+        if previousState != nextState {
+            onEvent(.stateChanged(from: previousState, to: nextState))
         }
         if next.interventions.count > previous.interventions.count, next.interventions.starts(with: previous.interventions) {
             next.interventions[previous.interventions.count...].forEach { onEvent(.intervention($0)) }

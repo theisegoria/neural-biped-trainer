@@ -18,6 +18,71 @@ import Testing
         }
     }
 
+    @Test func nativeTrainingCheckpointsLoadTheirPolicyAndNormalizer() throws {
+        let folder = try EvaluationTesting.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let checkpoints = RunLayout.url(RunLayout.checkpoints, in: folder)
+        try FileManager.default.createDirectory(at: checkpoints, withIntermediateDirectories: true)
+        var original = TrainingCheckpointTests.checkpoint(update: 7)
+        original.trainer.configuration.observationClip = 3.25
+        let latestURL = checkpoints.appendingPathComponent("latest.nbcheckpoint")
+        try original.write(to: latestURL)
+        let loaded = try PolicyLoader.load(latestURL)
+        #expect(loaded.policy.actor == original.trainer.parameters.actor)
+        #expect(loaded.policy.logStd == original.trainer.parameters.logStd)
+        #expect(loaded.policy.observationNormalizer == original.trainer.observationNormalizer.state(clip: 3.25))
+        #expect(try PolicyLoader.load(folder).policy == loaded.policy)
+        #expect(try PolicyLoader.load(latestURL, prefix: "policy").policy == loaded.policy)
+        #expect(throws: BipedError.self) { try PolicyLoader.load(latestURL, prefix: "elsewhere") }
+        let best = TrainingCheckpointTests.checkpoint(update: 3, seed: 19)
+        try best.write(to: checkpoints.appendingPathComponent("best.nbcheckpoint"))
+        #expect(try PolicyLoader.load(folder).policy.actor == best.trainer.parameters.actor)
+        #expect(try PolicyLoader.load(latestURL).policy.actor == original.trainer.parameters.actor)
+    }
+
+    @Test func runContextPreservesTrainingSettingsAndSelectsExactCheckpoint() throws {
+        let f = try Fixture()
+        defer { try? FileManager.default.removeItem(at: f.folder) }
+        let run = f.folder.appendingPathComponent("run")
+        let checkpoints = RunLayout.url(RunLayout.checkpoints, in: run)
+        try FileManager.default.createDirectory(at: checkpoints, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: f.characterURL, to: run.appendingPathComponent("character.json"))
+        var configuration = try RunConfiguration.defaults(character: .file(path: "character.json"),
+                                                           environmentCount: 1, relativeTo: run)
+        configuration.simulation.timestep = 0.004
+        configuration.environment.actionScale = 0.23
+        configuration.evaluation.suite = EvaluationSuite.naturalLocomotionName
+        try configuration.write(to: RunLayout.url(RunLayout.configuration, in: run))
+        let latest = try EvaluationTesting.constantPolicy(StableBox.character(), action: 0.1)
+        try EvaluationTesting.writeCheckpoint(latest, to: checkpoints.appendingPathComponent("latest.nbcheckpoint"))
+        let options: Set<String> = ["run", "checkpoint", "character", "policy", "environment", "prefix"]
+        func arguments(_ selection: String) throws -> CommandArguments {
+            try CommandArguments(["--run", run.path, "--checkpoint", selection], command: "evaluate", options: options, flags: [])
+        }
+        let context = try CommandHelpers.policyContext(arguments("latest"))
+        #expect(context.loaded.policy == latest)
+        #expect(try PolicyLoader.load(run).policy == latest)
+        #expect(context.character.simulation == configuration.simulation)
+        #expect(context.character.environment == configuration.environment)
+        #expect(context.suite == EvaluationSuite.naturalLocomotionName)
+        #expect(throws: BipedError.self) { try CommandHelpers.policyContext(arguments("best")) }
+        try FileManager.default.copyItem(at: f.checkpointURL, to: checkpoints.appendingPathComponent("best.nbcheckpoint"))
+        #expect(try CommandHelpers.policyContext(arguments("best")).loaded.policy != latest)
+        #expect(try PolicyLoader.load(run).policy == CommandHelpers.policyContext(arguments("best")).loaded.policy)
+        let output = CommandOutput()
+        _ = try NeuralBipedCommands.evaluate(["--run", run.path, "--checkpoint", "best", "--suite", "locomotion",
+                                               "--stage", "stand", "--episodes", "1"], output: output)
+        let reports = try FileManager.default.contentsOfDirectory(atPath: RunLayout.url(RunLayout.evaluations, in: run).path)
+        #expect(reports.contains("latest.json"))
+        #expect(reports.filter { $0.hasPrefix("manual-") }.count == 1)
+        #expect(output.text.contains("Report written to"))
+        let recordingURL = RunLayout.url(RunLayout.recording, in: run)
+        #expect(FileManager.default.fileExists(atPath: recordingURL.path))
+        let index = try FormatsJSON.read(RecordingIndex.self, from: recordingURL.appendingPathExtension("index.json"))
+        #expect(index.segments.map(\.scenario) == ["stand"])
+        #expect(index.segments.first?.packetCount ?? 0 > 0)
+    }
+
     @Test func evaluatePassesStandAndWritesTheReport() throws {
         let f = try Fixture()
         defer { try? FileManager.default.removeItem(at: f.folder) }
@@ -79,6 +144,38 @@ import Testing
         #expect(loaded.prefix == "train.policy" && loaded.policy == policy && loaded.source == .checkpoint)
     }
 
+    @Test func exportDoesNotPublishParityPassBeforeEvaluationAndClearsFailedRetries() async throws {
+        let f = try Fixture()
+        defer { try? FileManager.default.removeItem(at: f.folder) }
+        let folder = f.folder.appendingPathComponent("export")
+        let loaded = try PolicyLoader.load(f.checkpointURL)
+        let character = try StableBox.character()
+        let manifest = try NeuralBipedCommands.manifest(for: loaded, character: character, precision: .float32,
+                                                       batch: .fixed(1))
+        let bundle = try PolicyBundle.write(loaded.policy, manifest: manifest, to: folder)
+        // The public parity API retains its documented behavior.
+        let parity = try await bundle.validate(computeUnits: .cpuOnly)
+        #expect(parity.passed)
+        #expect(try bundle.validationReport()?.passed == true)
+        do {
+            _ = try await NeuralBipedCommands.validateExport(bundle) {
+                #expect(try bundle.validationReport() == nil, "parity must remain unpublished while motion is pending")
+                throw BipedError("Injected motion evaluation failure")
+            }
+            Issue.record("Expected evaluation failure")
+        } catch let error as BipedError {
+            #expect(error.message == "Injected motion evaluation failure")
+        }
+        #expect(try bundle.validationReport() == nil)
+        // Even an early retry error (before loading the input) clears an old success.
+        _ = try await bundle.validate(computeUnits: .cpuOnly)
+        #expect(throws: BipedError.self) {
+            try NeuralBipedCommands.export(["--policy", f.folder.appendingPathComponent("missing").path,
+                                             "--out", folder.path], output: CommandOutput())
+        }
+        #expect(try bundle.validationReport() == nil)
+    }
+
     @Test func exportRefusesAFailingPolicyThenKeepsItWithAllowFailing() throws {
         let f = try Fixture()
         defer { try? FileManager.default.removeItem(at: f.folder) }
@@ -97,7 +194,13 @@ import Testing
         #expect(evaluation.scenarios.first { $0.name == "stand" }?.passed == true, "stand passes through Core ML too")
 
         let kept = CommandOutput()
-        #expect(try NeuralBipedCommands.export(base + ["--allow-failing", "--json"], output: kept) == 0)
+        let guiOptions = ["--policy", f.checkpointURL.path, "--character", f.characterURL.path,
+                          "--output", bundle.path, "--precision", "float32", "--batch", "flexible", "--episodes", "1",
+                          "--suite", "locomotion", "--allow-failing", "--json"]
+        #expect(try NeuralBipedCommands.export(guiOptions, output: kept) == 0)
+        let exported = try PolicyBundle.read(from: bundle)
+        #expect(exported.manifest.coreMLBatch == .flexible(maximum: nil))
+        #expect(exported.manifest.provenance["evaluationSuite"] == EvaluationSuite.locomotionName)
         let summary = try JSONDecoder().decode(ExportSummaryProbe.self, from: Data(kept.text.utf8))
         #expect(summary.allowedFailing && !summary.passed)
         #expect(try PolicyBundle.read(from: bundle).policy == EvaluationTesting.constantPolicy(StableBox.character()))

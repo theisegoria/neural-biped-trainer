@@ -76,6 +76,8 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
     var errors: [StudioAlert] = []
     /// A command is on its way to the helper for the open run.
     var isBusy = false
+    var processingRuns = Set<URL>()
+    var exportRevision: [URL: Int] = [:]
     /// The pre-flight sheet, while it is up.
     var preflight: PreflightRequest?
     /// The new-project sheet, while it is up.
@@ -162,10 +164,20 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
             selectionKind = .nothing
         }
         let draftErrors = editable.map { $0.target.isEditable && $0.settings.hasErrors } ?? false
-        return RunCommandContext(selection: selectionKind, isBusy: isBusy, settingsHaveErrors: draftErrors)
+        return RunCommandContext(selection: selectionKind, isBusy: isBusy || (currentRun.map { processingRuns.contains($0.url) } ?? false), settingsHaveErrors: draftErrors)
     }
 
-    func availability(_ command: RunCommand) -> CommandAvailability { commandContext.availability(command) }
+    func availability(_ command: RunCommand) -> CommandAvailability {
+        if command == .train || command == .resume {
+            if currentRun != nil, session?.isLoaded != true || session?.settings == nil {
+                return .disabled("Wait for readable run settings before starting training.")
+            }
+            if currentRun == nil, currentProject != nil, editable == nil {
+                return .disabled("Wait for the project settings to load.")
+            }
+        }
+        return commandContext.availability(command)
+    }
 
     private func selectionChanged() {
         let run = currentRun
@@ -183,7 +195,8 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
         stage.header = nil
         stage.frame = nil
         guard let run else { return }
-        let session = RunSession(url: run.url)
+        let helper = self.helper
+        let session = RunSession(url: run.url, helperReachability: { await helper.isReachable($0) })
         session.onEvent = { [weak self, weak session] event in
             guard let self, let session else { return }
             self.handle(event, in: session)
@@ -199,7 +212,7 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
 
     /// Live runs show the viewer socket; others replay their recording.
     func connectStage(to session: RunSession) async {
-        session.isHelperReachable = session.displayState.isLive ? await helper.isReachable(session.url) : false
+        session.isHelperReachable = await helper.isReachable(session.url)
         guard self.session === session else { return }
         if session.displayState.isLive {
             stageSource = .live

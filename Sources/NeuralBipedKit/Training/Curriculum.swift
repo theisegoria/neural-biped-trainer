@@ -92,6 +92,8 @@ public struct TrainingThresholds: Codable, Sendable, Equatable {
 
 /// When a stage is passed.
 public struct PromotionRule: Codable, Sendable, Equatable {
+    /// Fraction of stage scenarios required for promotion; nil requires the whole stage to pass.
+    public var minimumScore: Double?
     /// Evaluations of the stage's scenarios that must pass in a row.
     public var consecutivePasses: Int
     /// Used only when the run has no evaluator.
@@ -186,6 +188,9 @@ public struct CurriculumStage: Codable, Sendable, Equatable {
             if last && (a.start != 0 || a.end != 0) {
                 error("\(field).assist", "the final stage must have no assist, so the policy is trained for how it is evaluated.",
                       fix: "Set its assist to start 0, end 0, or add an unassisted final stage.")
+            }
+            if let score = stage.promotion.minimumScore, !(0...1).contains(score) {
+                error("\(field).promotion.minimumScore", "must lie in 0...1.")
             }
             if stage.promotion.consecutivePasses < 1 { error("\(field).promotion.consecutivePasses", "must be at least 1.") }
             if let demotion = stage.demotion {
@@ -286,7 +291,7 @@ public struct Curriculum: Sendable, Equatable {
     public mutating func observe(evaluation report: EvaluationReport) -> CurriculumEvent? {
         let score = Self.score(report)
         anneal(competence: score)
-        if report.passed {
+        if report.passed || (!isFinalStage && stage.promotion.minimumScore.map { score >= $0 } == true) {
             state.consecutivePasses += 1
             state.consecutiveFailures = 0
         } else {

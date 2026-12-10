@@ -23,6 +23,16 @@ import Testing
         c.observe(meanEpisodeLength: length, meanReturn: meanReturn)
     }
 
+    @Test func configuredPromotionScoreStillRequiresConsecutiveEvaluations() {
+        var stages = Self.stages
+        stages[0].promotion.minimumScore = 0.75
+        var c = Curriculum(stages: stages)
+        #expect(evaluate(&c, 3, of: 4) == nil)
+        #expect(evaluate(&c, 2, of: 4) == nil)
+        #expect(evaluate(&c, 3, of: 4) == nil)
+        #expect(evaluate(&c, 3, of: 4) == .promoted(from: "stand", to: "walk", byFallback: false))
+    }
+
     @Test func promotionNeedsConsecutivePassesAndAssistAnnealsDownOnly() {
         var c = Curriculum(stages: Self.stages)
         #expect(c.assistStrength == 1)

@@ -8,7 +8,9 @@ extension NeuralBipedCommands {
     static let exportUsage = """
         usage: neural-biped export --policy <checkpoint | .nbpolicy | run folder> --character <name | file> --out <folder>
                                    [--float16] [--batch N,...] [--allow-failing] [--json] [--threads N] [--episodes N]
-                                   [--prefix NAME] [--environment FILE]
+                                   [--prefix NAME] [--environment FILE] [--suite NAME]
+          Or use --run FOLDER [--checkpoint best | latest] --output FOLDER
+          with --precision float16 | float32 and --batch 1 | flexible.
         """
 
     /// What `export` did.
@@ -29,38 +31,46 @@ extension NeuralBipedCommands {
         if arguments.contains("--help") { output.line(exportUsage); return 0 }
         let args = try CommandArguments(arguments, command: "export",
                                         options: ["policy", "character", "out", "batch", "threads", "episodes", "prefix",
-                                                  "environment"],
+                                                  "environment", "run", "checkpoint", "output", "precision", "suite"],
                                         flags: ["float16", "allow-failing", "json"])
         try args.noPositionals()
-        let policyURL = CommandHelpers.url(try args.required("policy", "checkpoint"))
-        let folder = CommandHelpers.url(try args.required("out", "folder"))
-        let loaded = try PolicyLoader.load(policyURL, prefix: args.value("prefix"))
-        let character = try resolveCharacter(args.value("character"), manifest: loaded.manifest,
-                                             environment: CommandHelpers.environment(args.value("environment"), policyURL: policyURL))
-        let evaluator = try makeEvaluator(character, args: args, recording: nil)
+        guard args.value("out") == nil || args.value("output") == nil else {
+            throw BipedError("Use either --out or --output, not both.")
+        }
+        let folder = CommandHelpers.url(try args.value("output") ?? args.required("out", "folder"))
+        // An unsuccessful retry must not leave the previous run's green verdict behind.
+        try clearExportVerdict(in: folder)
+        let context = try CommandHelpers.policyContext(args)
+        let loaded = context.loaded, character = context.character
+        let evaluator = try makeEvaluator(character, args: args, recording: nil, defaultSuite: context.suite)
         let episodes = evaluator.suite.scenarios.map(\.episodes).max() ?? 8
         let batch: CoreMLPolicyExporter.BatchDimension
-        if let sizes = try args.integerList("batch") {
+        if args.value("batch") == "flexible" {
+            batch = .flexible(maximum: nil)
+        } else if let sizes = try args.integerList("batch") {
             batch = sizes.count == 1 ? .fixed(sizes[0]) : .enumerated(Array(Set(sizes)).sorted())
         } else {
             batch = .enumerated(Array(Set([1, episodes])).sorted())
         }
-        let manifest = try manifest(for: loaded, character: character, precision: args.flag("float16") ? .float16 : .float32,
-                                    batch: batch)
+        let precisionText = args.value("precision") ?? (args.flag("float16") ? "float16" : "float32")
+        guard let precision = CoreMLPolicyExporter.Precision(rawValue: precisionText) else {
+            throw BipedError("--precision must be float16 or float32.")
+        }
+        guard !args.flag("float16") || precision == .float16 else {
+            throw BipedError("--float16 conflicts with --precision float32.")
+        }
+        var manifest = try manifest(for: loaded, character: character, precision: precision, batch: batch)
+        manifest.provenance["evaluationSuite"] = evaluator.suite.name
         let bundle = try PolicyBundle.write(loaded.policy, manifest: manifest, to: folder)
         let packageURL = folder.appendingPathComponent(PolicyBundle.coreMLName)
         let (validation, evaluation) = try runBlocking {
-            let validation = try await bundle.validate(computeUnits: .cpuOnly)
-            let evaluation = try await evaluator.runCoreML(packageURL: packageURL, batch: batch, computeUnits: .cpuOnly)
-            return (validation, evaluation)
+            try await validateExport(bundle) {
+                try await evaluator.runCoreML(packageURL: packageURL, batch: batch, computeUnits: .cpuOnly)
+            }
         }
-        try CommandHelpers.writeJSON(evaluation.report, to: folder.appendingPathComponent(bundleEvaluationName))
         let passed = validation.passed && evaluation.passed
         var recorded = validation
-        if !passed {
-            recorded.passed = false
-            try CommandHelpers.writeJSON(recorded, to: folder.appendingPathComponent(PolicyBundle.validationName))
-        }
+        recorded.passed = passed
         let allowed = !passed && args.flag("allow-failing")
         let summary = ExportSummary(bundle: folder.path, validation: recorded, evaluation: evaluation, passed: passed,
                                     allowedFailing: allowed)
@@ -83,6 +93,27 @@ extension NeuralBipedCommands {
             }
         }
         return passed || allowed ? 0 : 1
+    }
+
+    static func clearExportVerdict(in folder: URL) throws {
+        for name in [PolicyBundle.validationName, bundleEvaluationName] {
+            let file = folder.appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+        }
+    }
+
+    /// Publish the combined verdict last, in one atomic JSON write. A parity-only pass is never visible.
+    static func validateExport(_ bundle: PolicyBundle,
+                               evaluation: @Sendable () async throws -> EvaluationRun) async throws
+        -> (PolicyValidationReport, EvaluationRun) {
+        try clearExportVerdict(in: bundle.url)
+        let parity = try await bundle.validationResult(computeUnits: .cpuOnly)
+        let result = try await evaluation()
+        try CommandHelpers.writeJSON(result.report, to: bundle.url.appendingPathComponent(bundleEvaluationName))
+        var final = parity
+        final.passed = parity.passed && result.passed
+        try CommandHelpers.writeJSON(final, to: bundle.url.appendingPathComponent(PolicyBundle.validationName))
+        return (parity, result)
     }
 
     /// The manifest for a policy exported for `character`.

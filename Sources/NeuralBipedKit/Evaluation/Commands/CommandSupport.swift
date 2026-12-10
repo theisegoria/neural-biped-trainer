@@ -137,6 +137,51 @@ enum CommandHelpers {
         URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
     }
 
+    /// Resolve the exact trained character and physics for both standalone commands.
+    static func policyContext(_ args: CommandArguments) throws
+        -> (loaded: LoadedPolicy, character: EvaluationCharacter, suite: String?, run: URL?) {
+        guard args.value("run") == nil || args.value("policy") == nil else {
+            throw BipedError("Use either --run or --policy, not both.")
+        }
+        let input = try args.value("run") ?? args.required("policy", "checkpoint, bundle or run folder")
+        let inputURL = url(input)
+        var run: URL?
+        var configuration: RunConfiguration?
+        for folder in [inputURL, inputURL.deletingLastPathComponent(), inputURL.deletingLastPathComponent().deletingLastPathComponent()] {
+            let config = RunLayout.url(RunLayout.configuration, in: folder)
+            if FileManager.default.fileExists(atPath: config.path) {
+                configuration = try RunConfiguration.read(from: config)
+                run = folder
+                break
+            }
+        }
+        if args.value("run") != nil && configuration == nil {
+            throw BipedError("The run has no run.json configuration: \(inputURL.path).")
+        }
+        var policyURL = inputURL
+        if let selection = args.value("checkpoint") {
+            guard ["best", "latest"].contains(selection) else {
+                throw BipedError("--checkpoint must be best or latest.")
+            }
+            guard let run, inputURL == run else {
+                throw BipedError("--checkpoint requires a run folder.")
+            }
+            policyURL = RunLayout.url(RunLayout.checkpoints, in: run).appendingPathComponent("\(selection).nbcheckpoint")
+        }
+        let loaded = try PolicyLoader.load(policyURL, prefix: args.value("prefix"))
+        let environment = try args.value("environment").map { try self.environment($0, policyURL: nil) }
+            ?? configuration?.environment ?? self.environment(nil, policyURL: inputURL)
+        let character: EvaluationCharacter
+        if let configuration, args.value("character") == nil {
+            character = try EvaluationCharacter(configuration.character.load(relativeTo: run),
+                                                simulation: configuration.simulation, environment: environment)
+        } else {
+            character = try NeuralBipedCommands.resolveCharacter(args.value("character"), manifest: loaded.manifest,
+                                                                 environment: environment)
+        }
+        return (loaded, character, configuration?.evaluation.suite, run)
+    }
+
     /// The environment configuration a policy was trained with: from `--environment` (a `BipedEnvironmentConfiguration`
     /// JSON file, or a run's `run.json` with an `environment` key), else from the run folder holding the policy, else
     /// the default.

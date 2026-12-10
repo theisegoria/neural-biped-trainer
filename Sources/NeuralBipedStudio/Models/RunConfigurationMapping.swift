@@ -1,14 +1,14 @@
 import Foundation
 import NeuralBipedKit
 
-/// The one place that turns `StudioRunSettings` into a run folder's `run.json` and back. When the training helper's
-/// configuration type lands, only this file changes: encode builds that type, decode reads it.
+/// Maps the Studio editor to the native helper configuration, and reads legacy Studio drafts for migration.
 enum RunConfigurationMapping {
-    static let schema = "neural-biped-run-configuration/0-studio"
+    static let schema = RunConfiguration.currentSchema
+    static let legacySchema = "neural-biped-run-configuration/0-studio"
 
-    /// The document written as `run.json`.
+    /// The legacy document read from older Studio drafts.
     struct Document: Codable, Sendable, Equatable {
-        var schema: String = RunConfigurationMapping.schema
+        var schema: String = RunConfigurationMapping.legacySchema
         /// The character to train, by name (the canonical humanoid until character import exists).
         var character: String
         var seed: UInt64
@@ -16,23 +16,164 @@ enum RunConfigurationMapping {
         var createdBy: String
     }
 
-    static let defaultCharacter = "canonical-humanoid"
+    static let defaultCharacter = CharacterRegistry.defaultName
 
-    /// `run.json`'s bytes for `settings`: sorted-key JSON, so the same settings always give the same file.
+    /// Native helper configuration, with the editor values alongside it for lossless draft editing.
     static func encode(_ settings: StudioRunSettings, character: String = defaultCharacter) throws -> Data {
-        let document = Document(character: character, seed: settings.seed, settings: settings,
-                                createdBy: "Neural Biped Studio \(NeuralBipedKit.version)")
-        var data = try FormatsJSON.prettyEncoder().encode(document)
+        let native = try configuration(settings, character: character)
+        var object = try JSONSerialization.jsonObject(with: FormatsJSON.prettyEncoder().encode(native)) as! [String: Any]
+        object["studioSettings"] = try JSONSerialization.jsonObject(with: FormatsJSON.prettyEncoder().encode(settings))
+        var data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         data.append(0x0A)
         return data
     }
 
-    /// The settings in a `run.json`, or nil if it was written in a form this build does not read.
+    static func configuration(_ s: StudioRunSettings, character: String = defaultCharacter) throws -> RunConfiguration {
+        let errors = s.validate().filter { $0.severity == .error }
+        guard errors.isEmpty else { throw BipedError(errors.map(\.message).joined(separator: " ")) }
+        var c = try RunConfiguration.defaults(character: .builtIn(name: character, options: [:]),
+                                              environmentCount: s.budget.environmentCount, seed: s.seed)
+        c.budget.maximumSamples = s.budget.totalSteps
+        c.budget.maximumMinutes = s.budget.timeLimitHours > 0 ? s.budget.timeLimitHours * 60 : nil
+        c.budget.stopOnPass = s.budget.stopOnPass
+        c.environment.episodeSeconds = s.task.episodeSeconds
+        if s.task.command == .forward {
+            c.environment.commands.forwardVelocity = s.task.targetSpeed...s.task.targetSpeed
+            c.environment.commands.lateralVelocity = 0...0
+            c.environment.commands.yawRate = 0...0
+            c.environment.commands.standingProbability = 0
+        } else {
+            c.environment.commands.forwardVelocity = -s.task.targetSpeed...s.task.targetSpeed
+            c.environment.commands.yawRate = -s.task.maxTurnRate...s.task.maxTurnRate
+        }
+        c.environment.rewardWeights[RewardTerm.linearVelocityTracking.rawValue] = s.rewards.forwardVelocity
+        c.environment.rewardWeights[RewardTerm.uprightness.rawValue] = s.rewards.upright
+        c.environment.rewardWeights[RewardTerm.alive.rawValue] = s.rewards.alive
+        c.environment.rewardWeights[RewardTerm.energy.rawValue] = s.rewards.energy
+        c.environment.rewardWeights[RewardTerm.actionRate.rawValue] = s.rewards.actionRate
+        c.environment.rewardWeights[RewardTerm.footSlip.rawValue] = s.rewards.footSlip
+        c.environment.rewardWeights[RewardTerm.jointLimit.rawValue] = s.rewards.jointLimit
+        c.environment.rewardWeights[RewardTerm.feetAirTime.rawValue] = s.rewards.feetAirTime
+        c.environment.randomization.massScale = (1 - s.randomization.massScale)...(1 + s.randomization.massScale)
+        c.environment.randomization.stiffnessScale = (1 - s.randomization.motorStrength)...(1 + s.randomization.motorStrength)
+        c.environment.randomization.frictionScale = s.randomization.frictionLow...max(s.randomization.frictionLow, s.randomization.frictionHigh)
+        c.environment.pushes.forceNewtons = 0...max(0, s.randomization.pushForce)
+        c.environment.pushes.intervalSeconds = s.randomization.pushInterval...s.randomization.pushInterval
+        c.environment.observation.gravityNoise = s.randomization.observationNoise
+        c.environment.observation.linearVelocityNoise = s.randomization.observationNoise
+        c.environment.observation.angularVelocityNoise = s.randomization.observationNoise
+        c.environment.observation.heightNoise = s.randomization.observationNoise
+        c.environment.observation.jointPositionNoise = s.randomization.observationNoise
+        c.environment.observation.jointVelocityNoise = s.randomization.observationNoise
+        c.ppo.stepsPerRollout = s.budget.horizon
+        c.ppo.epochs = s.optimizer.epochs
+        c.ppo.minibatchCount = s.optimizer.minibatches
+        c.ppo.initialLearningRate = Float(s.optimizer.learningRate)
+        c.ppo.minimumLearningRate = s.optimizer.adaptiveLearningRate ? min(1e-6, c.ppo.initialLearningRate) : c.ppo.initialLearningRate
+        c.ppo.maximumLearningRate = s.optimizer.adaptiveLearningRate ? max(1e-2, c.ppo.initialLearningRate) : c.ppo.initialLearningRate
+        c.ppo.targetKL = Float(s.optimizer.targetKL)
+        c.ppo.clipRange = Float(s.optimizer.clipRange)
+        c.ppo.gamma = Float(s.optimizer.discount)
+        c.ppo.lambda = Float(s.optimizer.gaeLambda)
+        c.ppo.network.actorHidden = Array(repeating: s.optimizer.hiddenWidth, count: max(0, s.optimizer.hiddenLayers))
+        c.ppo.network.criticHidden = c.ppo.network.actorHidden
+        let episodeSteps = s.task.episodeSeconds / (c.simulation.timestep * Double(c.environment.controlDecimation))
+        c.curriculum = CurriculumStage.locomotionDefaults(environment: c.environment, episodeSteps: episodeSteps)
+        c.curriculum[0].assist = AssistSchedule(start: s.curriculum.initialAssist, end: min(0.3, s.curriculum.initialAssist))
+        c.curriculum[1].assist = AssistSchedule(start: min(0.3, s.curriculum.initialAssist), end: 0)
+        for i in c.curriculum.indices.dropLast() { c.curriculum[i].promotion.minimumScore = s.curriculum.promotionScore }
+        return c
+    }
+
     static func decode(_ data: Data) -> StudioRunSettings? {
-        guard let document = try? FormatsJSON.decoder().decode(Document.self, from: data), document.schema == schema else { return nil }
-        var settings = document.settings
-        settings.seed = document.seed
-        return settings
+        if let document = try? FormatsJSON.decoder().decode(Document.self, from: data), document.schema == legacySchema {
+            var settings = document.settings
+            settings.seed = document.seed
+            return settings
+        }
+        guard let native = try? FormatsJSON.decoder().decode(RunConfiguration.self, from: data), native.schema == schema else { return nil }
+        if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let editor = object["studioSettings"],
+           let bytes = try? JSONSerialization.data(withJSONObject: editor),
+           let settings = try? FormatsJSON.decoder().decode(StudioRunSettings.self, from: bytes) { return settings }
+        return settings(from: native)
+    }
+
+    /// Native runs remain unchanged when started or resumed; this projection is for display and duplication.
+    static func settings(from c: RunConfiguration) -> StudioRunSettings {
+        var s = StudioRunSettings()
+        s.seed = c.seed
+        s.budget.environmentCount = c.environmentCount
+        s.budget.horizon = c.ppo.stepsPerRollout
+        s.budget.totalSteps = c.budget.maximumSamples ?? 100_000_000
+        s.budget.timeLimitHours = (c.budget.maximumMinutes ?? 0) / 60
+        s.budget.stopOnPass = c.budget.stopOnPass != false
+        s.task.episodeSeconds = c.environment.episodeSeconds
+        s.task.targetSpeed = c.environment.commands.forwardVelocity.upperBound
+        s.task.command = c.environment.commands.forwardVelocity.lowerBound == c.environment.commands.forwardVelocity.upperBound ? .forward : .velocityTracking
+        s.task.maxTurnRate = c.environment.commands.yawRate.upperBound
+        s.optimizer.learningRate = Double(c.ppo.initialLearningRate)
+        s.optimizer.adaptiveLearningRate = c.ppo.minimumLearningRate != c.ppo.maximumLearningRate
+        s.optimizer.targetKL = Double(c.ppo.targetKL)
+        s.optimizer.clipRange = Double(c.ppo.clipRange)
+        s.optimizer.epochs = c.ppo.epochs
+        s.optimizer.minibatches = c.ppo.minibatchCount
+        s.optimizer.discount = Double(c.ppo.gamma)
+        s.optimizer.gaeLambda = Double(c.ppo.lambda)
+        s.optimizer.hiddenWidth = c.ppo.network.actorHidden.first ?? 256
+        s.optimizer.hiddenLayers = c.ppo.network.actorHidden.count
+        s.curriculum.initialAssist = c.curriculum.first?.assist.start ?? 0
+        s.curriculum.promotionScore = c.curriculum.first?.promotion.minimumScore ?? 1
+        s.rewards.forwardVelocity = c.environment.rewardWeights[RewardTerm.linearVelocityTracking.rawValue] ?? 0
+        s.rewards.upright = c.environment.rewardWeights[RewardTerm.uprightness.rawValue] ?? 0
+        s.rewards.alive = c.environment.rewardWeights[RewardTerm.alive.rawValue] ?? 0
+        s.rewards.energy = c.environment.rewardWeights[RewardTerm.energy.rawValue] ?? 0
+        s.rewards.actionRate = c.environment.rewardWeights[RewardTerm.actionRate.rawValue] ?? 0
+        s.rewards.footSlip = c.environment.rewardWeights[RewardTerm.footSlip.rawValue] ?? 0
+        s.rewards.jointLimit = c.environment.rewardWeights[RewardTerm.jointLimit.rawValue] ?? 0
+        s.rewards.feetAirTime = c.environment.rewardWeights[RewardTerm.feetAirTime.rawValue] ?? 0
+        s.randomization.massScale = c.environment.randomization.massScale.upperBound - 1
+        s.randomization.motorStrength = c.environment.randomization.stiffnessScale.upperBound - 1
+        s.randomization.frictionLow = c.environment.randomization.frictionScale.lowerBound
+        s.randomization.frictionHigh = c.environment.randomization.frictionScale.upperBound
+        s.randomization.pushForce = c.environment.pushes.forceNewtons.upperBound
+        s.randomization.pushInterval = c.environment.pushes.intervalSeconds.lowerBound
+        s.randomization.observationNoise = c.environment.observation.jointPositionNoise
+        return s
+    }
+
+    /// Only old, never-started drafts are migrated. Existing native configurations keep all advanced fields.
+    static func prepareDraft(in run: URL) throws {
+        try TrainingRun.validateDraft(in: run)
+        let file = RunLayout.url(RunLayout.configuration, in: run)
+        let data = try Data(contentsOf: file)
+        if let legacy = try? FormatsJSON.decoder().decode(Document.self, from: data), legacy.schema == legacySchema {
+            guard legacy.character == "canonical-humanoid" || legacy.character == defaultCharacter else {
+                throw BipedError("This legacy draft uses an unknown character.")
+            }
+            var settings = legacy.settings
+            settings.seed = legacy.seed
+            guard !settings.hasErrors else { throw BipedError("Fix the settings marked in Setup first.") }
+            try write(settings, to: run)
+        }
+        let currentData = try Data(contentsOf: file)
+        if let object = try? JSONSerialization.jsonObject(with: currentData) as? [String: Any], object["studioSettings"] != nil,
+           let settings = decode(currentData), settings.hasErrors {
+            throw BipedError("Fix the settings marked in Setup first.")
+        }
+        let native = try RunConfiguration.read(from: file)
+        try native.validate(evaluatorAvailable: native.evaluation.enabled != false)
+    }
+
+    /// Only configurations fully represented by the editor may be rewritten by it.
+    static func isEditableDraft(in run: URL) -> Bool {
+        guard let data = try? Data(contentsOf: RunLayout.url(RunLayout.configuration, in: run)) else { return false }
+        if let legacy = try? FormatsJSON.decoder().decode(Document.self, from: data), legacy.schema == legacySchema {
+            return legacy.character == "canonical-humanoid" || legacy.character == defaultCharacter
+        }
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], object["studioSettings"] != nil,
+              let native = try? FormatsJSON.decoder().decode(RunConfiguration.self, from: data),
+              let settings = decode(data), let rebuilt = try? configuration(settings) else { return false }
+        return native == rebuilt
     }
 
     /// Writes `run.json` into `run`, atomically.

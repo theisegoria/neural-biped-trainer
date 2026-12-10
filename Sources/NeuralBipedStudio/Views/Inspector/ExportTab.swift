@@ -7,8 +7,18 @@ struct ExportInfo: Sendable, Equatable {
     var manifest: PolicyManifest?
     var validation: PolicyValidationReport?
 
-    static func load(from run: URL) -> ExportInfo {
-        let folder = RunLayout.url(RunLayout.export, in: run)
+    static func remember(_ destination: URL, for run: URL) throws {
+        try FormatsJSON.write(destination.path, to: run.appendingPathComponent("studio-export-location.json"))
+    }
+
+    static func location(for run: URL) -> URL {
+        if let path = try? FormatsJSON.read(String.self, from: run.appendingPathComponent("studio-export-location.json")) {
+            return URL(fileURLWithPath: path, isDirectory: true)
+        }
+        return RunLayout.url(RunLayout.export, in: run)
+    }
+
+    static func load(from folder: URL) -> ExportInfo {
         return ExportInfo(manifest: try? FormatsJSON.read(PolicyManifest.self, from: folder.appendingPathComponent(PolicyBundle.manifestName)),
                           validation: try? FormatsJSON.read(PolicyValidationReport.self, from: folder.appendingPathComponent(PolicyBundle.validationName)))
     }
@@ -18,54 +28,63 @@ struct ExportInfo: Sendable, Equatable {
 struct ExportTab: View {
     @Environment(StudioModel.self) private var studio
     @State private var options = ExportOptions()
+    @State private var hasBest = false
     @State private var destination: URL?
     @State private var info = ExportInfo()
 
     var body: some View {
         if let session = studio.session {
             let export = studio.availability(.export)
+            let target = destination ?? RunLayout.url(RunLayout.export, in: session.url)
             Form {
                 Section {
                     Picker("Precision", selection: $options.precision) {
-                        Text("16-bit (Neural Engine)").tag(CoreMLPolicyExporter.Precision.float16)
+                        Text("16-bit").tag(CoreMLPolicyExporter.Precision.float16)
                         Text("32-bit").tag(CoreMLPolicyExporter.Precision.float32)
                     }
                     Picker("Batch", selection: $options.batch) {
                         ForEach(ExportOptions.Batch.allCases) { Text($0.title).tag($0) }
                     }
                     Picker("Checkpoint", selection: $options.useBestCheckpoint) {
-                        Text("Best evaluated").tag(true)
+                        Text("Best evaluated").tag(true).disabled(!hasBest)
                         Text("Latest").tag(false)
                     }
                 } header: {
                     Text("Bundle")
                 } footer: {
-                    Text("The bundle holds the policy as Core ML and ONNX, with a manifest of its observation and action layout. 16-bit runs on the Neural Engine, as a shipped game would run it.")
+                    Text("The bundle holds the policy as Core ML and ONNX, with a manifest of its observation and action layout.")
                 }
                 Section("Destination") {
                     LabeledContent("Folder") {
-                        Text(verbatim: destination.map { $0.path(percentEncoded: false).replacingOccurrences(of: NSHomeDirectory(), with: "~") }
-                             ?? String(localized: "Not chosen"))
+                        Text(verbatim: target.path(percentEncoded: false).replacingOccurrences(of: NSHomeDirectory(), with: "~"))
                             .lineLimit(1).truncationMode(.middle)
-                            .foregroundStyle(destination == nil ? .secondary : .primary)
                     }
                     Button("Choose…") { chooseDestination(run: session.name) }
                 }
                 Section {
-                    Button { if let destination { studio.export(to: destination, options: options) } } label: {
+                    Button { studio.export(to: target, options: options) } label: {
                         Label("Export Policy", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
-                    .disabled(!export.isEnabled || destination == nil)
-                    .help(export.reason ?? (destination == nil ? String(localized: "Choose a destination first") : String(localized: "Write the policy bundle")))
+                    .disabled(!export.isEnabled)
+                    .help(export.reason ?? String(localized: "Write the policy bundle"))
                 }
-                ValidationSection(info: info, hasExport: session.snapshot.hasExport)
+                ValidationSection(info: info, hasExport: info.manifest != nil)
             }
             .formStyle(.grouped)
-            .task(id: "\(session.url.path)-\(session.snapshot.hasExport)") {
+            .task(id: "\(session.url.path)-\(session.snapshot.hasExport)-\(studio.exportRevision[session.url, default: 0])") {
                 let run = session.url
-                info = await Task.detached { ExportInfo.load(from: run) }.value
+                let (folder, latest, bestExists) = await Task.detached {
+                    let folder = ExportInfo.location(for: run)
+                    let store = CheckpointStore(run: run, healthyWindow: 0)
+                    return (folder, ExportInfo.load(from: folder), FileManager.default.fileExists(atPath: store.bestURL.path))
+                }.value
+                guard !Task.isCancelled else { return }
+                hasBest = bestExists
+                if !bestExists { options.useBestCheckpoint = false }
+                destination = folder
+                info = latest
             }
         } else {
             NeedsRunPlaceholder(title: "No Run Selected", symbol: "shippingbox", message: "Select a trained run to export its policy.")

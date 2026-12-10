@@ -36,7 +36,7 @@ struct InspectorView: View {
             case .setup: SetupTab()
             case .training: TrainingTab()
             case .evaluation: EvaluationTab()
-            case .export: ExportTab()
+            case .export: ExportTab().id(studio.session?.url)
             }
         }
     }

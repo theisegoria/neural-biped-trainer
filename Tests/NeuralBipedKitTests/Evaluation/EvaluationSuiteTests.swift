@@ -3,6 +3,50 @@ import Testing
 @testable import NeuralBipedKit
 
 @Suite struct EvaluationSuiteTests {
+    @Test func forwardOnlyTrainingStillChallengesBackwardSidestepAndTurning() throws {
+        let original = try StableBox.character()
+        var environment = original.environment
+        environment.commands.forwardVelocity = 0...1
+        environment.commands.lateralVelocity = 0...0
+        environment.commands.yawRate = 0...0
+        let character = try EvaluationCharacter(original.description, simulation: original.simulation, environment: environment)
+        let suite = EvaluationSuite.locomotion(for: character, episodes: 1)
+        for (name, metric) in [("walk-backward", EvaluationMetric.planarVelocityError),
+                               ("sidestep", .planarVelocityError), ("turn", .yawRateError)] {
+            let scenario = try #require(suite.scenarios.first { $0.name == name })
+            let command = try #require(scenario.commands.first)
+            let magnitude = max(abs(command.forward), abs(command.lateral), abs(command.yawRate))
+            let tolerance = try #require(scenario.thresholds.first { $0.metric == metric.rawValue }).value
+            #expect(magnitude > tolerance)
+            if name == "walk-backward" { #expect(command.forward < 0) }
+        }
+        let run = try PolicyEvaluator(character: character, suite: suite).run(EvaluationTesting.constantPolicy(character))
+        for name in ["walk-backward", "sidestep", "turn"] {
+            #expect(run.report.scenarios.first { $0.name == name }?.passed == false)
+        }
+        let changes = try #require(suite.scenarios.first { $0.name == "command-changes" })
+        #expect(changes.commands[2].yawRate > 0)
+        #expect(changes.commands[3].lateral > 0)
+    }
+
+    @Test func omittedForwardRangeDoesNotBecomeStandingAndDefaultsStayUnchanged() throws {
+        let original = try StableBox.character()
+        let baseline = EvaluationSuite.locomotion(for: original)
+        let defaults = original.environment.commands
+        #expect(baseline.scenarios.first { $0.name == "walk-forward-slow" }?.commands.first?.forward
+                == 0.5 * defaults.forwardVelocity.upperBound)
+        #expect(baseline.scenarios.first { $0.name == "walk-backward" }?.commands.first?.forward
+                == 0.8 * defaults.forwardVelocity.lowerBound)
+        #expect(baseline.scenarios.first { $0.name == "turn" }?.commands.first?.yawRate
+                == 0.8 * defaults.yawRate.upperBound)
+        var environment = original.environment
+        environment.commands.forwardVelocity = 0...0
+        let character = try EvaluationCharacter(original.description, simulation: original.simulation, environment: environment)
+        let suite = EvaluationSuite.naturalLocomotion(for: character)
+        #expect(suite.scenarios.first { $0.name == "walk-forward-slow" }?.commands.first?.forward ?? 0 > 0)
+        #expect(suite.scenarios.first { $0.name == "walk-forward-fast" }?.commands.first?.forward ?? 0 > 0)
+    }
+
     @Test func zeroPolicyOnTheReferenceHumanoidFallsAndStandFailsHonestly() throws {
         let character = try EvaluationCharacters.resolve("reference-humanoid")
         let evaluator = try PolicyEvaluator(character: character, suite: .locomotion(for: character, episodes: 4))
