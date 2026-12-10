@@ -3,9 +3,16 @@
 #   Contents/MacOS/Neural Biped Studio   the app
 #   Contents/MacOS/neural-biped          the training helper (HelperLocator looks next to the app executable first)
 #   Contents/Frameworks/libmujoco.dylib  MuJoCo, found by both through @executable_path/../Frameworks
-# Set HARDENED=1 to sign with the hardened runtime (as the Release configuration of project.yml does).
+# Local builds are ad hoc signed without hardened runtime. HARDENED=1 requires
+# SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" for every nested binary.
 set -euo pipefail
 cd "${0:A:h}/.."
+SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+if [[ "${HARDENED:-0}" == 1 && "$SIGN_IDENTITY" != "Developer ID Application: "* ]]; then
+  echo 'HARDENED=1 requires SIGN_IDENTITY="Developer ID Application: Name (TEAMID)".' >&2
+  echo 'Ad hoc signatures have no Team ID and cannot satisfy hardened library validation for MuJoCo.' >&2
+  exit 2
+fi
 swift build -c release ${JOBS:+--jobs=$JOBS} --product NeuralBipedStudio
 swift build -c release ${JOBS:+--jobs=$JOBS} --product neural-biped
 BIN=$(swift build -c release --show-bin-path)
@@ -34,6 +41,11 @@ sounds=(Resources/Sounds/*.(caf|wav)(N))
 bodies=(Resources/Bodies/*.nbsbody(N))
 (( ${#bodies} )) && cp $bodies "$APP/Contents/Resources/Bodies/"
 
+# Swift package resource bundles are needed by both the app and its embedded helper.
+for resource_bundle in "$BIN"/*.bundle(N); do
+  cp -R "$resource_bundle" "$APP/Contents/Resources/"
+done
+
 # Liquid Glass app icon: Icon Composer document -> asset catalog (layered icon) + Finder .icns.
 xcrun actool Resources/NeuralBipedStudio.icon --compile "$APP/Contents/Resources" --platform macosx \
   --minimum-deployment-target 27.0 --app-icon NeuralBipedStudio --target-device mac \
@@ -49,7 +61,7 @@ plutil -lint "$APP/Contents/Info.plist" >/dev/null
 # Sign inside out: the dylib, the helper, then the app.
 signflags=()
 [[ "${HARDENED:-0}" == 1 ]] && signflags=(--options runtime)
-codesign --force --sign - $signflags "$APP/Contents/Frameworks/libmujoco.dylib" >/dev/null
-codesign --force --sign - $signflags --identifier io.github.theisegoria.neural-biped "$APP/Contents/MacOS/neural-biped" >/dev/null
-codesign --force --sign - $signflags "$APP" >/dev/null
+codesign --force --sign "$SIGN_IDENTITY" $signflags "$APP/Contents/Frameworks/libmujoco.dylib" >/dev/null
+codesign --force --sign "$SIGN_IDENTITY" $signflags --identifier io.github.theisegoria.neural-biped "$APP/Contents/MacOS/neural-biped" >/dev/null
+codesign --force --sign "$SIGN_IDENTITY" $signflags "$APP" >/dev/null
 echo "built $APP"

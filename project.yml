@@ -1,6 +1,7 @@
 # XcodeGen spec for Neural Biped Studio.xcodeproj (regenerate with `xcodegen generate` after adding files or
 # targets). The app and the training helper use NeuralBipedKit from this package. Debug and Release sign to run
-# locally (ad hoc), so the project builds without a team.
+# locally (ad hoc), so the project builds without a team. Hardened runtime needs a Developer ID identity
+# shared by the app, helper and MuJoCo; opt in only for a properly signed distribution build.
 #
 # The app bundle holds the training helper next to the app executable (Contents/MacOS/neural-biped, where
 # HelperLocator looks first) and MuJoCo's dylib in Contents/Frameworks; both executables find it through the
@@ -31,10 +32,11 @@ settings:
     Debug:
       ENABLE_HARDENED_RUNTIME: NO
     Release:
-      ENABLE_HARDENED_RUNTIME: YES
+      ENABLE_HARDENED_RUNTIME: NO
       SWIFT_COMPILATION_MODE: wholemodule
 targets:
   NeuralBipedStudioApp:
+    productName: Neural Biped Studio
     type: application
     platform: macOS
     sources:
@@ -44,6 +46,10 @@ targets:
         buildPhase: resources
       - path: Resources/NeuralBipedStudio.icon
         type: file
+        buildPhase: resources
+      # Keep modeled body files together for StageBodyLibrary.
+      - path: Resources/Bodies
+        type: folder
         buildPhase: resources
       # Interface sound cues, Sounds/<cue>.caf (see AppSounds.swift); a missing file is a silent cue.
       - path: Resources/Sounds
@@ -65,8 +71,8 @@ targets:
         script: |
           set -euo pipefail
           cp -f "$BUILT_PRODUCTS_DIR/neural-biped" "$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH/neural-biped"
-          codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" ${ENABLE_HARDENED_RUNTIME:+--options runtime} \
-            "$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH/neural-biped"
+          # The helper target is already signed; copying preserves its signature.
+
     settings:
       base:
         PRODUCT_NAME: Neural Biped Studio
@@ -78,6 +84,9 @@ targets:
     info:
       path: Support/Info.plist
       properties:
+        CFBundleDevelopmentRegion: en
+        CFBundleName: Neural Biped Studio
+        CFBundleIconFile: NeuralBipedStudio
         CFBundleDisplayName: Neural Biped Studio
         CFBundleIconName: NeuralBipedStudio
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -87,6 +96,7 @@ targets:
         NSHighResolutionCapable: true
         NSHumanReadableCopyright: Copyright © 2026. Apache License 2.0.
   NeuralBipedHelper:
+    productName: neural-biped
     type: tool
     platform: macOS
     sources: [Sources/neural-biped]
@@ -114,7 +124,6 @@ schemes:
     build:
       targets:
         NeuralBipedStudioApp: all
-        NeuralBipedHelper: all
     run:
       config: Debug
     test:
@@ -126,7 +135,7 @@ schemes:
         - NeuralBipedStudioUITests
     archive:
       config: Release
-  neural-biped:
+  Neural Biped Helper:
     build:
       targets:
         NeuralBipedHelper: all

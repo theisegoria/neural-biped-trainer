@@ -13,9 +13,9 @@ enum StageBodyStyle: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .male: "Male"
-        case .female: "Female"
-        case .generated: "Generated from the character"
+        case .male: "Blender Studio · Male"
+        case .female: "Blender Studio · Female"
+        case .generated: "Neutral mannequin"
         }
     }
 }

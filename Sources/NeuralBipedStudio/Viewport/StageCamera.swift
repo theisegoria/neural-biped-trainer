@@ -38,7 +38,7 @@ enum StageCameraPreset: String, CaseIterable, Identifiable, Sendable {
     /// Yaw and pitch of the eye around the orbit point.
     var angles: (yaw: Float, pitch: Float) {
         switch self {
-        case .threeQuarter: (0.75 * .pi, 0.28)
+        case .threeQuarter: (0.75 * .pi, 0.14)
         case .front: (0.5 * .pi, 0.08)
         case .side: (.pi, 0.08)
         case .top: (0.5 * .pi, StageCamera.pitchRange.upperBound)

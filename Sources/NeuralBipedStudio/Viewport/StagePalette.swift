@@ -6,14 +6,14 @@ import simd
 /// cool, right limbs slightly warm, hands and feet a step darker, so it reads as one character whose sides can still
 /// be told apart. Overlays use the Okabe–Ito colour-blind-safe set, each paired with a distinct shape.
 enum StagePalette {
-    /// Backdrop gradient, matching Neural Cloth Studio's `Theme.backdropTop` / `backdropBottom`.
-    static let backdropTop = SIMD3<Float>(0.13, 0.13, 0.22)
-    static let backdropBottom = SIMD3<Float>(0.04, 0.04, 0.07)
+    /// Soft gray studio surround used by both live and recorded views.
+    static let backdropTop = SIMD3<Float>(0.34, 0.35, 0.36)
+    static let backdropBottom = SIMD3<Float>(0.48, 0.49, 0.50)
 
     /// Ground near the character; it fades out to the backdrop with distance.
-    static let ground = SIMD3<Float>(0.105, 0.108, 0.135)
-    static let gridMajor = SIMD3<Float>(0.215, 0.222, 0.265)
-    static let gridMinor = SIMD3<Float>(0.150, 0.154, 0.188)
+    static let ground = SIMD3<Float>(0.45, 0.46, 0.47)
+    static let gridMajor = SIMD3<Float>(0.51, 0.52, 0.53)
+    static let gridMinor = SIMD3<Float>(0.48, 0.49, 0.50)
 
     // Overlays (Okabe–Ito).
     static let contact = SIMD3<Float>(0.902, 0.624, 0.0)      // orange: dots and upward force arrows
@@ -24,8 +24,8 @@ enum StagePalette {
     static let trail = SIMD3<Float>(0.92, 0.93, 0.96)         // white dots, fading with age
     static let selection = SIMD3<Float>(1.0, 0.86, 0.55)      // warm glow on the selected body
 
-    /// The body mesh: a warm, light clay, like a sculptor's figure.
-    static let skin = SIMD3<Float>(0.90, 0.73, 0.63)
+    /// Matte gray mannequin under the stage lights.
+    static let skin = SIMD3<Float>(0.76, 0.76, 0.76)
 
     /// Base colour of a collision shape by side and part.
     static func body(side: StageBodySide, part: StageBodyPart) -> SIMD3<Float> {

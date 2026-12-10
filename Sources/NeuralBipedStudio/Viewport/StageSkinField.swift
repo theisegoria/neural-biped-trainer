@@ -373,7 +373,7 @@ struct StageSkin: Sendable {
         let blocksZ = (nz + block - 1) / block
         let reachMargin = coreBlend + h
         nonisolated(unsafe) let fieldPointer = field
-        DispatchQueue.concurrentPerform(iterations: blocksZ) { bz in
+        DispatchQueue.concurrentPerform(iterations: blocksZ) { [lo] bz in
             var candidates: [StageSkinVolume] = []
             let z0 = bz * block, z1 = min(z0 + block, nz)
             for y0 in stride(from: 0, to: ny, by: block) {
@@ -474,7 +474,7 @@ struct StageSkin: Sendable {
                     localNormals.withUnsafeMutableBufferPointer { normalsOut in
                         nonisolated(unsafe) let bodiesOut = bodiesOut, weightsOut = weightsOut, positionsOut = positionsOut, normalsOut = normalsOut
                         let chunk = 2048
-                        DispatchQueue.concurrentPerform(iterations: (vertexCount + chunk - 1) / chunk) { c in
+                        DispatchQueue.concurrentPerform(iterations: (vertexCount + chunk - 1) / chunk) { [positions, byBody] c in
                             var distance = [Float](repeating: .infinity, count: bodyCount)
                             var near: [StageSkinVolume] = []
                             for i in (c * chunk)..<min((c + 1) * chunk, vertexCount) {

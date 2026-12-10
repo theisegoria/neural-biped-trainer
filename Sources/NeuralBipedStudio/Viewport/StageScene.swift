@@ -2,7 +2,7 @@ import NeuralBipedKit
 import RealityKit
 import simd
 
-/// The RealityKit scene of the stage: camera, a light rig that turns with the view, the ground, the figure and the
+/// The RealityKit scene of the stage: camera, fixed studio lights, the ground, the figure and the
 /// overlays. The figure is a skin (`StageSkin`): one continuous body mesh, built from the first pose and re-posed
 /// every frame. Until it is ready, and for a character it cannot be built for, the figure is its collision shapes:
 /// one entity per header shape under one pivot per body.
@@ -10,8 +10,10 @@ import simd
 final class StageScene {
     let root = Entity()
     let camera = Entity()
-    /// Parent of the key, fill and rim lights; turned with the camera's yaw so limbs stay lit from any orbit angle.
+    /// Fixed studio lights keep shadows anchored to the floor as the camera moves.
     private let lightRig = Entity()
+    private let contactShadows = StageFootShadows()
+    private let floorOrder = ModelSortGroup()
     let ground: ModelEntity?
     private let figure = Entity()
     let overlays = StageOverlayEntities()
@@ -28,6 +30,8 @@ final class StageScene {
 
     /// The body mesh, once built.
     private(set) var skin: StageSkin?
+    private var metalSkinner: StageMetalSkinner?
+    private var lastSkinnedPose: StagePose?
     private var skinMesh: LowLevelMesh?
     private var skinScratch: [simd_float3x3] = []
     private var skinEntity: ModelEntity?
@@ -64,6 +68,7 @@ final class StageScene {
 
     init() {
         root.addChild(figure)
+        root.addChild(contactShadows.root)
         root.addChild(overlays.root)
         camera.components.set(PerspectiveCameraComponent(near: StageCamera.near, far: StageCamera.far,
                                                          fieldOfViewInDegrees: StageCamera.default.fieldOfView))
@@ -73,33 +78,44 @@ final class StageScene {
         // Rim: from behind, to separate the figure from the dark backdrop.
         let key = DirectionalLight()
         key.light.intensity = 2_600
-        key.light.color = StagePalette.nsColor([1.0, 0.96, 0.90])
-        key.shadow = DirectionalLightComponent.Shadow(maximumDistance: 6, depthBias: 2)
-        key.look(at: .zero, from: [-1.4, 2.6, 1.8], relativeTo: nil)
+        key.light.color = StagePalette.nsColor([1.0, 0.99, 0.97])
+        var shadow = DirectionalLightComponent.Shadow(shadowProjection: .automatic(maximumDistance: 16), depthBias: 0.6)
+        shadow.cascades = .automatic
+        key.shadow = shadow
+        key.look(at: .zero, from: [2.4, 3.8, 0.25], relativeTo: nil)
         let fill = DirectionalLight()
         fill.light.intensity = 650
-        fill.light.color = StagePalette.nsColor([0.78, 0.85, 1.0])
-        fill.look(at: .zero, from: [2.0, 0.8, 1.2], relativeTo: nil)
+        fill.light.color = StagePalette.nsColor([0.96, 0.98, 1])
+        fill.look(at: .zero, from: [-1.2, 1.0, -2.8], relativeTo: nil)
         let rim = DirectionalLight()
-        rim.light.intensity = 1_500
-        rim.light.color = StagePalette.nsColor([0.82, 0.88, 1.0])
-        rim.look(at: .zero, from: [0.6, 1.6, -2.4], relativeTo: nil)
+        rim.light.intensity = 820
+        rim.light.color = StagePalette.nsColor([0.97, 0.99, 1])
+        rim.look(at: .zero, from: [-1.8, 2.4, 1.5], relativeTo: nil)
         for l in [key, fill, rim] { lightRig.addChild(l) }
         root.addChild(lightRig)
 
-        if let image = StageGeometry.image(StageGeometry.studioPixels(width: 256, height: 128), width: 256, height: 128, alpha: false),
-           let environment = try? EnvironmentResource(equirectangular: image) {
+        if let environment = Self.environment {
             let ibl = Entity()
-            ibl.components.set(ImageBasedLightComponent(source: .single(environment), intensityExponent: 0.2))
+            ibl.components.set(ImageBasedLightComponent(source: .single(environment), intensityExponent: -0.6))
             root.addChild(ibl)
             imageLight = ibl
         } else {
             imageLight = nil
         }
 
-        ground = Self.makeGround()
-        if let ground { root.addChild(ground) }
+        ground = Self.floorPrototype?.clone(recursive: false)
+        if let ground {
+            root.addChild(ground)
+            ground.components.set(ModelSortGroupComponent(group: floorOrder, order: 0))
+            if let imageLight { ground.components.set(ImageBasedLightReceiverComponent(imageBasedLight: imageLight)) }
+        }
     }
+
+    private static let environment: EnvironmentResource? = {
+        guard let image = StageGeometry.studioEnvironment() else { return nil }
+        return try? EnvironmentResource(equirectangular: image, options: .init(skyboxMode: .discard))
+    }()
+    private static let floorPrototype = makeGround()
 
     private static func makeGround() -> ModelEntity? {
         let size = 1024
@@ -134,6 +150,7 @@ final class StageScene {
         for child in Array(figure.children) { child.removeFromParent() }
         dropSkin()
         self.plan = plan
+        contactShadows.build(plan.shapes, group: floorOrder)
         highlighted = nil
         bodyEntities = Array(repeating: nil, count: plan.bodyCount)
         shapeEntities = []
@@ -164,6 +181,7 @@ final class StageScene {
         for child in Array(figure.children) { child.removeFromParent() }
         dropSkin()
         plan = nil
+        contactShadows.build([], group: floorOrder)
         bodyEntities = []
         shapeEntities = []
         highlighted = nil
@@ -198,6 +216,8 @@ final class StageScene {
             e.transform = Transform(scale: .one, rotation: pose.orientations[b], translation: pose.positions[b])
         }
         if skin == nil, !skinRequested, let plan, pose.bodyCount >= plan.bodyCount { requestSkin(plan: plan, pose: pose) }
+        contactShadows.root.isEnabled = true
+        contactShadows.apply(pose)
         poseSkin(pose)
     }
 
@@ -208,6 +228,8 @@ final class StageScene {
         skinRequested = false
         skin = nil
         skinMesh = nil
+        metalSkinner = nil
+        lastSkinnedPose = nil
         skinEntity?.removeFromParent()
         skinEntity = nil
     }
@@ -251,7 +273,8 @@ final class StageScene {
         guard let resource = try? MeshResource(from: mesh) else { return }
         var material = PhysicallyBasedMaterial()
         material.baseColor = .init(tint: StagePalette.nsColor(StagePalette.skin))
-        material.roughness = 0.55
+        material.roughness = 0.56
+        material.specular = .init(floatLiteral: 0.33)
         material.metallic = 0.0
         let entity = ModelEntity(mesh: resource, materials: [material])
         entity.name = "skin"
@@ -261,6 +284,7 @@ final class StageScene {
         figure.addChild(entity)
         skin = built
         skinMesh = mesh
+        metalSkinner = StageMetalSkinner(built)
         skinEntity = entity
         updateFigureVisibility()
     }
@@ -268,7 +292,14 @@ final class StageScene {
     private func poseSkin(_ pose: StagePose) {
         guard let skin, let skinMesh, let skinEntity, skin.root < pose.bodyCount, !showsCollisionShapes else { return }
         let origin = pose.positions[skin.root]
-        skinMesh.withUnsafeMutableBytes(bufferIndex: 0) { skin.write(pose: pose, origin: origin, into: $0, scratch: &skinScratch) }
+        if lastSkinnedPose != pose {
+            if metalSkinner?.deform(pose, origin: origin, into: skinMesh) == nil {
+                skinMesh.withUnsafeMutableBytes(bufferIndex: 0) {
+                    skin.write(pose: pose, origin: origin, into: $0, scratch: &skinScratch)
+                }
+            }
+            lastSkinnedPose = pose
+        }
         skinEntity.position = origin
         if !skinEntity.isEnabled { skinEntity.isEnabled = true }
     }
@@ -299,6 +330,7 @@ final class StageScene {
 
     /// Hides every body until the next pose.
     func hideBodies() {
+        contactShadows.root.isEnabled = false
         for case let e? in bodyEntities where e.isEnabled { e.isEnabled = false }
         skinEntity?.isEnabled = false
     }
@@ -310,7 +342,7 @@ final class StageScene {
         updateFigureVisibility()
     }
 
-    /// Moves the camera, the light rig and the ground for a camera pose. A no-op when the camera did not change.
+    /// Moves the camera and the ground for a camera pose. A no-op when the camera did not change.
     func apply(_ c: StageCamera) {
         guard c != lastCamera else { return }
         lastCamera = c
@@ -318,12 +350,11 @@ final class StageScene {
         if camera.components[PerspectiveCameraComponent.self]?.fieldOfViewInDegrees != c.fieldOfView {
             camera.components.set(PerspectiveCameraComponent(near: StageCamera.near, far: StageCamera.far, fieldOfViewInDegrees: c.fieldOfView))
         }
-        lightRig.orientation = simd_quatf(angle: c.yaw - StageCameraPreset.threeQuarter.angles.yaw, axis: SIMD3(0, 1, 0))
-        let t = c.target
-        let cell = SIMD2(Int(t.x.rounded()), Int(t.z.rounded()))
-        if cell != lastGroundCell, t.x.isFinite, t.z.isFinite {
+        guard let x = Int(exactly: c.target.x.rounded()), let z = Int(exactly: c.target.z.rounded()) else { return }
+        let cell = SIMD2(x, z)
+        if cell != lastGroundCell {
             lastGroundCell = cell
-            ground?.position = SIMD3(Float(cell.x), 0, Float(cell.y))
+            ground?.position = SIMD3(Float(x), 0, Float(z))
         }
     }
 

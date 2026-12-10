@@ -117,27 +117,31 @@ enum StageGeometry {
                        shouldInterpolate: true, intent: .defaultIntent)
     }
 
-    /// A soft studio for image-based light: a cool bright zenith, a dim warm horizon and a dark floor, with one
-    /// broad soft box. Kept dim so the stage stays dark and the direct lights do the shaping.
-    static func studioPixels(width w: Int, height h: Int) -> [UInt8] {
-        var pixels = [UInt8](repeating: 255, count: w * h * 4)
-        for y in 0..<h {
-            let v = Float(y) / Float(h - 1)
-            for x in 0..<w {
-                let u = Float(x) / Float(w)
-                var c: SIMD3<Float>
-                if v < 0.5 {
-                    let t = v / 0.5
-                    c = simd_mix(SIMD3(0.62, 0.66, 0.78), SIMD3(0.30, 0.28, 0.27), SIMD3(repeating: t * t))
-                } else {
-                    c = simd_mix(SIMD3(0.16, 0.15, 0.15), SIMD3(0.04, 0.04, 0.05), SIMD3(repeating: min((v - 0.5) / 0.2, 1)))
-                }
-                let du = min(abs(u - 0.2), 1 - abs(u - 0.2)), dv = v - 0.22
-                c += SIMD3(repeating: 1.4 * exp(-(du * du / 0.006 + dv * dv / 0.008)))
-                let o = 4 * (y * w + x)
-                pixels[o] = UInt8(min(c.x, 1) * 255); pixels[o + 1] = UInt8(min(c.y, 1) * 255); pixels[o + 2] = UInt8(min(c.z, 1) * 255)
+    /// Linear radiance from broad studio lights. Floating point retains highlights above display white.
+    static func studioEnvironment(width: Int = 256, height: Int = 128) -> CGImage? {
+        guard width > 1, height > 1, let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB) else { return nil }
+        let key = simd_normalize(SIMD3<Float>(2.4, 3.8, 0.25))
+        let rim = simd_normalize(SIMD3<Float>(-1.8, 2.4, 1.5))
+        var pixels: [SIMD4<Float>] = []
+        pixels.reserveCapacity(width * height)
+        for y in 0..<height {
+            let latitude = .pi * ((Float(y) + 0.5) / Float(height))
+            for x in 0..<width {
+                let longitude = 2 * Float.pi * ((Float(x) + 0.5) / Float(width) - 0.5)
+                let ray = SIMD3(sin(latitude) * cos(longitude), cos(latitude), sin(latitude) * sin(longitude))
+                let surround = 0.13 + 0.24 * smoothstep(-0.2, 0.75, ray.y)
+                let softbox = 4.2 * pow(max(simd_dot(ray, key), 0), 18)
+                let strip = 2.8 * pow(max(simd_dot(ray, rim), 0), 32)
+                let value = surround + softbox + strip
+                pixels.append(SIMD4(value, value, value, 1))
             }
         }
-        return pixels
+        let data = pixels.withUnsafeBytes { Data($0) }
+        guard let provider = CGDataProvider(data: data as CFData) else { return nil }
+        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue)
+            .union(.floatComponents).union(.byteOrder32Little)
+        return CGImage(width: width, height: height, bitsPerComponent: 32, bitsPerPixel: 128,
+                       bytesPerRow: 16 * width, space: space, bitmapInfo: info, provider: provider,
+                       decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 }

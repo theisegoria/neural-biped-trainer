@@ -19,6 +19,7 @@ let package = Package(
                 swiftSettings: [.swiftLanguageMode(.v6)]),
         .executableTarget(name: "neural-biped", dependencies: ["NeuralBipedKit"], swiftSettings: [.swiftLanguageMode(.v6)]),
         .executableTarget(name: "NeuralBipedStudio", dependencies: ["NeuralBipedKit"], exclude: ["Resources"],
+                          resources: [.copy("Shaders/StageSkin.metal")],
                           swiftSettings: [.swiftLanguageMode(.v6)]),
         // The app's models and offscreen renders of its screens; no window opens.
         .testTarget(name: "NeuralBipedStudioTests", dependencies: ["NeuralBipedStudio", "NeuralBipedKit"],

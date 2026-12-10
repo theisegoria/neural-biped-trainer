@@ -4,12 +4,9 @@ A native macOS app and command-line tool for training neural controllers that ma
 stand, walk and turn. The physics is MuJoCo; the learning is PPO on Apple's MPSGraph; the result is a policy
 exported to Core ML and ONNX for use in a game or other host.
 
-Everything is Swift. MuJoCo's C library is the only third-party dependency.
+The app and trainer are written in Swift. MuJoCo’s C library is the only third-party runtime dependency.
 
-> **Status: 0.1.0-alpha.4, a development snapshot.** It builds and its tests pass, but no training run has yet
-> produced a policy that passes evaluation: only 90-second runs have been made, after which the policy stands and
-> stays up but does not yet walk. See [CHANGELOG.md](CHANGELOG.md) for what works and what does not, and
-> [docs/ROADMAP.md](docs/ROADMAP.md) for the plan.
+> **Development prerelease.** Train, Resume, Evaluate and Export have been exercised from the macOS app with a native checkpoint. The [seed-0 baseline](docs/BASELINE.md) records the measured walking and turning results. See [release notes](CHANGELOG.md) and the [roadmap](docs/ROADMAP.md).
 
 ## Requirements
 
@@ -17,6 +14,23 @@ Everything is Swift. MuJoCo's C library is the only third-party dependency.
 - Xcode 27 (Swift 6) to build.
 
 ## Build and test
+
+Open `Neural Biped Studio.xcodeproj` and select the **Neural Biped Studio** scheme to build and run the native app.
+The project embeds its training helper, MuJoCo, modeled bodies, Metal skinning shader, package resources, and Icon Composer
+app icon. The scheme includes the UI tests and Swift package tests; **Neural Biped Helper** runs the command-line tool.
+
+To build and launch the same Xcode scheme from the command line:
+
+```bash
+./script/build_and_run.sh
+```
+
+Use `--build-only` to compile without launching, or `--verify`, `--debug`, `--logs`, or `--telemetry` for diagnostics.
+The script preserves running processes: quit the app before launching a rebuilt copy. Build products go to
+`build/xcode/Build/Products/Debug/`. The checked-in project opens without XcodeGen; after adding source files,
+regenerate it with `xcodegen generate` (the script also regenerates when XcodeGen is available).
+
+For the Swift package and command-line tests:
 
 ```bash
 swift build
@@ -36,13 +50,24 @@ MuJoCo inside):
 Scripts/make-app.sh
 ```
 
-There is no signed download yet.
+Debug and Release default to local ad hoc signing with hardened runtime disabled. Hardened library validation
+requires the app, helper, and MuJoCo to share a real Team ID; ad hoc signing cannot provide it. A distribution
+build needs an installed **Developer ID Application** certificate. For Xcode, set `CODE_SIGN_IDENTITY` to that
+identity, `DEVELOPMENT_TEAM` to its team, and `ENABLE_HARDENED_RUNTIME=YES` for all targets. For the bundle script,
+use `HARDENED=1 SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" Scripts/make-app.sh`; it signs all three
+components with that identity. No library-validation bypass entitlement is used. Notarization is a separate
+step, and there is no signed download yet.
 
 ## The app
 
 Neural Biped Studio shows projects and their runs in a sidebar, the character on a 3D stage, and an inspector with
 the run's setup, training charts and run health, evaluation results and export. Runs can be queued. The app starts
 and controls training through the `neural-biped` helper, so a run keeps going if the app is closed.
+
+The default humanoid uses Blender Studio’s male Human Base Mesh in matte gray on a metered studio floor. Settings also offers the female mesh and a procedural body for other character shapes. The fixed lights cast a body shadow,
+and a soft shadow under each foot follows the height and orientation of its collision shape. Live views and
+recordings use the same simulated joints, Metal skinning shader and camera. The optional overlays show foot
+contacts, center of mass, and commanded and measured movement.
 
 To see the app with data in every state without training anything, write a demo library and open that folder as the
 app's library:
@@ -94,11 +119,11 @@ A run folder holds `run.json` (settings), `status.json`, `metrics.jsonl`, `inter
 ### Evaluate and export
 
 ```bash
-swift run -c release neural-biped evaluate --policy runs/first --character humanoid
+swift run -c release neural-biped evaluate --run runs/first --checkpoint best
 ```
 
 ```bash
-swift run -c release neural-biped export --policy runs/first --character humanoid --out Policies/first
+swift run -c release neural-biped export --run runs/first --checkpoint best --out Policies/first
 ```
 
 Export checks the Core ML model against the trained network, then runs the evaluation suite through it. If either
@@ -138,7 +163,8 @@ Sources/neural-biped        the command-line tool and training helper
 Tests/                      Swift Testing suites and fixtures
 Vendor/MuJoCo               MuJoCo 3.17.0 as an xcframework (arm64)
 Resources/Sounds            interface sounds, with their provenance
-Resources/Bodies            the modelled human bodies drawn on the stage, with their provenance
+Resources/Bodies            the weighted human meshes and their provenance
+Resources/NeuralBipedStudio.icon  editable Icon Composer document
 Reference/                  the original Python worker and SwiftUI shell, kept as the behaviour to compare against
 docs/ROADMAP.md             the plan, decisions and measurements
 ```

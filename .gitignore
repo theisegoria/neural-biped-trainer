@@ -11,3 +11,6 @@ runs/
 MUJOCO_LOG.TXT
 .claude/worktrees/
 build/
+# Xcode user state; shared project and schemes are committed.
+xcuserdata/
+*.xcuserstate

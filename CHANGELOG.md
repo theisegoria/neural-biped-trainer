@@ -3,6 +3,21 @@
 Newest first. Each entry is also published as a GitHub release. Versions before 1.0 are development snapshots:
 they build and pass their tests, but no training run has yet produced a policy that passes evaluation.
 
+## 0.1.0-alpha.9 — 2026-12-11
+
+### Studio rendering
+
+- The male and female Blender Studio meshes share a matte gray material and a softly graded gray floor. A floating-point studio environment provides broad highlights. Fixed lighting keeps cast shadows stable when the camera orbits.
+- Foot shadows follow the position, rotation and clearance of each foot collider. A planted foot has a tight shadow that spreads and fades as the foot lifts.
+- A Metal compute shader deforms the mesh directly from the simulation joints in live views and recorded clips. The CPU implementation supports devices where the pipeline cannot be created. Paused poses reuse their vertex buffer.
+- Open the included native Xcode project to build the app, embedded training helper, Metal shader and Icon Composer assets.
+
+### Run diagnostics and baseline
+
+- Fixed training progress output to a disconnected app console and preserved the last helper error line on exit. A four-update headless run finished and checkpointed with both console streams disconnected.
+- Strengthened evaluation of small movement targets and mixed commands. In a completed 30-minute unassisted run, the best checkpoint passed standing alone (1/16) and the final checkpoint passed 0/16. See the [baseline, recordings and measurements](docs/BASELINE.md).
+- Train, Resume, Evaluate and Export were exercised from the app earlier in the session. The subsequent UI automation stopped after Studio received a Quit event. The rendering checks run offscreen.
+
 ## 0.1.0-alpha.8 — 2026-12-11
 
 ### Training and replay diagnostics
