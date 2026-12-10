@@ -32,6 +32,16 @@ struct ProcessLauncher: HelperLaunching {
         let lines = LineSplitter(output)
         let drained = DispatchGroup()
         drained.enter()
+        let live = LiveHelperProcess(process: process)
+        process.terminationHandler = { [weak live] finished in
+            let status = finished.terminationStatus
+            // The last diagnostic may still be in the pipe when waitpid reports the exit.
+            drained.notify(queue: .global()) { [weak live] in live?.didExit(status) }
+        }
+        do { try process.run() } catch {
+            drained.leave()
+            throw error
+        }
         pipe.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
             if data.isEmpty {
@@ -41,16 +51,6 @@ struct ProcessLauncher: HelperLaunching {
             } else {
                 lines.feed(data)
             }
-        }
-        let live = LiveHelperProcess(process: process)
-        process.terminationHandler = { [weak live] finished in
-            let status = finished.terminationStatus
-            // The last diagnostic may still be in the pipe when waitpid reports the exit.
-            drained.notify(queue: .global()) { [weak live] in live?.didExit(status) }
-        }
-        do { try process.run() } catch {
-            pipe.fileHandleForReading.readabilityHandler = nil
-            throw error
         }
         return live
     }
