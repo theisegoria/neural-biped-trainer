@@ -205,7 +205,12 @@ public struct MetricThreshold: Codable, Sendable, Equatable {
     public var value: Double
 
     public init(_ metric: EvaluationMetric, _ comparison: Comparison, _ value: Double) {
-        self.metric = metric.rawValue
+        self.init(metric: metric.rawValue, comparison: comparison, value: value)
+    }
+
+    /// Named metrics include individual command-segment checks in mixed-motion scenarios.
+    public init(metric: String, comparison: Comparison, value: Double) {
+        self.metric = metric
         self.comparison = comparison
         self.value = value
     }

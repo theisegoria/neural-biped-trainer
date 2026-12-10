@@ -42,8 +42,36 @@ public enum EvaluationMetric: String, Codable, Sendable, CaseIterable {
 /// Joint positions within this fraction of the range of either limit count as "at the limit".
 let jointLimitBand = 0.02
 
+/// Tracking measurements for one command interval. Missing intervals have zero completion and no error value,
+/// so a policy that terminates before a later command cannot receive a zero-error pass for it.
+struct CommandSegmentAccumulator {
+    var episodes = 0
+    var completedEpisodes = 0
+    var measuredSteps = 0
+    var absoluteError: SIMD3<Double> = .zero
+
+    static let axes = ["forwardVelocityError", "lateralVelocityError", "yawRateError"]
+    static func key(_ index: Int, _ metric: String) -> String { "segment\(index + 1).\(metric)" }
+
+    mutating func merge(_ other: Self) {
+        episodes += other.episodes
+        completedEpisodes += other.completedEpisodes
+        measuredSteps += other.measuredSteps
+        absoluteError += other.absoluteError
+    }
+
+    func metrics(index: Int) -> [String: Double] {
+        var values = [Self.key(index, "completionFraction"): episodes > 0 ? Double(completedEpisodes) / Double(episodes) : 0]
+        if measuredSteps > 0 {
+            for axis in 0..<3 { values[Self.key(index, Self.axes[axis])] = absoluteError[axis] / Double(measuredSteps) }
+        }
+        return values
+    }
+}
+
 /// Running sums for one scenario, across its episodes.
 struct MetricAccumulator {
+    var commandSegments: [CommandSegmentAccumulator] = []
     var episodes = 0
     var survivors = 0
     var unstable = 0
@@ -65,6 +93,10 @@ struct MetricAccumulator {
     var gaitScales: GaitScales?
 
     mutating func merge(_ other: MetricAccumulator) {
+        if commandSegments.count < other.commandSegments.count {
+            commandSegments += Array(repeating: CommandSegmentAccumulator(), count: other.commandSegments.count - commandSegments.count)
+        }
+        for i in other.commandSegments.indices { commandSegments[i].merge(other.commandSegments[i]) }
         episodes += other.episodes
         survivors += other.survivors
         unstable += other.unstable
@@ -104,7 +136,9 @@ struct MetricAccumulator {
         if standing { m[.standDrift] = episodes > 0 ? drift / Double(episodes) : 0 }
         m[.score] = Self.score(timeFraction: (m[.meanSurvivalSeconds] ?? 0) / duration,
                                planarError: m[.planarVelocityError] ?? 0, yawError: m[.yawRateError] ?? 0, scales: scales)
-        return Dictionary(uniqueKeysWithValues: m.map { ($0.key.rawValue, $0.value) })
+        var values = Dictionary(uniqueKeysWithValues: m.map { ($0.key.rawValue, $0.value) })
+        for (i, segment) in commandSegments.enumerated() { values.merge(segment.metrics(index: i)) { _, new in new } }
+        return values
     }
 
     /// `timeFraction / (1 + (planarError / planarScale)² + (yawError / yawScale)²)`, clamped to [0, 1].

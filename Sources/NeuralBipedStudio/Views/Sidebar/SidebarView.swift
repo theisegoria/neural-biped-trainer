@@ -86,6 +86,7 @@ struct ProjectRow: View {
         }
         .padding(.vertical, Theme.Space.hairline)
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("project-row.\(project.name)")
         .accessibilityHint(Text("Select to set up the project's next run."))
     }
 }

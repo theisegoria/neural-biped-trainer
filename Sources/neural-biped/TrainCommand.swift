@@ -1,3 +1,4 @@
+import Darwin
 import Dispatch
 import Foundation
 import NeuralBipedKit
@@ -21,6 +22,9 @@ private let trainUsage = """
 
 /// `neural-biped train`: run a training job in a run folder, or resume one.
 func trainCommand(arguments: [String]) throws -> Int32 {
+    // Studio may quit while this helper is writing progress. The run folder and control socket
+    // remain available, and an absent console must not terminate the process before its checkpoint.
+    signal(SIGPIPE, SIG_IGN)
     var folder: String?, configPath: String?, character: String?
     var environments: Int?, threads: Int?, budgetSteps: Int?, budgetMinutes: Double?, seed: UInt64?
     var preflightOnly = false, resume = false, draft = false, serve = true, evaluate = true
@@ -143,10 +147,10 @@ func trainCommand(arguments: [String]) throws -> Int32 {
     case .passed, .finished, .stopped:
         return 0
     case let .stoppedBySupervisor(diagnosis):
-        FileHandle.standardError.write(Data("Stopped by the supervisor: \(diagnosis)\n".utf8))
+        try? FileHandle.standardError.write(contentsOf: Data("Stopped by the supervisor: \(diagnosis)\n".utf8))
         return 2
     case let .failed(message):
-        FileHandle.standardError.write(Data("Training failed: \(message)\n".utf8))
+        try? FileHandle.standardError.write(contentsOf: Data("Training failed: \(message)\n".utf8))
         return 1
     }
 }

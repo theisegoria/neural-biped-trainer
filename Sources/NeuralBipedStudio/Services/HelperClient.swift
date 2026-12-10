@@ -1,5 +1,6 @@
 import Foundation
 import NeuralBipedKit
+import Synchronization
 
 /// What went wrong talking to the training helper, in words a person can act on.
 enum HelperError: Error, Equatable, Sendable {
@@ -57,7 +58,18 @@ actor HelperClient {
     private let timeout: TimeInterval
     private var processes: [String: (invocation: HelperInvocation, process: any HelperProcess)] = [:]
     private var channels: [String: ControlChannel] = [:]
-    private var output: [String: [String]] = [:]
+    private final class OutputTail: Sendable {
+        let lines = Mutex<[String]>([])
+
+        func append(_ line: String) {
+            lines.withLock {
+                $0.append(line)
+                if $0.count > HelperClient.outputLinesKept { $0.removeFirst() }
+            }
+        }
+    }
+
+    private var output: [String: OutputTail] = [:]
     private let continuation: AsyncStream<HelperEvent>.Continuation
     /// Launches and exits, for the app model to follow.
     nonisolated let events: AsyncStream<HelperEvent>
@@ -85,15 +97,14 @@ actor HelperClient {
         }
         guard let executable = executable() else { throw .helperNotFound(searched: searched()) }
         let process: any HelperProcess
+        let tail = OutputTail()
         do {
-            process = try launcher.launch(executable, arguments: invocation.arguments) { [weak self] line in
-                Task { await self?.record(line, for: key) }
-            }
+            process = try launcher.launch(executable, arguments: invocation.arguments, output: tail.append)
         } catch {
             throw .launchFailed(error.localizedDescription)
         }
         processes[key] = (invocation, process)
-        output[key] = []
+        output[key] = tail
         continuation.yield(.launched(run: invocation.run, invocation: invocation, pid: process.processIdentifier))
         Task { [weak self] in
             let status = await process.waitForExit()
@@ -121,19 +132,12 @@ actor HelperClient {
     }
 
     /// The last lines the helper for `run` wrote.
-    func recentOutput(for run: URL) -> [String] { output[run.path] ?? [] }
+    func recentOutput(for run: URL) -> [String] { output[run.path]?.lines.withLock { $0 } ?? [] }
 
     /// Closes the connection to `run`'s helper (the helper keeps running).
     func disconnect(_ run: URL) {
         channels[run.path]?.close()
         channels[run.path] = nil
-    }
-
-    private func record(_ line: String, for key: String) {
-        var lines = output[key] ?? []
-        lines.append(line)
-        if lines.count > Self.outputLinesKept { lines.removeFirst(lines.count - Self.outputLinesKept) }
-        output[key] = lines
     }
 
     private func processExited(key: String, invocation: HelperInvocation, status: Int32) {

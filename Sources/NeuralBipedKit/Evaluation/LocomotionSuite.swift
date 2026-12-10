@@ -23,7 +23,9 @@ extension EvaluationSuite {
     /// Scales: `S = sqrt(g h)` is the character's natural speed (h its standing root height); commands are fractions
     /// of the training command ranges; omitted directions use nonzero default challenges. Velocity tolerance `0.08 S`, yaw-rate tolerance `0.08 S / h`, standing drift
     /// `0.25 h`; push sizes are whole-body speed changes of 5, 10, 15 and 20% of `S`; added mass is 10% of the
-    /// character's mass on its heaviest body outside the legs.
+    /// character's mass on its heaviest body outside the legs. Constant nonzero motion also caps tracking error
+    /// at half the commanded planar speed or yaw magnitude, whichever is stricter than the absolute tolerance.
+    /// Mixed schedules retain whole-scenario gates and also check each active axis and completion of each interval.
     ///
     /// - Parameter episodes: episodes per scenario (default 8). Fewer is faster and noisier.
     public static func locomotion(for character: EvaluationCharacter, episodes: Int = 8) -> EvaluationSuite {
@@ -53,10 +55,38 @@ extension EvaluationSuite {
         func add(_ name: String, _ stage: String, _ kind: EvaluationScenario.Kind, _ summary: String, seconds: Double,
                  commands: [CommandSegment], overrides: EnvironmentOverrides = EnvironmentOverrides(),
                  pushLevels: [PushLevel]? = nil, thresholds: [MetricThreshold]) {
+            var gates = thresholds
+            if commands.count == 1, let command = commands.first {
+                // Absolute tolerances alone can credit standing still for small motion targets.
+                // Keep those character-scaled gates and additionally require at least half-target tracking.
+                // Zero axes retain their original gates; mixed schedules are checked per interval below.
+                let planarSpeed = hypot(command.forward, command.lateral)
+                let yawMagnitude = abs(command.yawRate)
+                for i in gates.indices where gates[i].comparison == .atMost {
+                    if gates[i].metric == EvaluationMetric.planarVelocityError.rawValue, planarSpeed > 0 {
+                        gates[i].value = min(gates[i].value, 0.5 * planarSpeed)
+                    } else if gates[i].metric == EvaluationMetric.yawRateError.rawValue, yawMagnitude > 0 {
+                        gates[i].value = min(gates[i].value, 0.5 * yawMagnitude)
+                    }
+                }
+            }
+            if commands.count > 1 {
+                let completion = thresholds.first { $0.metric == EvaluationMetric.survivalFraction.rawValue }?.value ?? nominalSurvival
+                let planarLimit = thresholds.first { $0.metric == EvaluationMetric.planarVelocityError.rawValue }?.value ?? planarTolerance
+                let yawLimit = thresholds.first { $0.metric == EvaluationMetric.yawRateError.rawValue }?.value ?? yawTolerance
+                for (index, command) in commands.enumerated() where !command.isZero {
+                    gates.append(MetricThreshold(metric: CommandSegmentAccumulator.key(index, "completionFraction"),
+                                                 comparison: .atLeast, value: completion))
+                    for axis in 0..<3 where command.vector[axis] != 0 {
+                        gates.append(MetricThreshold(metric: CommandSegmentAccumulator.key(index, CommandSegmentAccumulator.axes[axis]),
+                            comparison: .atMost, value: min(axis == 2 ? yawLimit : planarLimit, 0.5 * abs(command.vector[axis]))))
+                    }
+                }
+            }
             scenarios.append(EvaluationScenario(
                 name: name, stage: stage, kind: kind, summary: summary, durationSeconds: seconds, episodes: episodes,
                 seed: 0xE7A1_0000 &+ UInt64(scenarios.count), commands: commands, overrides: overrides,
-                pushLevels: pushLevels, thresholds: thresholds, scoreScales: scales))
+                pushLevels: pushLevels, thresholds: gates, scoreScales: scales))
         }
         func walking(_ planarFactor: Double = 1, _ yawFactor: Double = 1, survival: Double) -> [MetricThreshold] {
             [MetricThreshold(.survivalFraction, .atLeast, survival),

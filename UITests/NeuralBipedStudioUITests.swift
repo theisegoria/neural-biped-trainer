@@ -73,15 +73,14 @@ extension NeuralBipedStudioUITests {
         var document = try XCTUnwrap(object(projectJSON))
         var settings = try XCTUnwrap(document["settings"] as? [String: Any])
         var budget = try XCTUnwrap(settings["budget"] as? [String: Any])
-        budget["totalSteps"] = 100_000; budget["environmentCount"] = 4; budget["horizon"] = 8
-        budget["timeLimitHours"] = 1.0 / 60; budget["stopOnPass"] = false
-        var optimizer = try XCTUnwrap(settings["optimizer"] as? [String: Any])
-        optimizer["hiddenWidth"] = 32; optimizer["hiddenLayers"] = 1
-        optimizer["epochs"] = 1; optimizer["minibatches"] = 1
-        settings["budget"] = budget; settings["optimizer"] = optimizer; document["settings"] = settings
+        // Keep Studio's real rollout and optimizer defaults. Tiny 32-sample rollouts can race through
+        // hundreds of unstable updates while XCUI waits for animations, failing before Stop is clicked.
+        budget["totalSteps"] = 1_000_000; budget["environmentCount"] = 64; budget["horizon"] = 32
+        budget["timeLimitHours"] = 2.0 / 60; budget["stopOnPass"] = false
+        settings["budget"] = budget; document["settings"] = settings
         try JSONSerialization.data(withJSONObject: document, options: [.prettyPrinted, .sortedKeys]).write(to: projectJSON, options: .atomic)
         app.launch()
-        let row = app.staticTexts["Workflow"].firstMatch
+        let row = app.descendants(matching: .any)["project-row.Workflow"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 15)); row.click()
         click(app.toolbars.buttons["Train"], "Train")
         click(app.buttons["Start Training"].firstMatch, "Start Training")

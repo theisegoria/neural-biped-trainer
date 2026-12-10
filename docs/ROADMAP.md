@@ -4,7 +4,7 @@ Written 2026-12-07 from a build of the repository as cloned (commit `61cc870`) a
 worker). Findings marked *unverified* were read from code by an audit agent and have not been reproduced by a test yet;
 Phase 0 reproduces each one before fixing it.
 
-## Where it stands
+## Original prototype audit (2026-12-07)
 
 It builds and its tests pass (44 Python, 6 Swift), and a worker environment with MPS is set up. But it is a
 prototype in three ways:
@@ -23,7 +23,7 @@ prototype in three ways:
 
 ## Progress (2026-12-07)
 
-"Where it stands" above describes the Python prototype this started from. Since then, on `main`:
+The original audit above describes the Python prototype this started from. Since then, on `main`:
 
 - **Native core, in Swift:** character description and MJCF builder, MuJoCo environment, PPO on MPSGraph, the
   training run with its supervisor, checkpoints, curriculum and control and viewer sockets, the evaluation suite,
@@ -130,21 +130,14 @@ After these, 90-second runs with and without the evaluator run to their budget w
 With these, a default 90-second run ends in the assisted-walking stage with no supervisor action; the policy stands
 for 10 s and survives the 8 s walking scenarios, without yet tracking the commanded speed.
 
-**Still open:**
+**Training research.** The [30-minute seed-0 baseline](BASELINE.md) follows up the short runs above and records the next experiments.
 
-- No run has passed evaluation: only 90-second runs so far. Whether the walking stage is learned, and how long it
-  takes, needs a long run.
-- Standing is passed by a policy that holds still, on one scenario. With the smaller starting noise below it is no
-  longer lost during the walking stage, so a harder gate has not been needed yet.
-- The policy stands through every walking scenario but does not move: its velocity error equals the commanded
-  speed. Whether and how fast walking is learned needs a long run.
 - The log-std collapse rule is absolute (3 nats below the start) and may false-alarm on a precise late policy
   (suspected from reading the code, not reproduced).
 - The starting log-std (-1.2) and the 1e-6 rate floor were chosen while the KL was mismeasured; they have not been
   re-checked since the fix.
 - The policy drifts far from mirror-symmetric despite the mirrored samples (d of 1 to 1.9 standard deviations per
-  joint after 500 updates). No test checks the mirror maps against the physics (mirror a simulated state and an
-  action, step, and compare with the mirrored next state), so a wrong sign or pairing would go unnoticed.
+  joint after 500 updates). The alpha.5 `MirrorDynamicsTests` check the mirrored next state against the physics. Policy asymmetry during learning remains a separate measurement.
 - Now that the policy changes faster, both runs after the KL fix once failed the standing check during the walking
   stage and stepped back a stage (once each in 90 seconds); the run before the fix, which barely changed, did not.
 - One dry run aborted inside MPSGraph ("multi-device variable handling"); it has not recurred and the cause is
@@ -196,8 +189,7 @@ runs; the ordering did not change between three runs.
   its thread count from it; `--threads` overrides it. The environment count is not applied, since it sets the batch
   size. No preset has been saved on the development Mac yet: it should come from a benchmark on a quiet machine.
 
-Not done yet: a full training run that passes evaluation (only smoke runs so far, by the owner's choice); push forces and joint locking from the app; a benchmark on a quiet machine and a saved hardware preset; choosing the preset and running the benchmark from Settings; contact shadows on the stage, and eye and per-side colour on the body mesh; an accessibility pass (Reduce Motion, Reduce
-Transparency, Increase Contrast, keyboard navigation); making the natural preset and realistic humanoid defaults.
+**Current priorities.** See the [baseline report](BASELINE.md) for policy recovery, command tracking and the next controlled experiments. Other open work includes joint locking and push controls, benchmarking and selecting hardware presets in Settings, keyboard and accessibility review, and evaluation of the natural-gait preset on the realistic humanoid.
 
 ## What it becomes
 
@@ -215,8 +207,7 @@ learn in a real 3D viewport, evaluate against a fixed test suite, compare runs, 
 3. **Name and identity** — open. Recommended: product "Neural Biped Studio", bundle id
    `io.github.theisegoria.neuralbipedstudio`, repository renamed to `neural-biped-studio`, a licence added (the
    repository has none; Cloth Studio is Apache 2.0).
-4. **Viewport technology** — open. Recommended: RealityKit through `RealityView`, as Cloth Studio does. Fallback: a
-   Metal 4 renderer if ~100 bodies at 60 Hz are not smooth.
+4. **Viewport technology** — RealityKit through `RealityView`, with a matching offscreen renderer for recorded policies.
 5. **Scope: more complex bipeds too** (owner, 2026-12-07). The trainer is not tied to the canonical humanoid. The
    core is written against a character description, and fast, self-correcting training has to hold up as the
    character gets harder: more joints, fingers and toes, tails or wings, digitigrade legs, heavy or lopsided

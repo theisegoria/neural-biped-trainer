@@ -23,12 +23,12 @@ let arguments = Array(CommandLine.arguments.dropFirst())
 guard let name = arguments.first else { print(usage()); exit(0) }
 if name == "version" || name == "--version" { print("neural-biped \(NeuralBipedKit.version)"); exit(0) }
 guard let command = commands.first(where: { $0.name == name }) else {
-    FileHandle.standardError.write(Data("neural-biped: unknown command '\(name)'\n\(usage())\n".utf8))
+    try? FileHandle.standardError.write(contentsOf: Data("neural-biped: unknown command '\(name)'\n\(usage())\n".utf8))
     exit(64)
 }
 do {
     exit(try command.run(Array(arguments.dropFirst())))
 } catch {
-    FileHandle.standardError.write(Data("neural-biped \(name): \(error)\n".utf8))
+    try? FileHandle.standardError.write(contentsOf: Data("neural-biped \(name): \(error)\n".utf8))
     exit(name == "evaluate" || name == "export" ? 64 : 1)
 }

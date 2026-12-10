@@ -91,7 +91,11 @@ struct ScenarioRunner {
             if let gait, let scales = total.gaitScales {
                 metrics.merge(GaitAnalyzer(scales: scales, options: gait).metrics(total.gaitTraces)) { _, new in new }
             }
-            return ScenarioMeasurement(metrics: metrics, notes: [])
+            let notes: [String] = scenario.commands.count > 1 ? scenario.commands.enumerated().map { i, command in
+                let end = i + 1 < scenario.commands.count ? scenario.commands[i + 1].startSeconds : scenario.durationSeconds
+                return "segment\(i + 1): \(EvaluationFormat.number(command.startSeconds))–\(EvaluationFormat.number(end)) s"
+            } : []
+            return ScenarioMeasurement(metrics: metrics, notes: notes)
         }
         var total = MetricAccumulator()
         var largest: PushLevel?
@@ -139,6 +143,9 @@ struct ScenarioRunner {
         var last = start
         var total = MetricAccumulator()
         total.episodes = count
+        if scenario.commands.count > 1 {
+            total.commandSegments = Array(repeating: CommandSegmentAccumulator(episodes: count), count: scenario.commands.count)
+        }
         var lived = [Int](repeating: 0, count: count)
         var failed = [Bool](repeating: false, count: count)
         var velocity = [Double](repeating: 0, count: 6)
@@ -152,7 +159,9 @@ struct ScenarioRunner {
         }
 
         for step in 0..<steps {
-            let command = scenario.command(at: Double(step) * env.controlTimestep).vector
+            let time = Double(step) * env.controlTimestep
+            let segmentIndex = scenario.commands.lastIndex { $0.startSeconds <= time } ?? 0
+            let command = scenario.commands[segmentIndex].vector
             for e in 0..<count {
                 let row = e * obsCount + commandRange.lowerBound
                 buffers.observations[row] = Float(command.x)
@@ -185,6 +194,10 @@ struct ScenarioRunner {
                 let ex = forwardSpeed - command.x, ey = lateralSpeed - command.y
                 total.planarError += (ex * ex + ey * ey).squareRoot()
                 total.yawError += abs(yawRate - command.z)
+                if !total.commandSegments.isEmpty {
+                    total.commandSegments[segmentIndex].measuredSteps += 1
+                    total.commandSegments[segmentIndex].absoluteError += SIMD3(abs(ex), abs(ey), abs(yawRate - command.z))
+                }
 
                 let d = instance.data.pointer.pointee
                 var power = 0.0, torque = 0.0
@@ -221,6 +234,13 @@ struct ScenarioRunner {
                 if let probe {
                     traces[e].frames.append(probe.frame(instance, time: Double(step + 1) * env.controlTimestep,
                                                         actions: actions[(e * actionCount)..<((e + 1) * actionCount)]))
+                }
+            }
+            if !total.commandSegments.isEmpty {
+                let nextTime = Double(step + 1) * env.controlTimestep
+                let nextSegment = scenario.commands.lastIndex { $0.startSeconds <= nextTime } ?? 0
+                if step == steps - 1 || nextSegment != segmentIndex {
+                    total.commandSegments[segmentIndex].completedEpisodes = alive.filter { $0 }.count
                 }
             }
             previous = actions

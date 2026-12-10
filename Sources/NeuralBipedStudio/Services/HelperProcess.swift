@@ -30,13 +30,28 @@ struct ProcessLauncher: HelperLaunching {
         process.standardError = pipe
         process.standardInput = FileHandle.nullDevice
         let lines = LineSplitter(output)
+        let drained = DispatchGroup()
+        drained.enter()
         pipe.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
-            if data.isEmpty { handle.readabilityHandler = nil; lines.finish() } else { lines.feed(data) }
+            if data.isEmpty {
+                handle.readabilityHandler = nil
+                lines.finish()
+                drained.leave()
+            } else {
+                lines.feed(data)
+            }
         }
         let live = LiveHelperProcess(process: process)
-        process.terminationHandler = { finished in live.didExit(finished.terminationStatus) }
-        try process.run()
+        process.terminationHandler = { [weak live] finished in
+            let status = finished.terminationStatus
+            // The last diagnostic may still be in the pipe when waitpid reports the exit.
+            drained.notify(queue: .global()) { [weak live] in live?.didExit(status) }
+        }
+        do { try process.run() } catch {
+            pipe.fileHandleForReading.readabilityHandler = nil
+            throw error
+        }
         return live
     }
 }

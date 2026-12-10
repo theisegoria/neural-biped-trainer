@@ -1,6 +1,7 @@
 import Foundation
 import NeuralBipedKit
 import Testing
+import Synchronization
 @testable import NeuralBipedStudio
 
 @Suite("Helper client", .timeLimit(.minutes(1)))
@@ -65,6 +66,17 @@ struct HelperClientTests {
         // After it died, a new helper may start for the run.
         try await client.start(.train(run: run))
         #expect(launcher.launches.count == 2)
+    }
+
+    @Test("Process exit delivers the complete error output, including its unterminated last line")
+    func lastDiagnosticBeforeExit() async throws {
+        let lines = Mutex<[String]>([])
+        let process = try ProcessLauncher().launch(URL(fileURLWithPath: "/bin/sh"),
+            arguments: ["-c", "echo first; printf final >&2; exit 7"]) { line in
+            lines.withLock { $0.append(line) }
+        }
+        #expect(await process.waitForExit() == 7)
+        #expect(lines.withLock { $0 } == ["first", "final"])
     }
 
     @Test("Export and evaluate arguments")

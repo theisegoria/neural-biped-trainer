@@ -3,6 +3,106 @@ import Testing
 @testable import NeuralBipedKit
 
 @Suite struct EvaluationSuiteTests {
+    @Test func mixedCommandsRejectStandingEvenWhenWholeScenarioAveragesPass() throws {
+        let character = try StableBox.character(scale: 4)
+        var suite = EvaluationSuite.locomotion(for: character, episodes: 1)
+        suite.scenarios = suite.scenarios.filter { $0.name == "command-changes" }
+        let run = try PolicyEvaluator(character: character, suite: suite).run(EvaluationTesting.constantPolicy(character))
+        let result = try #require(run.report.scenarios.first)
+        let scenario = try #require(suite.scenarios.first)
+        for gate in scenario.thresholds where !gate.metric.hasPrefix("segment") {
+            #expect(gate.isMet(by: result.metrics[gate.metric]), "The old whole-scenario gate passes: \(gate.metric)")
+        }
+        #expect(!result.passed)
+        #expect(result.note?.contains("segment2.forwardVelocityError") == true)
+        #expect(result.note?.contains("segment3.yawRateError") == true)
+        #expect(result.note?.contains("segment4.lateralVelocityError") == true)
+        #expect(result.note?.contains("segment3: 6.000–9.000 s") == true)
+    }
+
+    @Test func mixedSegmentsCheckEachActiveAxisAndKeepWholeScenarioGates() throws {
+        let character = try EvaluationCharacters.resolve("reference-humanoid")
+        let scenario = try #require(EvaluationSuite.locomotion(for: character).scenarios.first { $0.name == "command-changes" })
+        let turn = scenario.commands[2]
+        var measured = CommandSegmentAccumulator(episodes: 1, completedEpisodes: 1, measuredSteps: 60)
+        // Perfect forward tracking during the combined segment must not conceal completely ignored yaw.
+        measured.absoluteError = SIMD3(0, 0, 60 * abs(turn.yawRate))
+        let values = measured.metrics(index: 2)
+        let gates = scenario.thresholds.filter { $0.metric.hasPrefix("segment3.") }
+        #expect(gates.count == 3)
+        #expect(gates.filter { !$0.isMet(by: values[$0.metric]) }.map(\.metric) == ["segment3.yawRateError"])
+        #expect(!scenario.thresholds.contains { $0.metric.hasPrefix("segment1.") }, "Standing interval keeps whole-scenario checks")
+        #expect(!scenario.thresholds.contains { $0.metric == "segment3.lateralVelocityError" }, "Zero axis keeps whole-scenario limit")
+        #expect(scenario.thresholds.contains { $0.metric == EvaluationMetric.survivalFraction.rawValue && $0.value == 0.85 })
+    }
+
+    @Test func earlyTerminationDoesNotCreateZeroErrorForLaterCommandSegments() throws {
+        let character = try EvaluationCharacters.resolve("reference-humanoid")
+        var suite = EvaluationSuite.locomotion(for: character, episodes: 1)
+        suite.scenarios = suite.scenarios.filter { $0.name == "command-changes" }
+        let run = try PolicyEvaluator(character: character, suite: suite).run(EvaluationTesting.constantPolicy(character))
+        let result = try #require(run.report.scenarios.first)
+        #expect(!result.passed)
+        #expect(result.metrics["segment4.completionFraction"] == 0)
+        #expect(result.metrics["segment4.lateralVelocityError"] == nil)
+        #expect(result.note?.contains("segment4.lateralVelocityError = not measured") == true)
+        #expect(run.scenarios.first?.failedThresholds.contains { $0.hasPrefix("segment4.completionFraction") } == true)
+        // A partially observed interval also cannot pass merely because its early measurements were accurate.
+        let partial = CommandSegmentAccumulator(episodes: 2, completedEpisodes: 1, measuredSteps: 100)
+        let completion = try #require(suite.scenarios[0].thresholds.first { $0.metric == "segment2.completionFraction" })
+        #expect(!completion.isMet(by: partial.metrics(index: 1)[completion.metric]))
+    }
+
+    @Test func constantMotionNeedsHalfTargetTrackingAcrossCharacterSizes() throws {
+        let characters = [try EvaluationCharacters.resolve("reference-humanoid"),
+                          try StableBox.character(scale: 0.5), try StableBox.character(scale: 2)]
+        for character in characters {
+            let suite = EvaluationSuite.locomotion(for: character)
+            let absolutePlanar = 0.08 * character.speedScale
+            let absoluteYaw = absolutePlanar / character.nominalHeight
+            for scenario in suite.scenarios where scenario.commands.count == 1 && scenario.name != "stand" && scenario.name != "push" {
+                let command = try #require(scenario.commands.first)
+                let planar = try #require(scenario.thresholds.first { $0.metric == EvaluationMetric.planarVelocityError.rawValue })
+                let yaw = try #require(scenario.thresholds.first { $0.metric == EvaluationMetric.yawRateError.rawValue })
+                let factor = scenario.kind == .robustness ? 1.5 : 1.0
+                let speed = hypot(command.forward, command.lateral)
+                let turn = abs(command.yawRate)
+                #expect(planar.value == (speed > 0 ? min(factor * absolutePlanar, 0.5 * speed) : factor * absolutePlanar))
+                #expect(yaw.value == (turn > 0 ? min(factor * absoluteYaw, 0.5 * turn) : factor * absoluteYaw))
+                if speed > 0 { #expect(!planar.isMet(by: 0.99 * speed)) }
+                if turn > 0 { #expect(!yaw.isMet(by: 0.99 * turn)) }
+            }
+            let mixed = try #require(suite.scenarios.first { $0.name == "command-changes" })
+            #expect(mixed.thresholds.first { $0.metric == EvaluationMetric.planarVelocityError.rawValue }?.value
+                    == 1.5 * absolutePlanar)
+            #expect(mixed.thresholds.first { $0.metric == EvaluationMetric.yawRateError.rawValue }?.value
+                    == 1.5 * absoluteYaw)
+            #expect(suite.scenarios.first { $0.name == "stand" }?.thresholds.map(\.metric)
+                    == [EvaluationMetric.survivalFraction.rawValue, EvaluationMetric.standDrift.rawValue])
+        }
+        let native = EvaluationSuite.locomotion(for: try EvaluationCharacters.resolve("reference-humanoid"))
+        let sidestep = try #require(native.scenarios.first { $0.name == "sidestep" })
+        let gate = try #require(sidestep.thresholds.first { $0.metric == EvaluationMetric.planarVelocityError.rawValue })
+        #expect(!gate.isMet(by: 0.238), "The measured 0.238 error on a 0.240 target must fail")
+        #expect(gate.isMet(by: 0.120))
+    }
+
+    @Test func stationaryPolicyCannotPassSmallWalkingTurningOrRobustnessCommands() throws {
+        let original = try StableBox.character()
+        var environment = original.environment
+        environment.commands.forwardVelocity = -0.02...0.04
+        environment.commands.lateralVelocity = -0.01...0.01
+        environment.commands.yawRate = -0.02...0.02
+        let character = try EvaluationCharacter(original.description, simulation: original.simulation, environment: environment)
+        let suite = EvaluationSuite.locomotion(for: character, episodes: 1)
+        let run = try PolicyEvaluator(character: character, suite: suite).run(EvaluationTesting.constantPolicy(character))
+        for scenario in suite.scenarios where scenario.commands.count == 1 && !scenario.commands[0].isZero {
+            #expect(run.report.scenarios.first { $0.name == scenario.name }?.passed == false,
+                    "Stationary policy must fail small target in \(scenario.name)")
+        }
+        #expect(run.report.scenarios.first { $0.name == "stand" }?.passed == true)
+    }
+
     @Test func forwardOnlyTrainingStillChallengesBackwardSidestepAndTurning() throws {
         let original = try StableBox.character()
         var environment = original.environment
@@ -114,7 +214,7 @@ import Testing
         let planarRatio = try threshold(large, "walk-forward-slow", .planarVelocityError)
             / threshold(small, "walk-forward-slow", .planarVelocityError)
         #expect(abs(planarRatio - 2.squareRoot()) < 1e-9)
-        let yawRatio = try threshold(large, "turn", .yawRateError) / threshold(small, "turn", .yawRateError)
+        let yawRatio = try threshold(large, "walk-forward-slow", .yawRateError) / threshold(small, "walk-forward-slow", .yawRateError)
         #expect(abs(yawRatio - 1 / 2.squareRoot()) < 1e-9)
         // Push forces scale with mass (×8) and speed (×√2).
         let smallPush = try #require(small.scenarios.first { $0.name == "push" }?.pushLevels)

@@ -123,7 +123,10 @@ extension StudioModel {
             let run = session.url
             Task {
                 await busy {
-                    do throws(HelperError) { try await helper.start(.evaluate(run: run)) } catch { report(error) }
+                    do throws(HelperError) { try await helper.start(.evaluate(run: run)) } catch {
+                        awaitingEvaluation.remove(run.path)
+                        report(error)
+                    }
                 }
             }
         }
@@ -150,6 +153,7 @@ extension StudioModel {
                 do throws(HelperError) {
                     try await helper.send(command, to: run)
                 } catch {
+                    if command == .evaluate { awaitingEvaluation.remove(run.path) }
                     if error == .notReachable { session.isHelperReachable = false }
                     report(error)
                 }
