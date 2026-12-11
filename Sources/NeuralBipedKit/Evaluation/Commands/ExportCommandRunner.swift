@@ -31,15 +31,22 @@ extension NeuralBipedCommands {
         if arguments.contains("--help") { output.line(exportUsage); return 0 }
         let args = try CommandArguments(arguments, command: "export",
                                         options: ["policy", "character", "out", "batch", "threads", "episodes", "prefix",
-                                                  "environment", "run", "checkpoint", "output", "precision", "suite"],
+                                                  "environment", "run", "checkpoint", "output", "precision", "suite", "request-id", "checkpoint-sha256"],
                                         flags: ["float16", "allow-failing", "json"])
         try args.noPositionals()
         guard args.value("out") == nil || args.value("output") == nil else {
             throw BipedError("Use either --out or --output, not both.")
         }
         let folder = CommandHelpers.url(try args.value("output") ?? args.required("out", "folder"))
-        // An unsuccessful retry must not leave the previous run's green verdict behind.
-        try clearExportVerdict(in: folder)
+        let requestLock: ExportRequestLock?
+        if let request = args.value("request-id") {
+            guard let run = args.value("run"), UUID(uuidString: request) != nil,
+                  let lock = ExportRequestLock(folder: CommandHelpers.url(run)) else {
+                throw BipedError("This export request is already in progress or its snapshot is unavailable.")
+            }
+            requestLock = lock
+        } else { requestLock = nil }
+        defer { withExtendedLifetime(requestLock) {} }
         let context = try CommandHelpers.policyContext(args)
         let loaded = context.loaded, character = context.character
         let evaluator = try makeEvaluator(character, args: args, recording: nil, defaultSuite: context.suite)
@@ -61,13 +68,20 @@ extension NeuralBipedCommands {
         }
         var manifest = try manifest(for: loaded, character: character, precision: precision, batch: batch)
         manifest.provenance["evaluationSuite"] = evaluator.suite.name
-        let bundle = try PolicyBundle.write(loaded.policy, manifest: manifest, to: folder)
-        let packageURL = folder.appendingPathComponent(PolicyBundle.coreMLName)
+        if let expected = args.value("checkpoint-sha256"), loaded.checkpointSHA256 != expected {
+            throw BipedError("The requested checkpoint no longer matches the saved snapshot.")
+        }
+        manifest.provenance["exportRequestID"] = args.value("request-id")
+        let publication = try ExportPublication(destination: folder)
+        defer { try? FileManager.default.removeItem(at: publication.staging) }
+        let bundle = try PolicyBundle.write(loaded.policy, manifest: manifest, to: publication.staging)
+        let packageURL = publication.staging.appendingPathComponent(PolicyBundle.coreMLName)
         let (validation, evaluation) = try runBlocking {
             try await validateExport(bundle) {
                 try await evaluator.runCoreML(packageURL: packageURL, batch: batch, computeUnits: .cpuOnly)
             }
         }
+        try publication.publish()
         let passed = validation.passed && evaluation.passed
         var recorded = validation
         recorded.passed = passed
@@ -132,6 +146,8 @@ extension NeuralBipedCommands {
         var provenance = loaded.manifest?.provenance ?? [:]
         provenance["source"] = loaded.url.lastPathComponent
         provenance["sourcePrefix"] = loaded.prefix
+        if let update = loaded.checkpointUpdate { provenance["checkpointUpdate"] = String(update) }
+        if let digest = loaded.checkpointSHA256 { provenance["checkpointSHA256"] = digest }
         provenance["evaluationSuite"] = EvaluationSuite.locomotionName
         return PolicyManifest(observationCount: loaded.policy.observationCount, actionCount: loaded.policy.actionCount,
                               observationLayout: segments, actionNames: character.description.actuators.map(\.name),

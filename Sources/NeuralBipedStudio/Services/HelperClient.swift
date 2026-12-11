@@ -92,6 +92,9 @@ actor HelperClient {
     func start(_ invocation: HelperInvocation) throws(HelperError) {
         let key = invocation.run.path
         if processes[key] != nil { throw .rejected(String(localized: "A helper is already running for this run.")) }
+        if case .train = invocation, processes.values.contains(where: { if case .export = $0.invocation { true } else { false } }) {
+            throw .rejected("The policy export is running.")
+        }
         if case .train = invocation, isReachable(invocation.run) {
             throw .rejected(String(localized: "A helper is already running for this run."))
         }
@@ -110,6 +113,16 @@ actor HelperClient {
             let status = await process.waitForExit()
             await self?.processExited(key: key, invocation: invocation, status: status)
         }
+    }
+
+    func computeIsIdle(checking runs: [URL]) -> Bool {
+        processes.isEmpty && !runs.contains(where: isReachable)
+    }
+
+    func startExportIfIdle(_ invocation: HelperInvocation, checking runs: [URL]) throws(HelperError) -> Bool {
+        guard computeIsIdle(checking: runs) else { return false }
+        try start(invocation)
+        return true
     }
 
     /// Whether this client launched a helper for `run` that is still running.

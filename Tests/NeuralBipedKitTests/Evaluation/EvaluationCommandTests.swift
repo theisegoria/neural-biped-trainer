@@ -144,7 +144,7 @@ import Testing
         #expect(loaded.prefix == "train.policy" && loaded.policy == policy && loaded.source == .checkpoint)
     }
 
-    @Test func exportDoesNotPublishParityPassBeforeEvaluationAndClearsFailedRetries() async throws {
+    @Test func exportPublishesCombinedVerdictAndPreservesEarlierBundleOnFailedRetry() async throws {
         let f = try Fixture()
         defer { try? FileManager.default.removeItem(at: f.folder) }
         let folder = f.folder.appendingPathComponent("export")
@@ -167,13 +167,13 @@ import Testing
             #expect(error.message == "Injected motion evaluation failure")
         }
         #expect(try bundle.validationReport() == nil)
-        // Even an early retry error (before loading the input) clears an old success.
+        // A new attempt stages independently. An error loading its input preserves the published generation.
         _ = try await bundle.validate(computeUnits: .cpuOnly)
         #expect(throws: BipedError.self) {
             try NeuralBipedCommands.export(["--policy", f.folder.appendingPathComponent("missing").path,
                                              "--out", folder.path], output: CommandOutput())
         }
-        #expect(try bundle.validationReport() == nil)
+        #expect(try bundle.validationReport() == parity)
     }
 
     @Test func exportRefusesAFailingPolicyThenKeepsItWithAllowFailing() throws {

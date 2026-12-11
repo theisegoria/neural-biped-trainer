@@ -21,6 +21,8 @@ struct ExportOptions: Codable, Sendable, Equatable {
     var batch: Batch = .single
     /// Export from the best checkpoint rather than the latest.
     var useBestCheckpoint = true
+    var requestID: UUID?
+    var checkpointSHA256: String?
 }
 
 /// A command line for the `neural-biped` helper. All argument spelling lives here, so it changes in one place when
@@ -49,6 +51,8 @@ enum HelperInvocation: Sendable, Equatable {
             ["export", "--run", run.path, "--output", destination.path, "--precision", options.precision.rawValue,
              "--batch", options.batch == .single ? "1" : "flexible",
              "--checkpoint", options.useBestCheckpoint ? "best" : "latest"]
+                + (options.requestID.map { ["--request-id", $0.uuidString] } ?? [])
+                + (options.checkpointSHA256.map { ["--checkpoint-sha256", $0] } ?? [])
         }
     }
 

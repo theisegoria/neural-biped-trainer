@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 
 /// Launch smoke tests for the Xcode project's UI-test target. They point the app at an empty library through
@@ -94,14 +95,36 @@ extension NeuralBipedStudioUITests {
         let folder = try XCTUnwrap(run)
         let statusURL = folder.appendingPathComponent("status.json")
         wait("training performs updates", seconds: 90) { (object(statusURL)?["updateIndex"] as? Int ?? 0) >= 2 }
+        let latest = folder.appendingPathComponent("checkpoints/latest.nbcheckpoint")
+        wait("first checkpoint", seconds: 90) { fm.fileExists(atPath: latest.path) }
+        click(app.toolbars.buttons["Pause"], "Pause")
+        wait("helper paused in memory") { object(statusURL)?["state"] as? String == "paused" }
+        let paused = try XCTUnwrap(object(statusURL)?["updateIndex"] as? Int)
+        click(app.toolbars.buttons["Export"], "Export tab")
+        click(app.buttons["Export Policy"].firstMatch, "Queue Export")
+        let requests = library.appendingPathComponent(".queued-exports")
+        var request: [String: Any]?
+        wait("request stored while paused") {
+            let dirs = (try? fm.contentsOfDirectory(at: requests, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+            request = dirs.compactMap { object($0.appendingPathComponent("request.json")) }.first
+            return request?["state"] as? String == "waiting"
+        }
+        let digest = try XCTUnwrap(request?["digest"] as? String)
+        let requestedUpdate = try XCTUnwrap(request?["update"] as? Int)
+        click(app.toolbars.buttons["Resume"], "Resume paused helper")
+        wait("in-memory resume advances") { (object(statusURL)?["updateIndex"] as? Int ?? 0) > paused }
         click(app.toolbars.buttons["Stop"], "Stop")
         wait("training stopped", seconds: 60) { object(statusURL)?["state"] as? String == "stopped" }
-        let latest = folder.appendingPathComponent("checkpoints/latest.nbcheckpoint")
-        XCTAssertTrue(fm.fileExists(atPath: latest.path))
+        let exported = folder.appendingPathComponent("export", isDirectory: true)
+        wait("queued export published", seconds: 120) { object(exported.appendingPathComponent("validation.json")) != nil }
+        let manifest = try XCTUnwrap(object(exported.appendingPathComponent("policy.json")))
+        let provenance = try XCTUnwrap(manifest["provenance"] as? [String: String])
+        XCTAssertEqual(provenance["checkpointSHA256"], digest)
+        XCTAssertEqual(provenance["checkpointUpdate"], String(requestedUpdate))
         let before = try XCTUnwrap(object(statusURL)?["updateIndex"] as? Int)
         let checkpointBefore = try Data(contentsOf: latest)
-        // Train on a stopped run must invoke checkpoint resume, not create a second run.
-        click(app.toolbars.buttons["Train"], "Resume checkpoint with Train")
+        XCTAssertNotEqual(SHA256.hash(data: checkpointBefore).map { String(format: "%02x", $0) }.joined(), digest)
+        click(app.toolbars.buttons["Resume"], "Resume stopped checkpoint")
         click(app.buttons["Start Training"].firstMatch, "Confirm checkpoint resume")
         wait("checkpoint resumes beyond saved update", seconds: 90) {
             (object(statusURL)?["updateIndex"] as? Int ?? 0) > before
@@ -121,10 +144,6 @@ extension NeuralBipedStudioUITests {
         }
         XCTAssertNotNil(object(reportURL)?["scenarios"])
         XCTAssertTrue(fm.fileExists(atPath: folder.appendingPathComponent("recording.nbframes.index.json").path))
-        click(app.toolbars.buttons["Export"], "Export tab")
-        click(app.buttons["Export Policy"].firstMatch, "Export Policy")
-        let exported = folder.appendingPathComponent("export", isDirectory: true)
-        wait("complete export verdict", seconds: 90) { object(exported.appendingPathComponent("validation.json")) != nil }
         XCTAssertNotNil(object(exported.appendingPathComponent("evaluation.json")), "Final verdict requires evaluation")
         for file in ["policy.json", "policy.mlpackage", "policy.onnx", "policy.nbpolicy"] {
             XCTAssertTrue(fm.fileExists(atPath: exported.appendingPathComponent(file).path), file)

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// A policy read from disk, and what it was read from.
@@ -13,6 +14,8 @@ public struct LoadedPolicy: Sendable {
     /// The archive prefix the policy was stored under.
     public var prefix: String
     /// The bundle's manifest, when read from a bundle.
+    public var checkpointUpdate: Int? = nil
+    public var checkpointSHA256: String? = nil
     public var manifest: PolicyManifest?
 }
 
@@ -53,17 +56,21 @@ public enum PolicyLoader {
     }
 
     static func loadArchive(_ url: URL, prefix: String, strict: Bool, source: LoadedPolicy.Source) throws -> LoadedPolicy {
-        let archive = try TensorArchive(contentsOf: url)
+        let bytes = try Data(contentsOf: url, options: .mappedIfSafe)
+        let archive = try TensorArchive(data: bytes)
         struct SchemaHeader: Decodable { var schema: String }
         if (try? archive.header(as: SchemaHeader.self).schema) == Checkpoint.schema {
             guard !strict || prefix == defaultPrefix else {
                 throw BipedError("Native training checkpoints contain one policy; --prefix must be policy or omitted.")
             }
-            let trainer = try Checkpoint(archive: archive).trainer
+            let checkpoint = try Checkpoint(archive: archive)
+            let trainer = checkpoint.trainer
             let policy = PolicySnapshot(actor: trainer.parameters.actor,
                 observationNormalizer: trainer.observationNormalizer.state(clip: trainer.configuration.observationClip),
                 logStd: trainer.parameters.logStd)
-            return LoadedPolicy(policy: policy, source: source, url: url, prefix: "native", manifest: nil)
+            return LoadedPolicy(policy: policy, source: source, url: url, prefix: "native",
+                                checkpointUpdate: checkpoint.progress.updatesPerformed,
+                                checkpointSHA256: SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined(), manifest: nil)
         }
         if archive.attributes["\(prefix).actor.layers"] != nil {
             return LoadedPolicy(policy: try archive.loadPolicy(prefix: prefix), source: source, url: url, prefix: prefix,

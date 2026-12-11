@@ -6,6 +6,7 @@ import SwiftUI
 struct ExportInfo: Sendable, Equatable {
     var manifest: PolicyManifest?
     var validation: PolicyValidationReport?
+    var evaluation: EvaluationReport?
 
     static func remember(_ destination: URL, for run: URL) throws {
         try FormatsJSON.write(destination.path, to: run.appendingPathComponent("studio-export-location.json"))
@@ -20,7 +21,8 @@ struct ExportInfo: Sendable, Equatable {
 
     static func load(from folder: URL) -> ExportInfo {
         return ExportInfo(manifest: try? FormatsJSON.read(PolicyManifest.self, from: folder.appendingPathComponent(PolicyBundle.manifestName)),
-                          validation: try? FormatsJSON.read(PolicyValidationReport.self, from: folder.appendingPathComponent(PolicyBundle.validationName)))
+                          validation: try? FormatsJSON.read(PolicyValidationReport.self, from: folder.appendingPathComponent(PolicyBundle.validationName)),
+                          evaluation: try? FormatsJSON.read(EvaluationReport.self, from: folder.appendingPathComponent(NeuralBipedCommands.bundleEvaluationName)))
     }
 }
 
@@ -30,12 +32,13 @@ struct ExportTab: View {
     @State private var options = ExportOptions()
     @State private var hasBest = false
     @State private var destination: URL?
+    @State private var lastExportLocation: URL?
     @State private var info = ExportInfo()
 
     var body: some View {
         if let session = studio.session {
             let export = studio.availability(.export)
-            let target = destination ?? RunLayout.url(RunLayout.export, in: session.url)
+            let target = destination ?? lastExportLocation ?? RunLayout.url(RunLayout.export, in: session.url)
             Form {
                 Section {
                     Picker("Precision", selection: $options.precision) {
@@ -67,13 +70,30 @@ struct ExportTab: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
-                    .disabled(!export.isEnabled)
+                    .disabled(!export.isEnabled || lastExportLocation == nil)
                     .help(export.reason ?? String(localized: "Write the policy bundle"))
+                }
+                ForEach(studio.exports.filter { $0.run.path == session.url.path }) { job in
+                    Section {
+                        LabeledContent("Checkpoint update", value: job.update.formatted())
+                        LabeledContent("Destination", value: job.destination.lastPathComponent)
+                        switch job.state {
+                        case .waiting:
+                            Text("Queued until training and evaluation finish.")
+                            Button("Cancel Export") { studio.removeExport(job) }
+                        case .exporting:
+                            ProgressView("Exporting and validating…")
+                        case .failed:
+                            Text(job.failure ?? "Export failed.").foregroundStyle(.secondary)
+                            Button("Retry Export") { studio.retryExport(job) }
+                            Button("Remove Request") { studio.removeExport(job) }
+                        }
+                    } header: { Text("Export request") }
                 }
                 ValidationSection(info: info, hasExport: info.manifest != nil)
             }
             .formStyle(.grouped)
-            .task(id: "\(session.url.path)-\(session.snapshot.hasExport)-\(studio.exportRevision[session.url, default: 0])") {
+            .task(id: "\(session.url.path)-\(session.snapshot.hasCheckpoint)-\(session.status?.bestEvaluationScore != nil)-\(session.snapshot.hasExport)-\(studio.exportRevision[session.url, default: 0])") {
                 let run = session.url
                 let (folder, latest, bestExists) = await Task.detached {
                     let folder = ExportInfo.location(for: run)
@@ -83,7 +103,7 @@ struct ExportTab: View {
                 guard !Task.isCancelled else { return }
                 hasBest = bestExists
                 if !bestExists { options.useBestCheckpoint = false }
-                destination = folder
+                lastExportLocation = folder
                 info = latest
             }
         } else {
@@ -97,7 +117,7 @@ struct ExportTab: View {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.prompt = String(localized: "Choose")
-        panel.message = String(localized: "Choose the folder the policy bundle for \(run) is written into")
+        panel.message = String(localized: "Choose an empty folder for \(run), or an existing policy bundle to replace.")
         if panel.runModal() == .OK { destination = panel.url }
     }
 }
@@ -110,7 +130,15 @@ private struct ValidationSection: View {
     var body: some View {
         Section("Validation") {
             if let validation = info.validation {
-                LabeledContent("Result") { PassBadge(passed: validation.passed) }
+                LabeledContent("Numerical parity") {
+                    PassBadge(passed: validation.exportsMatchPolicy && validation.coreMLMaxAbsoluteError <= validation.tolerance)
+                }
+                if let evaluation = info.evaluation {
+                    LabeledContent("Locomotion evaluation") { PassBadge(passed: evaluation.passed) }
+                }
+                if let update = info.manifest?.provenance["checkpointUpdate"] {
+                    LabeledContent("Checkpoint update", value: update)
+                }
                 LabeledContent("Checked on", value: Self.computeUnits(validation.computeUnits))
                 LabeledContent("Precision", value: validation.precision == .float16 ? String(localized: "16-bit") : String(localized: "32-bit"))
                 LabeledContent("Largest error") {

@@ -18,6 +18,7 @@ extension StudioModel {
     func handle(_ event: HelperEvent) async {
         switch event {
         case .launched(let run, let invocation, _):
+            if case .export = invocation, exports.contains(where: { $0.folder(in: exportStorage).path == run.path }) { return }
             switch invocation {
             case .evaluate, .export:
                 processingRuns.insert(run)
@@ -32,6 +33,10 @@ extension StudioModel {
                 if self.session === session { await connectStage(to: session) }
             }
         case .exited(let run, let invocation, let status):
+            if case .export = invocation, let job = exports.first(where: { $0.folder(in: exportStorage).path == run.path }) {
+                await exportExited(job, status: status)
+                return
+            }
             processingRuns.remove(run)
             let judged: Bool
             switch invocation {

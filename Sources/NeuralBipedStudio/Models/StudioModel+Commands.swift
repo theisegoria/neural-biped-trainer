@@ -133,17 +133,6 @@ extension StudioModel {
         inspectorTab = .evaluation
     }
 
-    /// Writes a policy bundle from the open run to `destination`.
-    func export(to destination: URL, options: ExportOptions) {
-        guard availability(.export).isEnabled, let session else { return }
-        let run = session.url
-        Task {
-            await busy {
-                do throws(HelperError) { try await helper.start(.export(run: run, destination: destination, options: options)) } catch { report(error) }
-            }
-        }
-    }
-
     /// Sends a command to the open run's helper and re-reads the run.
     private func control(_ command: RunControlCommand) {
         guard let session else { return }
@@ -183,7 +172,7 @@ extension StudioModel {
 
     /// Starts the next waiting job if nothing from the queue is running.
     func advanceQueue() async {
-        guard queue.isProcessing, queue.running == nil else { return }
+        guard queue.isProcessing, queue.running == nil, !exports.contains(where: { $0.state != .failed }) else { return }
         guard let job = queue.next else {
             queue.isProcessing = false
             return

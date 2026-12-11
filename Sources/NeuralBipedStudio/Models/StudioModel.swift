@@ -77,6 +77,10 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
     /// A command is on its way to the helper for the open run.
     var isBusy = false
     var processingRuns = Set<URL>()
+    let exportStorage: URL
+    var exports: [QueuedExport] = []
+    @ObservationIgnored var dispatchedExport: UUID?
+    @ObservationIgnored var exportTask: Task<Void, Never>?
     var exportRevision: [URL: Int] = [:]
     /// The pre-flight sheet, while it is up.
     var preflight: PreflightRequest?
@@ -94,8 +98,9 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
 
     init(library: RunLibrary, settings: AppSettings, queue: TrainingQueue, helper: HelperClient,
          sounds: SoundPlaying = SilentSounds(), notifier: Notifying = SilentNotifier(),
-         preflight: PreflightChecking? = nil,
+         preflight: PreflightChecking? = nil, exportStorage: URL? = nil,
          viewerTransport: @escaping @MainActor (URL) -> any ViewerTransport = { SocketViewerTransport(path: RunLayout.viewerSocket(for: $0).path) }) {
+        self.exportStorage = exportStorage ?? library.root.appendingPathComponent(".queued-exports", isDirectory: true)
         self.library = library
         self.settings = settings
         self.queue = queue
@@ -118,7 +123,9 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
                                   searched: { HelperLocator.candidates(override: override).map(\.path) })
         return StudioModel(library: RunLibrary(root: settings.libraryURL), settings: settings,
                            queue: TrainingQueue(storage: TrainingQueue.defaultStorage), helper: helper,
-                           sounds: sounds, notifier: SystemNotifier())
+                           sounds: sounds, notifier: SystemNotifier(),
+                           exportStorage: ProcessInfo.processInfo.environment["NBS_LIBRARY_PATH"] == nil
+                                ? TrainingQueue.defaultStorage.deletingLastPathComponent().appendingPathComponent("Export Requests") : nil)
     }
 
     /// Starts the library scan, loads the queue and follows the helper's events.
@@ -126,6 +133,7 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
         library.start()
         Task { await queue.load() }
         followHelperEvents()
+        loadExports()
     }
 
     // MARK: Selection
@@ -168,6 +176,9 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
     }
 
     func availability(_ command: RunCommand) -> CommandAvailability {
+        if (command == .train || command == .resume || command == .evaluate), exports.contains(where: { $0.state == .exporting }) {
+            return .disabled("The policy export is running.")
+        }
         if command == .train || command == .resume {
             if currentRun != nil, session?.isLoaded != true || session?.settings == nil {
                 return .disabled("Wait for readable run settings before starting training.")
