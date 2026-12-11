@@ -47,7 +47,7 @@ extension StudioModel {
                 judged = status == 1
                 if status == 0 || judged {
                     do { try ExportInfo.remember(destination, for: run) }
-                    catch { report(StudioAlert(message: "Could not save the export location.", recovery: error.localizedDescription)) }
+                    catch { report(StudioAlert(message: String(localized: "Could not save the export location."), recovery: error.localizedDescription)) }
                     exportRevision[run, default: 0] += 1
                 }
             default:

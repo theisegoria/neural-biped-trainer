@@ -76,7 +76,7 @@ extension StudioModel {
                 run = url
             case .newRun(let project, let settings):
                 guard !settings.hasErrors else {
-                    report(StudioAlert(message: "Training could not start.", recovery: "Fix the settings marked in Setup first."))
+                    report(StudioAlert(message: String(localized: "Training could not start."), recovery: String(localized: "Fix the settings marked in Setup first.")))
                     return
                 }
                 let result = await Task.detached { Result { try RunFolders.createRun(in: project, settings: settings) } }.value
@@ -101,7 +101,7 @@ extension StudioModel {
                 try await helper.start(.train(run: run, resume: resuming))
                 started = run
             } catch {
-                report(StudioAlert(message: "Training could not start.", recovery: error.localizedDescription))
+                report(StudioAlert(message: String(localized: "Training could not start."), recovery: error.localizedDescription))
             }
         }
         guard let started else { return nil }

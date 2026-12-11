@@ -74,6 +74,18 @@ struct CommandAvailabilityTests {
 
 @Suite("Settings validation")
 struct SettingsValidationTests {
+    @Test func roughTerrainAndEntropyIssuesHaveMessages() throws {
+        var settings = StudioRunSettings()
+        settings.task.terrain = .rough
+        settings.task.terrainRoughness = -1
+        settings.optimizer.entropyCoefficient = -1
+        let issues = settings.validate()
+        for field in ["task.terrainRoughness", "optimizer.entropyCoefficient"] {
+            let issue = try #require(issues.first { $0.field == field && $0.severity == .error })
+            #expect(!issue.message.isEmpty)
+        }
+    }
+
     @Test("The defaults are valid")
     func defaults() {
         #expect(StudioRunSettings().validate().filter { $0.severity == .error }.isEmpty)

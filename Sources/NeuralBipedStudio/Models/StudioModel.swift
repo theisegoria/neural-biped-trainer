@@ -202,14 +202,14 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
 
     func availability(_ command: RunCommand) -> CommandAvailability {
         if (command == .train || command == .resume || command == .evaluate), exports.contains(where: { $0.state == .exporting }) {
-            return .disabled("The policy export is running.")
+            return .disabled(String(localized: "The policy export is running."))
         }
         if command == .train || command == .resume {
             if currentRun != nil, session?.isLoaded != true || session?.settings == nil {
-                return .disabled("Wait for readable run settings before starting training.")
+                return .disabled(String(localized: "Wait for readable run settings before starting training."))
             }
             if currentRun == nil, currentProject != nil, editable == nil {
-                return .disabled("Wait for the project settings to load.")
+                return .disabled(String(localized: "Wait for the project settings to load."))
             }
         }
         return commandContext.availability(command)

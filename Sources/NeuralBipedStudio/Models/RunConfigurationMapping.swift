@@ -21,7 +21,9 @@ enum RunConfigurationMapping {
     /// Native helper configuration, with the editor values alongside it for lossless draft editing.
     static func encode(_ settings: StudioRunSettings, character: String = defaultCharacter, threadCount: Int? = nil) throws -> Data {
         let native = try configuration(settings, character: character, threadCount: threadCount)
-        var object = try JSONSerialization.jsonObject(with: FormatsJSON.prettyEncoder().encode(native)) as! [String: Any]
+        guard var object = try JSONSerialization.jsonObject(with: FormatsJSON.prettyEncoder().encode(native)) as? [String: Any] else {
+            throw BipedError(String(localized: "Could not encode the native run configuration."))
+        }
         object["studioSettings"] = try JSONSerialization.jsonObject(with: FormatsJSON.prettyEncoder().encode(settings))
         var data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         data.append(0x0A)

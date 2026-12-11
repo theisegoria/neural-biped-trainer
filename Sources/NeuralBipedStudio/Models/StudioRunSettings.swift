@@ -170,13 +170,13 @@ extension StudioRunSettings {
                                         message: String(localized: "Evaluation runs with the assist off; a clock-driven curriculum may pass late.")))
         }
         if task.terrain == .rough {
-            issues.append(SettingsIssue(field: "task.terrain", severity: .error, message: "Rough terrain is not supported by the native trainer yet. Select Flat."))
+            issues.append(SettingsIssue(field: "task.terrain", severity: .error, message: String(localized: "Rough terrain is not supported by the native trainer yet. Select Flat.")))
         }
         if !curriculum.advanceOnCompetence {
-            issues.append(SettingsIssue(field: "curriculum.initialAssist", severity: .error, message: "The native trainer requires competence-based curriculum advancement."))
+            issues.append(SettingsIssue(field: "curriculum.initialAssist", severity: .error, message: String(localized: "The native trainer requires competence-based curriculum advancement.")))
         }
         if optimizer.entropyCoefficient != 0 {
-            issues.append(SettingsIssue(field: "optimizer.entropyCoefficient", severity: .error, message: "The native trainer currently requires an entropy coefficient of zero."))
+            issues.append(SettingsIssue(field: "optimizer.entropyCoefficient", severity: .error, message: String(localized: "The native trainer currently requires an entropy coefficient of zero.")))
         }
         return issues
     }
