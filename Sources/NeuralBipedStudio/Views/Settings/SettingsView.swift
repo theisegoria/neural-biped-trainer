@@ -73,6 +73,19 @@ private struct TrainingSettings: View {
                 LabeledContent("Chip", value: Hardware.chipName)
                 LabeledContent("Memory", value: Hardware.memory)
                 LabeledContent("Processor cores", value: Hardware.cores)
+                LabeledContent("Hardware preset") {
+                    if let preset = studio.hardwarePreset.preset {
+                        Text("\(preset.threadCount) threads · \(preset.measuredAt)")
+                    } else { Text("No benchmark yet") }
+                    if studio.hardwarePreset.running { ProgressView().controlSize(.small) }
+                    Button("Run Benchmark") {
+                        Task {
+                            do { try await studio.hardwarePreset.measure(helper: studio.helper, runs: studio.library.runs.map(\.url)) }
+                            catch { studio.report(StudioAlert(message: String(localized: "Benchmark failed."), recovery: error.localizedDescription)) }
+                        }
+                    }
+                    .disabled(studio.hardwarePreset.running || studio.library.runs.contains { $0.state.isLive })
+                }
             } header: {
                 Text("This Mac")
             } footer: {

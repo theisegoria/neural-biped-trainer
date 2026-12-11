@@ -3,6 +3,29 @@ import Foundation
 import NeuralBipedKit
 import Observation
 
+@MainActor @Observable
+final class HardwarePresetModel {
+    private let presetURL: URL
+    private(set) var preset: HardwarePreset?
+
+    init(presetURL: URL = HardwarePreset.defaultURL) {
+        self.presetURL = presetURL
+        preset = HardwarePreset.load(from: presetURL)
+    }
+    private(set) var running = false
+
+    func measure(helper: HelperClient, runs: [URL]) async throws {
+        guard !running else { return }
+        running = true
+        defer { running = false }
+        let report = try await helper.benchmark(checking: runs)
+        guard let saved = HardwarePreset.load(from: presetURL), saved.threadCount == report.recommended.threadCount else {
+            throw BipedError(String(localized: "The benchmark finished but its preset could not be read."))
+        }
+        preset = saved
+    }
+}
+
 /// A sidebar row: a project, or one of its runs.
 enum SidebarItem: Hashable, Sendable {
     case project(String)
@@ -55,6 +78,7 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
 /// The app's coordinator: the library, the open run, the helper, the stage's feeds, the queue, and the commands that
 /// tie them together. Owned by the app scene; views read it from the environment.
 @MainActor @Observable final class StudioModel {
+    let hardwarePreset = HardwarePresetModel()
     let library: RunLibrary
     let settings: AppSettings
     let queue: TrainingQueue

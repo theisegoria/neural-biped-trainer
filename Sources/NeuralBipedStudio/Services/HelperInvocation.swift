@@ -35,6 +35,10 @@ enum HelperInvocation: Sendable, Equatable {
     /// Write a policy bundle from a run's checkpoint to `destination`.
     case export(run: URL, destination: URL, options: ExportOptions)
 
+    static func benchmarkArguments(quick: Bool) -> [String] {
+        ["benchmark"] + (quick ? ["--quick"] : []) + ["--json", "--save"]
+    }
+
     var run: URL {
         switch self {
         case .train(let run, _), .evaluate(let run), .export(let run, _, _): run

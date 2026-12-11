@@ -68,6 +68,7 @@ actor HelperClient {
     private let socketPath: @Sendable (URL) -> String
     private let timeout: TimeInterval
     private var processes: [String: (invocation: HelperInvocation, process: any HelperProcess)] = [:]
+    private var benchmarking = false
     private var channels: [String: ControlChannel] = [:]
     private final class OutputTail: Sendable {
         let lines = Mutex<[String]>([])
@@ -101,6 +102,7 @@ actor HelperClient {
 
     /// Launches the helper for `invocation`. Training refuses to start a second helper for a run that has one.
     func start(_ invocation: HelperInvocation) throws(HelperError) {
+        guard !benchmarking else { throw .rejected(String(localized: "The hardware benchmark is running.")) }
         let key = invocation.run.path
         if processes[key] != nil { throw .rejected(String(localized: "A helper is already running for this run.")) }
         if case .train = invocation, processes.values.contains(where: { if case .export = $0.invocation { true } else { false } }) {
@@ -127,7 +129,22 @@ actor HelperClient {
     }
 
     func computeIsIdle(checking runs: [URL]) -> Bool {
-        processes.isEmpty && !runs.contains(where: isReachable)
+        !benchmarking && processes.isEmpty && !runs.contains(where: isReachable)
+    }
+
+    func benchmark(checking runs: [URL]) async throws -> BenchmarkReport {
+        guard computeIsIdle(checking: runs) else { throw HelperError.rejected(String(localized: "Wait for the current helper to finish.")) }
+        guard let executable = executable() else { throw HelperError.helperNotFound(searched: searched()) }
+        benchmarking = true
+        defer { benchmarking = false }
+        let lines = Mutex<[String]>([])
+        let process = try launcher.launch(executable, arguments: HelperInvocation.benchmarkArguments(quick: true)) { line in
+            lines.withLock { $0.append(line) }
+        }
+        let status = await process.waitForExit()
+        let output = lines.withLock { $0 }
+        guard status == 0 else { throw HelperError.helperExited(status: status, lastOutput: output) }
+        return try FormatsJSON.decoder().decode(BenchmarkReport.self, from: Data(output.joined(separator: "\n").utf8))
     }
 
     func startExportIfIdle(_ invocation: HelperInvocation, checking runs: [URL]) throws(HelperError) -> Bool {

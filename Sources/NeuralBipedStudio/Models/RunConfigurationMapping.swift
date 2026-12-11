@@ -28,12 +28,13 @@ enum RunConfigurationMapping {
         return data
     }
 
-    static func configuration(_ s: StudioRunSettings, character: String = defaultCharacter, threadCount: Int? = nil) throws -> RunConfiguration {
+    static func configuration(_ s: StudioRunSettings, character: String = defaultCharacter, threadCount: Int? = nil,
+                              presetURL: URL = HardwarePreset.defaultURL) throws -> RunConfiguration {
         let errors = s.validate().filter { $0.severity == .error }
         guard errors.isEmpty else { throw BipedError(errors.map(\.message).joined(separator: " ")) }
         var c = try RunConfiguration.defaults(character: .builtIn(name: character, options: [:]),
                                               environmentCount: s.budget.environmentCount,
-                                              threadCount: threadCount ?? HardwarePreset.load()?.threadCount ?? ProcessorInfo.performanceCoreCount,
+                                              threadCount: threadCount ?? HardwarePreset.load(from: presetURL)?.threadCount ?? ProcessorInfo.performanceCoreCount,
                                               seed: s.seed)
         c.budget.maximumSamples = s.budget.totalSteps
         c.budget.maximumMinutes = s.budget.timeLimitHours > 0 ? s.budget.timeLimitHours * 60 : nil

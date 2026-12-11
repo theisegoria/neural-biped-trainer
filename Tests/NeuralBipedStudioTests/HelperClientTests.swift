@@ -1,11 +1,40 @@
 import Foundation
-import NeuralBipedKit
+@testable import NeuralBipedKit
 import Testing
 import Synchronization
 @testable import NeuralBipedStudio
 
 @Suite("Helper client", .timeLimit(.minutes(1)))
 struct HelperClientTests {
+    @MainActor @Test func benchmarkRefreshesThePresetAndTheNextDraft() async throws {
+        let temp = try TemporaryFolder()
+        defer { temp.cleanUp() }
+        let url = temp.url.appendingPathComponent("preset.json")
+        let model = HardwarePresetModel(presetURL: url)
+        let launcher = FakeLauncher()
+        let helper = HelperClient(executable: { URL(fileURLWithPath: "/bin/true") }, launcher: launcher)
+        let report = BenchmarkReport(machine: .current(), character: "humanoid", observationCount: 12, actionCount: 3,
+                                     hiddenWidths: [16], rolloutSteps: 8, quick: true, physics: [], inference: [], wholeLoop: [],
+                                     update: UpdateMeasurement(status: .notMeasured, minibatchRows: 8, note: "CPU only"),
+                                     recommended: RecommendedSettings(environmentCount: 8, threadCount: 7, inferenceBackend: .cpu,
+                                                                      samplesPerSecond: 200, reasoning: "fixture"), notMeasured: [])
+        #expect(model.preset == nil)
+        #expect(try RunConfigurationMapping.configuration(.init(), presetURL: url).threadCount == ProcessorInfo.performanceCoreCount)
+        let result = Task { try await model.measure(helper: helper, runs: []) }
+        for _ in 0..<100 where launcher.launches.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        let launch = try #require(launcher.launches.first)
+        try HardwarePreset(report: report).write(to: url)
+        launch.output(String(decoding: try FormatsJSON.prettyEncoder().encode(report), as: UTF8.self))
+        launch.process.finish(0)
+        try await result.value
+        #expect(!model.running && model.preset?.threadCount == 7)
+        #expect(try RunConfigurationMapping.configuration(.init(), presetURL: url).threadCount == 7)
+    }
+
+    @Test func quickBenchmarkSavesTheReport() {
+        #expect(HelperInvocation.benchmarkArguments(quick: true) == ["benchmark", "--quick", "--json", "--save"])
+    }
+
     @Test func trainExitReasons() {
         let output = ["diagnostic"]
         #expect(HelperError.exit(2, training: true, output: output) == .supervisorStopped(output))
