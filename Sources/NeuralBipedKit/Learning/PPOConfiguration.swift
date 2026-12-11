@@ -9,6 +9,13 @@ import Foundation
 /// **Early stop:** the rest of an update is skipped once a minibatch's KL exceeds
 /// `earlyStopKLMultiple`·`targetKL`, which also lowers the rate.
 public struct PPOConfiguration: Codable, Sendable, Equatable {
+    /// A positive override for the existing Gaussian entropy term. Nil or zero preserves the saved network loss.
+    public var entropyCoefficient: Double?
+    var lossNetwork: ActorCriticConfiguration {
+        var result = network
+        if let entropyCoefficient, entropyCoefficient > 0 { result.entropyCoefficient = Float(entropyCoefficient) }
+        return result
+    }
     public var network: ActorCriticConfiguration
     /// Steps collected per environment per update (T).
     public var stepsPerRollout: Int

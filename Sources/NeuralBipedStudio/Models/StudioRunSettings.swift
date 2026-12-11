@@ -175,9 +175,6 @@ extension StudioRunSettings {
         if !curriculum.advanceOnCompetence {
             issues.append(SettingsIssue(field: "curriculum.initialAssist", severity: .error, message: String(localized: "The native trainer requires competence-based curriculum advancement.")))
         }
-        if optimizer.entropyCoefficient != 0 {
-            issues.append(SettingsIssue(field: "optimizer.entropyCoefficient", severity: .error, message: String(localized: "The native trainer currently requires an entropy coefficient of zero.")))
-        }
         return issues
     }
 

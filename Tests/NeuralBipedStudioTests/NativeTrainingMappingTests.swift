@@ -152,7 +152,8 @@ struct NativeTrainingMappingTests {
         settings.curriculum.advanceOnCompetence = false
         #expect(settings.hasErrors)
         settings.curriculum.advanceOnCompetence = true
-        settings.optimizer.entropyCoefficient = 0.1
-        #expect(settings.hasErrors)
+        settings.optimizer.entropyCoefficient = 0.02
+        #expect(!settings.hasErrors)
+        #expect(try RunConfigurationMapping.configuration(settings).ppo.entropyCoefficient == 0.02)
     }
 }

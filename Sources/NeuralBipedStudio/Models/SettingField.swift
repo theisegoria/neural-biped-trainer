@@ -128,7 +128,7 @@ struct SettingField: Identifiable, Sendable {
         make("optimizer.gaeLambda", .optimizer, String(localized: "GAE lambda"), 0.8...1, step: 0.01,
              help: String(localized: "Bias–variance trade-off of advantage estimation."), \.optimizer.gaeLambda),
         make("optimizer.entropyCoefficient", .optimizer, String(localized: "Entropy bonus"), 0...0.05, step: 0.001,
-             help: String(localized: "Encourages exploration; usually zero for locomotion."), \.optimizer.entropyCoefficient),
+             help: String(localized: "A positive value overrides the native Gaussian entropy weight. Zero keeps the network setting."), \.optimizer.entropyCoefficient),
         makeInt("optimizer.hiddenWidth", .optimizer, String(localized: "Network width"), 32...1024, step: 32,
                 help: String(localized: "Units per hidden layer of the actor and critic."), \.optimizer.hiddenWidth),
         makeInt("optimizer.hiddenLayers", .optimizer, String(localized: "Hidden layers"), 1...6, step: 1,

@@ -220,6 +220,9 @@ public struct RunConfiguration: Codable, Sendable, Equatable {
         if environmentCount < 1 { error("environmentCount", "must be at least 1 (got \(environmentCount)).") }
         if threadCount < 1 { error("threadCount", "must be at least 1 (got \(threadCount)).") }
 
+        if let value = ppo.entropyCoefficient, !value.isFinite || value < 0 || !Float(value).isFinite {
+            error("ppo.entropyCoefficient", "must be a finite, non-negative weight.")
+        }
         // PPO settings (a decoded configuration skips PPOConfiguration's own preconditions).
         let p = ppo
         if p.stepsPerRollout < 1 || p.epochs < 1 || p.minibatchCount < 1 {

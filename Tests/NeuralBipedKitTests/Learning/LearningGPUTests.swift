@@ -98,6 +98,24 @@ struct LearningGPUTests {
         #expect(fresh.optimizerState() == unused)
     }
 
+    @Test func entropyOverridePreservesBaselineAndDrivesLogStd() throws {
+        let baseline = try Self.graph(observations: 3, actions: 2, hidden: [5])
+        let batch = try Self.randomMinibatch(baseline, rows: 8, seed: 71)
+        let parameters = baseline.parameters()
+        var config = PPOConfiguration(network: baseline.configuration)
+        config.entropyCoefficient = 0
+        let zero = try ActorCriticGraph(configuration: config.lossNetwork, parameters: parameters)
+        let reference = baseline.evaluate(batch, clipRange: 0.2)
+        #expect(abs(zero.evaluate(batch, clipRange: 0.2).0.totalLoss - reference.0.totalLoss) <= 1e-7)
+        config.entropyCoefficient = 0.02
+        let changed = try ActorCriticGraph(configuration: config.lossNetwork, parameters: parameters)
+        let initial = try #require(reference.1["logStd"])
+        let adjusted = try #require(changed.evaluate(batch, clipRange: 0.2).1["logStd"])
+        for (a, b) in zip(initial, adjusted) {
+            #expect(abs((a - b) - (0.02 - baseline.configuration.entropyCoefficient)) < 1e-5)
+        }
+    }
+
     // MARK: Gradient check
 
     /// (hidden activation, policy clip range, value clip range): one case with nothing clipped, one with both the

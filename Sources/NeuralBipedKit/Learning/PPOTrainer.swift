@@ -95,7 +95,7 @@ public final class PPOTrainer {
         }
         configuration = c
         self.environment = environment
-        graph = try ActorCriticGraph(configuration: c.network, parameters: state.parameters)
+        graph = try ActorCriticGraph(configuration: c.lossNetwork, parameters: state.parameters)
         if !freshOptimizer { try graph.load(state.optimizer) }
         let O = c.network.observationCount, A = c.network.actionCount
         rollout = RolloutBuffer(stepCount: c.stepsPerRollout, environmentCount: n, observationCount: O, actionCount: A)

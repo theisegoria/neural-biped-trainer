@@ -72,6 +72,7 @@ enum RunConfigurationMapping {
         c.environment.observation.jointPositionNoise = s.randomization.observationNoise
         c.environment.observation.jointVelocityNoise = s.randomization.observationNoise
         c.ppo.stepsPerRollout = s.budget.horizon
+        c.ppo.entropyCoefficient = s.optimizer.entropyCoefficient == 0 ? nil : s.optimizer.entropyCoefficient
         c.ppo.epochs = s.optimizer.epochs
         c.ppo.minibatchCount = s.optimizer.minibatches
         c.ppo.initialLearningRate = Float(s.optimizer.learningRate)
@@ -121,6 +122,7 @@ enum RunConfigurationMapping {
         s.task.targetSpeed = c.environment.commands.forwardVelocity.upperBound
         s.task.command = c.environment.commands.forwardVelocity.lowerBound == c.environment.commands.forwardVelocity.upperBound ? .forward : .velocityTracking
         s.task.maxTurnRate = c.environment.commands.yawRate.upperBound
+        s.optimizer.entropyCoefficient = c.ppo.entropyCoefficient ?? 0
         s.optimizer.learningRate = Double(c.ppo.initialLearningRate)
         s.optimizer.adaptiveLearningRate = c.ppo.minimumLearningRate != c.ppo.maximumLearningRate
         s.optimizer.targetKL = Double(c.ppo.targetKL)
