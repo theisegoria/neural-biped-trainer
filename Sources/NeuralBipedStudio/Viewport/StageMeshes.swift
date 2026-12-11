@@ -86,17 +86,19 @@ enum StageGeometry {
                 let r = (x * x + z * z).squareRoot()
                 let major = max(coverage(x, spacing: 1, widthPixels: 1.0), coverage(z, spacing: 1, widthPixels: 1.0))
                 // Minor lines fade out early: they help scale near the figure but turn to noise in the distance.
-                let minorFade = 1 - smoothstep(2, 5, r)
-                let minor = max(coverage(x, spacing: 0.25, widthPixels: 1), coverage(z, spacing: 0.25, widthPixels: 0.6)) * minorFade
+                let minorFade = 1 - smoothstep(1.4, 4.5, r)
+                let minor = max(coverage(x, spacing: 0.25, widthPixels: 0.8), coverage(z, spacing: 0.25, widthPixels: 0.8)) * minorFade
                 var c = StagePalette.ground
-                c = simd_mix(c, StagePalette.gridMinor, SIMD3(repeating: minor * 0.45))
-                c = simd_mix(c, StagePalette.gridMajor, SIMD3(repeating: major * 0.6))
-                let alpha = 1 - smoothstep(fadeStart, fadeEnd, r)
+                c = simd_mix(c, StagePalette.gridMinor, SIMD3(repeating: minor * 0.38))
+                c = simd_mix(c, StagePalette.gridMajor, SIMD3(repeating: major * (0.52 - 0.38 * smoothstep(2.5, fadeEnd, r))))
+                // Zero slope and curvature at both ends keep the studio floor from forming a visible ring.
+                let t = min(max((r - fadeStart) / (fadeEnd - fadeStart), 0), 1)
+                let alpha = 1 - t * t * t * (t * (6 * t - 15) + 10)
                 let o = 4 * (py * size + px)
                 pixels[o] = UInt8(min(max(c.x, 0), 1) * 255)
                 pixels[o + 1] = UInt8(min(max(c.y, 0), 1) * 255)
                 pixels[o + 2] = UInt8(min(max(c.z, 0), 1) * 255)
-                pixels[o + 3] = UInt8(alpha * 255)
+                pixels[o + 3] = UInt8(min(max(alpha, 0), 1) * 255)
             }
         }
         return pixels

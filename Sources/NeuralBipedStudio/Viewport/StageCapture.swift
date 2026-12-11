@@ -65,18 +65,21 @@ final class StageCapture {
     }
 
     private func draw() async throws {
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
+            do { try submitFrame { _ in done.resume() } }
+            catch { done.resume(throwing: error) }
+        }
+    }
+
+    /// Submit a frame with optional Metal event fences for measuring the render on the device timeline.
+    func submitFrame(before: [RealityRenderer.MetalEventAction] = [], after: [RealityRenderer.MetalEventAction] = [],
+                     completion: @escaping @Sendable (RealityRenderer) -> Void) throws {
         backdrop.withUnsafeBytes { raw in
             guard let base = raw.baseAddress else { return }
             texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: base, bytesPerRow: 4 * width)
         }
-        let renderer = renderer, output = output
-        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
-            do {
-                try renderer.updateAndRender(deltaTime: 1.0 / 60, cameraOutput: output, onComplete: { _ in done.resume() })
-            } catch {
-                done.resume(throwing: error)
-            }
-        }
+        try renderer.updateAndRender(deltaTime: 1.0 / 60, cameraOutput: output, onComplete: completion,
+                                     actionsBeforeRender: before, actionsAfterRender: after)
     }
 
     /// The backdrop as BGRA sRGB bytes, top to bottom.

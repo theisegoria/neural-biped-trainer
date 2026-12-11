@@ -58,6 +58,10 @@ enum Formatting {
             "learning-rate-at-ceiling": String(localized: "Learning rate held at its limit"),
             "assist-not-needed": String(localized: "Balance assist not needed"),
             // The names the trainer writes today.
+            "verified-promotion": String(localized: "Passed the stage evaluation"),
+            "save-stage": String(localized: "Saved the verified checkpoint"),
+            "curriculum-regression": String(localized: "Lost a previously passed stage"),
+            "restore-verified-stage": String(localized: "Restored the verified checkpoint"),
             "return-collapsed": String(localized: "Reward fell sharply"),
             "value-loss-exploding": String(localized: "Value loss exploded"),
             "gradient-norm-exploding": String(localized: "Gradient norm exploded"),
@@ -98,6 +102,10 @@ enum Formatting {
         case "planarVelocityError", "velocityError": return (String(localized: "Speed error"), String(localized: "\(fixed(2)) m/s"))
         case "yawRateError": return (String(localized: "Turn rate error"), String(localized: "\(fixed(2)) rad/s"))
         case "standDrift": return (String(localized: "Standing drift"), String(localized: "\(fixed(3)) m"))
+        case "meanForwardDisplacementMetres": return (String(localized: "Forward displacement"), String(localized: "\(fixed(3)) m"))
+        case "meanHeadingChangeRadians":
+            let degrees = value * 180 / .pi
+            return (String(localized: "Heading change"), String(localized: "\(degrees.formatted(.number.precision(.fractionLength(1))))°"))
         case "meanSurvivalSeconds": return (String(localized: "Mean survival"), String(localized: "\(fixed(2)) s"))
         case "footSlip": return (String(localized: "Planted foot speed"), String(localized: "\(fixed(3)) m/s"))
         case "meanPower": return (String(localized: "Mean power"), String(localized: "\(fixed(2)) W"))

@@ -6,6 +6,15 @@ import simd
 
 /// RealityKit entities without rendering: building, rebuilding and per-frame updates.
 @Suite @MainActor struct StageSceneTests {
+    @Test func boundsProceduralGridBeforeConversionOrAllocation() {
+        #expect(StageSkin.gridDimensions(extent: [1, 2, 3], cell: 0.25)?.2 == 13)
+        for invalid: Float in [.infinity, .nan, .greatestFiniteMagnitude, -1, 0] {
+            #expect(StageSkin.gridDimensions(extent: [1, invalid, 1], cell: 0.1) == nil)
+        }
+        #expect(StageSkin.gridDimensions(extent: [1000, 1000, 1000], cell: 1) == nil)
+        #expect(StageSkin.gridDimensions(extent: [1, 1, 1], cell: 0) == nil)
+    }
+
     @Test func oneEntityPerShape() {
         let scene = StageScene()
         let plan = StageScenePlan(header: StageSyntheticSource().header)

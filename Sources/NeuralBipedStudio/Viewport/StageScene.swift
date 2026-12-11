@@ -31,7 +31,9 @@ final class StageScene {
     /// The body mesh, once built.
     private(set) var skin: StageSkin?
     private var metalSkinner: StageMetalSkinner?
-    private var lastSkinnedPose: StagePose?
+    private var appliedPose = StagePose(bodyCount: 0)
+    private var needsBodyPose = true
+    private var needsSkinPose = true
     private var skinMesh: LowLevelMesh?
     private var skinScratch: [simd_float3x3] = []
     private var skinEntity: ModelEntity?
@@ -208,28 +210,39 @@ final class StageScene {
     // MARK: Per frame
 
     /// Writes body transforms. Bodies past the pose's count stay as they were.
-    func apply(_ pose: StagePose) {
-        let n = min(pose.bodyCount, bodyEntities.count)
-        for b in 0..<n {
-            guard let e = bodyEntities[b] else { continue }
-            if !e.isEnabled { e.isEnabled = true }
-            e.transform = Transform(scale: .one, rotation: pose.orientations[b], translation: pose.positions[b])
+    func apply(_ pose: StagePose, sampled: Bool = true) {
+        if needsBodyPose || (sampled && appliedPose != pose) {
+            let n = min(pose.bodyCount, bodyEntities.count)
+            for b in 0..<n {
+                guard let e = bodyEntities[b] else { continue }
+                if !e.isEnabled { e.isEnabled = true }
+                e.transform = Transform(scale: .one, rotation: pose.orientations[b], translation: pose.positions[b])
+            }
+            contactShadows.root.isEnabled = true
+            contactShadows.apply(pose)
+            // Keep independent, reusable storage so the interpolator can fill its output without copy-on-write.
+            appliedPose.resize(pose.bodyCount)
+            for i in 0..<pose.bodyCount {
+                appliedPose.positions[i] = pose.positions[i]
+                appliedPose.orientations[i] = pose.orientations[i]
+            }
+            needsBodyPose = false
+            needsSkinPose = true
         }
         if skin == nil, !skinRequested, let plan, pose.bodyCount >= plan.bodyCount { requestSkin(plan: plan, pose: pose) }
-        contactShadows.root.isEnabled = true
-        contactShadows.apply(pose)
         poseSkin(pose)
     }
 
     // MARK: Skin
 
     private func dropSkin() {
+        needsBodyPose = true
         figureGeneration += 1
         skinRequested = false
         skin = nil
         skinMesh = nil
         metalSkinner = nil
-        lastSkinnedPose = nil
+        needsSkinPose = true
         skinEntity?.removeFromParent()
         skinEntity = nil
     }
@@ -292,15 +305,15 @@ final class StageScene {
     private func poseSkin(_ pose: StagePose) {
         guard let skin, let skinMesh, let skinEntity, skin.root < pose.bodyCount, !showsCollisionShapes else { return }
         let origin = pose.positions[skin.root]
-        if lastSkinnedPose != pose {
+        if needsSkinPose {
             if metalSkinner?.deform(pose, origin: origin, into: skinMesh) == nil {
                 skinMesh.withUnsafeMutableBytes(bufferIndex: 0) {
                     skin.write(pose: pose, origin: origin, into: $0, scratch: &skinScratch)
                 }
             }
-            lastSkinnedPose = pose
+            skinEntity.position = origin
+            needsSkinPose = false
         }
-        skinEntity.position = origin
         if !skinEntity.isEnabled { skinEntity.isEnabled = true }
     }
 
@@ -330,6 +343,7 @@ final class StageScene {
 
     /// Hides every body until the next pose.
     func hideBodies() {
+        needsBodyPose = true
         contactShadows.root.isEnabled = false
         for case let e? in bodyEntities where e.isEnabled { e.isEnabled = false }
         skinEntity?.isEnabled = false

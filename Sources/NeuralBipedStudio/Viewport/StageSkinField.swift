@@ -350,18 +350,32 @@ struct StageSkin: Sendable {
         return build(plan: plan, skeleton: skeleton, cell: cell)
     }
 
+    /// Bound each dimension before integer conversion, then check the product before allocating.
+    static func gridDimensions(extent: SIMD3<Float>, cell: Float) -> (Int, Int, Int)? {
+        let limit = 39_999_999
+        guard cell.isFinite, cell > 0 else { return nil }
+        func dimension(_ length: Float) -> Int? {
+            guard let cells = Int(exactly: (length / cell).rounded(.up)), cells >= 2, cells < limit else { return nil }
+            return cells + 1
+        }
+        guard let x = dimension(extent.x), let y = dimension(extent.y), let z = dimension(extent.z),
+              x <= limit / y / z else { return nil }
+        return (x, y, z)
+    }
+
     static func build(plan: StageScenePlan, skeleton: StageSkeleton, cell h: Float = StageSkin.defaultCell) -> StageSkin? {
         let volumes = volumes(plan: plan, skeleton: skeleton)
         guard !volumes.isEmpty, h > 0 else { return nil }
         let boxes = volumes.map(\.bounds)
         var lo = boxes[0].lo, hi = boxes[0].hi
-        for b in boxes { lo = simd_min(lo, b.lo); hi = simd_max(hi, b.hi) }
-        guard lo.x.isFinite, hi.x.isFinite else { return nil }
+        for b in boxes {
+            guard (0..<3).allSatisfy({ b.lo[$0].isFinite && b.hi[$0].isFinite }) else { return nil }
+            lo = simd_min(lo, b.lo)
+            hi = simd_max(hi, b.hi)
+        }
         let margin = coreBlend + 3 * h
         lo -= margin; hi += margin
-        let extent = hi - lo
-        let nx = Int((extent.x / h).rounded(.up)) + 1, ny = Int((extent.y / h).rounded(.up)) + 1, nz = Int((extent.z / h).rounded(.up)) + 1
-        guard nx > 2, ny > 2, nz > 2, nx * ny * nz < 40_000_000 else { return nil }
+        guard let (nx, ny, nz) = gridDimensions(extent: hi - lo, cell: h) else { return nil }
 
         // The field at every grid point. Space is cut into blocks; a block is evaluated only against the volumes
         // that can reach it, and one that no volume reaches is outside.

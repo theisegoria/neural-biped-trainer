@@ -97,8 +97,8 @@ enum InterventionKind: Equatable {
     init(action: String) {
         let name = action.lowercased()
         if name.contains("stop") { self = .stop }
-        else if name.contains("rollback") || name.contains("roll") || name.contains("fallback") { self = .rollBack }
-        else if name.contains("advance") || name.contains("curriculum") { self = .progress }
+        else if name == "restore-verified-stage" || name.contains("roll") || name.contains("fallback") { self = .rollBack }
+        else if name == "save-stage" || name.contains("advance") || name.contains("curriculum") { self = .progress }
         else if name.contains("watch") { self = .watch }
         else { self = .adjust }
     }

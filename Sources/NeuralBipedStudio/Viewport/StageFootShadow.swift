@@ -33,8 +33,9 @@ struct StageFootprint {
         let length = max(0.015, extent(forward))
         let width = max(0.012, extent(side))
         let range = max(0.04, 1.8 * width)
-        opacity = 0.58 * (1 - StageGeometry.smoothstep(0, range, gap))
-        let spread = min(gap, range) * 1.8
+        let proximity = 1 - StageGeometry.smoothstep(0, range, gap)
+        opacity = 0.54 * proximity * proximity
+        let spread = min(gap, range) * 2.3
         scale = [length * 3.8 + spread, 1, width * 4.4 + spread]
         yaw = -atan2(forward.z, forward.x)
         position = [center.x, 0.001, center.z]
@@ -54,7 +55,7 @@ final class StageFootShadows {
                 let u = 2 * (Float(x) + 0.5) / Float(size) - 1
                 let v = 2 * (Float(y) + 0.5) / Float(size) - 1
                 let r = min(u * u + v * v, 1)
-                let density = exp(-3.5 * r) * (1 - StageGeometry.smoothstep(0.65, 1, r))
+                let density = (0.7 * exp(-5 * r) + 0.3 * exp(-2 * r)) * (1 - StageGeometry.smoothstep(0.5, 1, r))
                 let offset = 4 * (x + y * size)
                 for channel in 0..<3 { pixels[offset + channel] = UInt8(255 * density) }
             }

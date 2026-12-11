@@ -16,6 +16,8 @@ final class StageDriver {
     private(set) var trail = StageTrail(capacity: StageOverlayEntities.trailCapacity)
     private var headerRevision = -1
     private var frameRevision = -1
+    private var sampledFrameRevision = -1
+    private var sampledTime: Double?
     private var clock: Double = 0
     private var latestRoot: SIMD3<Float>?
     private var previousRoot: (position: SIMD3<Float>, heading: Float, time: Double)?
@@ -42,11 +44,17 @@ final class StageDriver {
 
         interpolator.smoothing = stage.smoothing
         interpolator.advance(dt: dt, paused: stage.isPaused)
-        guard interpolator.sample(into: &pose) else {
+        let time = stage.smoothing ? interpolator.playhead : interpolator.newestTime
+        let sampled = sampledTime == nil || (!stage.isPaused && (time != sampledTime || sampledFrameRevision != frameRevision))
+        if sampled && !interpolator.sample(into: &pose) {
             scene.apply(stage.camera)
             return
         }
-        scene.apply(pose)
+        if sampled {
+            sampledTime = time
+            sampledFrameRevision = frameRevision
+        }
+        scene.apply(pose, sampled: sampled)
 
         var root: SIMD3<Float>?
         if let r = plan.rootBody, r < pose.bodyCount { root = pose.positions[r] }
@@ -72,6 +80,7 @@ final class StageDriver {
     private func rebuild(_ stage: StageModel) {
         headerRevision = stage.headerRevision
         frameRevision = -1
+        sampledTime = nil
         interpolator.reset()
         trail.removeAll()
         latestRoot = nil
