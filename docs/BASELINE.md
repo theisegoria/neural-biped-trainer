@@ -50,3 +50,17 @@ neural-biped evaluate --run runs/repeat --checkpoint latest --episodes 8
 ```
 
 The [best slow walk](https://github.com/theisegoria/neural-biped-trainer/releases/download/v0.1.0-alpha.9/best-slow-walk.mp4), [best left turn](https://github.com/theisegoria/neural-biped-trainer/releases/download/v0.1.0-alpha.9/best-turn.mp4) and [final slow walk](https://github.com/theisegoria/neural-biped-trainer/releases/download/v0.1.0-alpha.9/final-slow-walk.mp4) show the actor at simulation speed. A failed episode’s recording ends at the last live frame before the simulator resets.
+
+## Restore-on-demotion A/B
+
+Use the same native humanoid configuration for both arms. Copy a baseline run.json to control.json, remove checkpoints.recoverVerifiedPromotions and leave demotion.restoreStageBest absent. In recovery.json change only restoreStageBest to true in each existing curriculum demotion rule. Set budget.stopOnPass to false in both. Each seed needs both arms. Write to fresh run folders.
+
+```sh
+for seed in 0 1; do
+  for arm in control recovery; do
+    swift run -c release neural-biped train --run "runs/stage-best/$arm-$seed" --config "$arm.json" --seed "$seed" --threads 4 --budget-minutes 30
+  done
+done
+```
+
+Evaluate best and latest with `Scripts/review-checkpoints.py`. Record standing survival, forward displacement, complete strides, left and right signed heading changes, pass counts, updates and samples. Compare the final checkpoint within each seed. The earlier verified-promotion experiment saves the weights at promotion. This variant saves the first checkpoint to reach each higher independent stage score. Both restore learning parameters and normalisers with fresh Adam moments.

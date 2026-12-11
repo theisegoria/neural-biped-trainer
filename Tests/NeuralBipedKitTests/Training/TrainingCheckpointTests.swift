@@ -29,6 +29,24 @@ import Testing
         return Checkpoint(trainer: trainer, progress: progress)
     }
 
+    @Test func stageBestSurvivesPruningAndRequiresAnEligibleScore() throws {
+        let folder = TrainingFixtures.folder("stage-best-store")
+        let store = CheckpointStore(run: folder, healthyWindow: 0)
+        var checkpoint = Self.checkpoint(update: 12)
+        try store.save(checkpoint)
+        checkpoint.progress.latestEvaluationScore = 0.5
+        try checkpoint.write(to: store.stageBestURL(0))
+        try store.prune()
+        var progress = checkpoint.progress
+        #expect(try store.stageBest(for: 0, progress: progress) == nil)
+        progress.stageBestScores = [0: 0.5]
+        #expect(try store.stageBest(for: 0, progress: progress)?.trainer == checkpoint.trainer)
+        progress.updatesPerformed = 11
+        #expect(try store.stageBest(for: 0, progress: progress) == nil)
+        let legacy = Data(#"{"scoreBelow":0.25,"consecutiveEvaluations":3}"#.utf8)
+        #expect(try FormatsJSON.decoder().decode(DemotionRule.self, from: legacy).restoreStageBest == nil)
+    }
+
     @Test func archiveRoundTripIsExact() throws {
         let original = Self.checkpoint(update: 7)
         let url = TrainingFixtures.folder("checkpoint").appendingPathComponent("c.nbcheckpoint")

@@ -109,6 +109,8 @@ public struct PromotionRule: Codable, Sendable, Equatable {
 /// its scenarios when those are not known) stays below `scoreBelow` for `consecutiveEvaluations` evaluations. Without an evaluator: the mean episode length stays below
 /// half of the previous stage's fallback length for `consecutiveEvaluations × 5` updates.
 public struct DemotionRule: Codable, Sendable, Equatable {
+    /// On regression, recover the highest independently evaluated score in the destination stage.
+    public var restoreStageBest: Bool?
     public var scoreBelow: Double
     public var consecutiveEvaluations: Int
 

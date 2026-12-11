@@ -163,7 +163,7 @@ struct TrainingGPUTests {
         #expect(latest.progress.bestWholeSuiteScore == 0)
     }
 
-    @Test func sustainedDemotionRestoresTheVerifiedLearnerWithoutRewindingTheRun() throws {
+    @Test(arguments: [false, true]) func sustainedDemotionRestoresTheVerifiedLearnerWithoutRewindingTheRun(stageBest: Bool) throws {
         struct Judge: PolicyEvaluating {
             var suiteName: String { "restore-fixture" }
             func evaluate(_ policy: PolicySnapshot, stage: String?) throws -> EvaluationReport {
@@ -174,14 +174,16 @@ struct TrainingGPUTests {
             CurriculumStage(name: "first", assist: .init(start: 1, end: 0), promotion: .init(consecutivePasses: 1)),
             CurriculumStage(name: "second", demotion: .init(consecutiveEvaluations: 2))
         ]
-        let folder = F.folder("stage-recovery")
+        let folder = F.folder("stage-recovery-\(stageBest)")
         var config = F.cueConfiguration(updates: 6, curriculum: stages)
-        config.checkpoints.recoverVerifiedPromotions = true
+        config.checkpoints.recoverVerifiedPromotions = !stageBest
+        config.curriculum[1].demotion?.restoreStageBest = stageBest
         let outcome = try Self.run(folder, config, evaluator: Judge())
         #expect(Self.isFinished(outcome))
         let latest = try Self.latest(folder)
         let store = CheckpointStore(run: folder, healthyWindow: 1)
-        let proved = try #require(try store.verified(for: 0, progress: latest.progress))
+        try store.prune()
+        let proved = try #require(try stageBest ? store.stageBest(for: 0, progress: latest.progress) : store.verified(for: 0, progress: latest.progress))
         #expect(proved.progress.updatesPerformed == 2)
         #expect(latest.progress.updatesPerformed == 6)
         #expect(latest.trainer.environmentSteps == 6 * 256)
@@ -196,7 +198,7 @@ struct TrainingGPUTests {
             else if name == "adam.beta2Power" { #expect(value == [config.ppo.network.adamBeta2]) }
             else { #expect(value.allSatisfy { $0 == 0 }) }
         }
-        #expect(try F.interventions(folder).filter { $0.action == "restore-verified-stage" }.count == 1)
+        #expect(try F.interventions(folder).filter { $0.action == (stageBest ? "restore-stage-best" : "restore-verified-stage") }.count == 1)
     }
 
     /// (b) An absurd learning rate is lowered or rolled back.

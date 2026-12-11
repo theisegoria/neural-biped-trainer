@@ -505,10 +505,14 @@ final class RunLoop {
             message = "Stepped back from \"\(from)\" to \"\(to)\" after a regression."
         }
         log.write("Curriculum: \(message ?? "")")
-        if case .demoted = event, configuration.checkpoints.recoverVerifiedPromotions == true {
+        let previousStage = curriculum.state.stageIndex + 1
+        let restoreBest = curriculum.stages.indices.contains(previousStage) && curriculum.stages[previousStage].demotion?.restoreStageBest == true
+        if case .demoted = event, restoreBest || configuration.checkpoints.recoverVerifiedPromotions == true {
             let stage = curriculum.state.stageIndex
             let saved: Checkpoint?
-            do { saved = try store.verified(for: stage, progress: progress) } catch {
+            do {
+                saved = try restoreBest ? store.stageBest(for: stage, progress: progress) : store.verified(for: stage, progress: progress)
+            } catch {
                 saved = nil
                 try record(signal: "verified-checkpoint-unavailable", action: "watch", detail: error.localizedDescription)
             }
@@ -524,11 +528,12 @@ final class RunLoop {
                 progress.recentReturns.removeAll()
                 ceilingRecoveryStreak = 0
                 let detail = "Recovered \(curriculum.stage.name) from verified update \(saved.progress.updatesPerformed) with fresh Adam moments."
-                try record(signal: "curriculum-regression", action: "restore-verified-stage", detail: detail)
+                try record(signal: "curriculum-regression", action: restoreBest ? "restore-stage-best" : "restore-verified-stage", detail: detail)
                 log.write(detail)
                 try checkpoint()
                 return
             }
+            try record(signal: "curriculum-regression", action: "keep-current", detail: "No matching evaluated checkpoint was available for this stage.")
         }
         try restore(trainer.state(), freshOptimizer: false, rebuildEnvironment: true)
     }
@@ -555,7 +560,15 @@ final class RunLoop {
         try FormatsJSON.write(report, to: folder.appendingPathComponent("latest.json"))
         let score = Curriculum.score(report)
         progress.latestEvaluationScore = score
-        let rank = Double(curriculum.state.stageIndex) + score
+        let stage = curriculum.state.stageIndex
+        if curriculum.stages.indices.contains(stage + 1), curriculum.stages[stage + 1].demotion?.restoreStageBest == true,
+           !report.scenarios.isEmpty, score > (progress.stageBestScores?[stage] ?? -.infinity) {
+            var scores = progress.stageBestScores ?? [:]
+            scores[stage] = score
+            progress.stageBestScores = scores
+            try currentCheckpoint(healthy: progress.healthy).write(to: store.stageBestURL(stage))
+        }
+        let rank = Double(stage) + score
         // The best whole-suite score so far. A stage's own score is on other scenarios and is not comparable.
         let bestFinal = progress.bestWholeSuiteScore
         if final { progress.bestWholeSuiteScore = max(progress.bestWholeSuiteScore ?? 0, score) }
