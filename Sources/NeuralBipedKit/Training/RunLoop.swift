@@ -652,6 +652,9 @@ final class RunLoop {
     // MARK: Viewer
 
     private func publishFrame(_ environment: InstrumentedEnvironment) {
+        if let push = run.control.takePush(), let biped = environment.base as? BipedVectorEnvironment {
+            biped.push(environment: push.environment, force: push.force)
+        }
         frameStep &+= 1
         guard let viewer, viewer.wantsFrame(), let provider = environment.base as? any FrameProviding else { return }
         let index = min(run.control.viewedEnvironment, environment.environmentCount - 1)

@@ -4,7 +4,10 @@ import Synchronization
 /// The thread-safe handle a running run is controlled through, from the control socket, a signal handler or the
 /// app. Requests take effect between updates (pause, stop, checkpoint, evaluate) or between steps (view, assist).
 public final class RunControl: Sendable {
+    /// Limit a manual perturbation to a recoverable range for the physics solver.
+    static let maximumPushNewtons = 2_000.0
     struct Requests {
+        var pendingPush: (environment: Int, force: SIMD3<Double>)?
         var paused = false
         var stop = false
         var checkpoint = false
@@ -55,9 +58,11 @@ public final class RunControl: Sendable {
                                            message: "There is no environment \(environment); the run has \(environmentCount) (0...\(environmentCount - 1)).")
                 }
                 s.viewedEnvironment = environment
-            case .push:
-                return RunControlReply(accepted: false,
-                                       message: "Pushing is not supported yet: the environment has no hook for an outside force.")
+            case let .push(x, y, z):
+                guard hypot(hypot(x, y), z) <= Self.maximumPushNewtons else {
+                    return RunControlReply(accepted: false, message: "Use a finite force of at most 2,000 N.")
+                }
+                s.pendingPush = (s.viewedEnvironment, SIMD3(x, y, z))
             case let .assist(strength):
                 if let strength {
                     guard strength.isFinite, (0...1).contains(strength) else {
@@ -85,6 +90,13 @@ public final class RunControl: Sendable {
     public var assistOverride: Double? { state.withLock { $0.assistOverride } }
     /// Whether the run has ended; it then rejects every command.
     public var hasEnded: Bool { state.withLock { $0.ended } }
+
+    func takePush() -> (environment: Int, force: SIMD3<Double>)? {
+        state.withLock { s in
+            defer { s.pendingPush = nil }
+            return s.pendingPush
+        }
+    }
 
     func takePending() -> Pending {
         state.withLock { s in

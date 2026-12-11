@@ -12,6 +12,27 @@ import Testing
         #expect(a != c)
     }
 
+    @Test func outsidePushMovesOnlyTheSelectedRoot() throws {
+        let run = try Humanoid.environment(Humanoid.quiet, count: 2, threads: 1)
+        let reference = try Humanoid.environment(Humanoid.quiet, count: 2, threads: 1)
+        let buffers = StepBuffers(environmentCount: 2, observationCount: run.observationCount)
+        run.reset(seed: 12, into: buffers)
+        reference.reset(seed: 12, into: buffers)
+        run.push(environment: 0, force: SIMD3(150, 0, 0))
+        let zero = [Float](repeating: 0, count: 2 * run.actionCount)
+        for _ in 0..<3 { run.step(actions: zero, into: buffers); reference.step(actions: zero, into: buffers) }
+        #expect(run.physicsState(environment: 0).qvel[0] > reference.physicsState(environment: 0).qvel[0])
+        #expect(run.physicsState(environment: 1).qvel == reference.physicsState(environment: 1).qvel)
+        let actor = run.instance(0)
+        let root = actor.topology.rootBody * 6
+        for _ in 3..<Int((0.2 / run.controlTimestep).rounded()) {
+            run.step(actions: zero, into: buffers)
+            #expect(actor.data.xfrcApplied[root] == 150)
+        }
+        run.step(actions: zero, into: buffers)
+        #expect(actor.data.xfrcApplied[root] == 0)
+    }
+
     @Test func resultsDoNotDependOnThreadCount() throws {
         let one = Humanoid.trace(try Humanoid.environment(count: 8, threads: 1), seed: 5, steps: 200)
         let four = Humanoid.trace(try Humanoid.environment(count: 8, threads: 4), seed: 5, steps: 200)

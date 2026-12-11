@@ -30,6 +30,10 @@ public final class BipedVectorEnvironment: VectorEnvironment {
     private let pool: WorkerPool
     private let job: EnvironmentJob
 
+    func push(environment: Int, force: SIMD3<Double>) {
+        instances[environment].push(force)
+    }
+
     /// Builds `environmentCount` environments of `model` (which is copied, not retained).
     /// - Parameter threadCount: worker threads; defaults to the number of performance cores.
     public init(model: MuJoCoModel, roles: CharacterRoles,

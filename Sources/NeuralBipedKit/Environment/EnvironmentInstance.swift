@@ -45,6 +45,14 @@ final class EnvironmentInstance {
     var timeLimitLead = 0
     private var commandCountdown = 0
     private var pushCountdown = 0
+    private var outsidePush = SIMD3<Double>.zero
+    private var outsidePushRemaining = 0
+
+    func push(_ force: SIMD3<Double>) {
+        outsidePush = force
+        outsidePushRemaining = max(1, Int((0.2 / settings.controlTimestep).rounded()))
+    }
+
     private var pushRemaining = 0
     private var pushForce = SIMD2<Double>.zero
     private var delaySteps = 0
@@ -117,6 +125,7 @@ final class EnvironmentInstance {
         sampleCommand()
         delaySteps = Int.random(in: configuration.actionDelaySteps, using: &generator)
         pushRemaining = 0
+        outsidePushRemaining = 0
         assistApplied = false
         if pushesEnabled { pushCountdown = drawPushInterval() }
         for i in actionHistory.indices { actionHistory[i] = 0 }
@@ -228,9 +237,12 @@ final class EnvironmentInstance {
         let pushing = pushRemaining > 0
         if pushing { pushRemaining -= 1 }
 
+        let manualForce = outsidePushRemaining > 0 ? outsidePush : .zero
+        if outsidePushRemaining > 0 { outsidePushRemaining -= 1 }
+        let force = manualForce + (pushing ? SIMD3(pushForce.x, pushForce.y, 0) : .zero)
         let decimation = configuration.controlDecimation
         for substep in 0..<decimation {
-            applyExternalForces(push: pushing ? pushForce : .zero, assistStrength: assistStrength)
+            applyExternalForces(push: force, assistStrength: assistStrength)
             if settings.natural.muscle != nil { applyMuscleControl() }
             data.step2()
             if substep == decimation - 1, settings.natural.measuresFootLoads { measureFootLoads() }
@@ -277,7 +289,7 @@ final class EnvironmentInstance {
     /// is its offset from the character's centre of mass, `α` a critically damped 1 Hz correction of the root's tilt
     /// (roll and pitch only) and `a_z` one of its height (upward only, at most g). Scaling by each body's own mass
     /// keeps the explicit spring stable however light the root body is.
-    private func applyExternalForces(push: SIMD2<Double>, assistStrength: Double) {
+    private func applyExternalForces(push: SIMD3<Double>, assistStrength: Double) {
         let d = data.pointer.pointee
         let xfrc: UnsafeMutablePointer<Double> = d.xfrc_applied
         if assistStrength > 0 {
@@ -318,8 +330,9 @@ final class EnvironmentInstance {
         if assistStrength > 0 {
             root[0] += push.x
             root[1] += push.y
+            root[2] += push.z
         } else {
-            root[0] = push.x; root[1] = push.y; root[2] = 0
+            root[0] = push.x; root[1] = push.y; root[2] = push.z
             root[3] = 0; root[4] = 0; root[5] = 0
         }
     }
