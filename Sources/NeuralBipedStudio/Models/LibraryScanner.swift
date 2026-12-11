@@ -38,6 +38,12 @@ enum LibraryScanner {
         isRunFolder(run) ? summarize(run, project: project, now: now) : nil
     }
 
+    static func hasRuntimeArtifacts(in run: URL) -> Bool {
+        [RunLayout.status, RunLayout.metrics, RunLayout.checkpoints].contains {
+            FileManager.default.fileExists(atPath: RunLayout.url($0, in: run).path)
+        }
+    }
+
     static func summarize(_ run: URL, project: String, now: Date) -> RunSummary {
         let fm = FileManager.default
         let statusURL = RunLayout.url(RunLayout.status, in: run)
@@ -48,8 +54,9 @@ enum LibraryScanner {
         let created = (folderAttributes?[.creationDate] as? Date) ?? configDate ?? statusDate ?? now
         let status = statusDate == nil ? nil : try? FormatsJSON.read(RunStatus.self, from: statusURL)
         let age = statusDate.map { now.timeIntervalSince($0) }
+        let state: RunDisplayState = status == nil && hasRuntimeArtifacts(in: run) ? .interrupted : RunDisplayState(status: status, statusAge: age)
         return RunSummary(url: canonical(run), name: run.lastPathComponent, project: project,
-                          state: RunDisplayState(status: status, statusAge: age), status: status, created: created,
+                          state: state, status: status, created: created,
                           modified: [statusDate, configDate].compactMap { $0 }.max() ?? created)
     }
 

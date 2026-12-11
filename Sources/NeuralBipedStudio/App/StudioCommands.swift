@@ -11,8 +11,8 @@ struct StudioCommands: Commands {
         }
         CommandGroup(replacing: .newItem) {
             Button("New Project…") { studio.showNewProject = true }.keyboardShortcut("n", modifiers: [.command, .shift])
-            Button("New Run") { studio.train() }.keyboardShortcut("n")
-                .disabled(studio.currentProject == nil || !studio.availability(.train).isEnabled)
+            Button("New Run") { studio.newRun() }.keyboardShortcut("n")
+                .disabled(studio.currentProject == nil || studio.isBusy)
         }
         CommandGroup(replacing: .saveItem) {}
         CommandGroup(replacing: .importExport) {
@@ -28,6 +28,7 @@ struct StudioCommands: Commands {
                 Button("Pause") { studio.pause() }.keyboardShortcut("p", modifiers: [.command, .option])
                     .disabled(!studio.availability(.pause).isEnabled)
             }
+            Button("Start Over") { studio.startOver() }.disabled(!studio.availability(.startOver).isEnabled)
             Button("Stop") { studio.stop() }.keyboardShortcut(".").disabled(!studio.availability(.stop).isEnabled)
             Divider()
             Button("Evaluate Now") { studio.evaluate() }.keyboardShortcut("e", modifiers: [.command, .shift])

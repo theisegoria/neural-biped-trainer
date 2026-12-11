@@ -32,13 +32,14 @@ struct RunSnapshot: Sendable, Equatable {
     /// Lines or files that could not be read, in plain words. Reading carries on past them.
     var problems: [String] = []
     /// The run has a checkpoint to resume, evaluate or export from.
+    var hasRuntimeArtifacts = false
     var hasCheckpoint = false
     /// The run has an exported policy bundle.
     var hasExport = false
     /// The run has a recording of evaluation rollouts to replay.
     var hasRecording = false
 
-    var displayState: RunDisplayState { RunDisplayState(status: status, statusAge: statusAge) }
+    var displayState: RunDisplayState { status == nil && hasRuntimeArtifacts ? .interrupted : RunDisplayState(status: status, statusAge: statusAge) }
 }
 
 /// Reads a run folder incrementally off the main thread: appended metrics and intervention lines, a replaced status,
@@ -71,6 +72,7 @@ actor RunTailer {
         return RunSnapshot(status: status, statusAge: statusStamp.map { now.timeIntervalSince($0.modified) },
                            charts: columns.chartData(buckets: chartBuckets), latestMetrics: columns.last,
                            interventions: interventions, evaluations: sortedEvaluations(), problems: problems,
+                           hasRuntimeArtifacts: statusStamp != nil || LibraryScanner.hasRuntimeArtifacts(in: run),
                            hasCheckpoint: hasCheckpoint(), hasExport: exists(RunLayout.url(RunLayout.export, in: run)),
                            hasRecording: exists(RunLayout.url(RunLayout.recording, in: run)))
     }

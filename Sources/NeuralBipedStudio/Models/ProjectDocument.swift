@@ -58,6 +58,34 @@ enum RunFolders {
         return LibraryScanner.canonical(url)
     }
 
+    /// Stage a single recoverable Trash item. Restore moved files if the system rejects the operation.
+    static func startOver(_ run: URL, trashItem: (URL) throws -> Void = { _ = try trash($0) }) throws {
+        let fm = FileManager.default
+        let checkpoints = RunLayout.url(RunLayout.checkpoints, in: run)
+        let entries = fm.fileExists(atPath: checkpoints.path) ? try fm.contentsOfDirectory(atPath: checkpoints.path) : []
+        guard !entries.contains(where: { $0.hasSuffix(".nbcheckpoint") }) else {
+            throw BipedError(String(localized: "This run has a checkpoint."), recovery: String(localized: "Choose Resume to continue training."))
+        }
+        let names = [RunLayout.status, RunLayout.metrics, RunLayout.interventions, RunLayout.log, "preflight.json",
+                     RunLayout.checkpoints, RunLayout.evaluations, RunLayout.recording, RunLayout.recording + ".index.json"]
+        let staging = run.appendingPathComponent(".previous-run-" + UUID().uuidString)
+        try fm.createDirectory(at: staging, withIntermediateDirectories: false)
+        var moved: [URL] = []
+        do {
+            for name in names {
+                let file = RunLayout.url(name, in: run)
+                guard fm.fileExists(atPath: file.path) else { continue }
+                try fm.moveItem(at: file, to: staging.appendingPathComponent(name))
+                moved.append(file)
+            }
+            try trashItem(staging)
+        } catch {
+            for file in moved.reversed() { try fm.moveItem(at: staging.appendingPathComponent(file.lastPathComponent), to: file) }
+            try fm.removeItem(at: staging)
+            throw error
+        }
+    }
+
     /// A new project folder named `name` (made unique) with a default project document.
     static func createProject(named name: String, in library: URL) throws -> URL {
         let clean = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")

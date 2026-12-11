@@ -2,7 +2,7 @@ import Foundation
 
 /// The run commands of the toolbar and the Training menu.
 enum RunCommand: String, CaseIterable, Sendable {
-    case train, pause, resume, stop, evaluate, export
+    case train, pause, resume, stop, evaluate, export, startOver
 }
 
 /// Whether a command can run now, and if not, why (shown as the control's help).
@@ -54,7 +54,14 @@ struct RunCommandContext: Equatable, Sendable {
             if reachable { return .disabled(String(localized: "A helper is already running for this run.")) }
             if state.isLive { return .disabled(state == .paused ? String(localized: "The run is paused; resume it instead.")
                                                                  : String(localized: "The run is already training.")) }
-            if settingsHaveErrors && state == .draft { return .disabled(String(localized: "Fix the settings marked in Setup first.")) }
+            if state == .finished { return .disabled(String(localized: "This run has finished. Create a new run to train again.")) }
+            if state != .draft { return .disabled(hasCheckpoint ? String(localized: "Resume the saved checkpoint.") : String(localized: "Choose Start Over to recover this run.")) }
+            if settingsHaveErrors { return .disabled(String(localized: "Fix the settings marked in Setup first.")) }
+            return .enabled
+        case .startOver:
+            guard !reachable, !hasCheckpoint, [.failed, .interrupted, .stopped].contains(state) else {
+                return .disabled(String(localized: "Start Over is available for an interrupted or stopped run without a checkpoint."))
+            }
             return .enabled
         case .pause:
             guard state == .training || state == .evaluating || state == .preparing else {

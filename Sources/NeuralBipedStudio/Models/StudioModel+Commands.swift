@@ -4,10 +4,20 @@ import NeuralBipedKit
 extension StudioModel {
     // MARK: Train
 
-    /// Train: resume the selected run if it has not finished, or start a new run from the project's (or the finished
-    /// run's) settings. Shows the pre-flight checks first when the setting asks for them.
+    /// New Run always creates a sibling, including when the selected run has finished.
+    func newRun() {
+        guard let project = currentProject, !isBusy else { return }
+        let settings = editable?.settings ?? session?.settings ?? ProjectDocument.read(from: project.url).settings
+        requestTraining(.newRun(project: project.url, settings: settings))
+    }
+
+    /// Train starts a draft or a new project run. Resume alone reopens a checkpoint.
     func train() {
         guard availability(.train).isEnabled, let plan = trainingPlan() else { return }
+        requestTraining(plan)
+    }
+
+    private func requestTraining(_ plan: PreflightRequest.Plan) {
         if settings.preflightBeforeTraining {
             var request = PreflightRequest(plan: plan)
             preflight = request
@@ -36,10 +46,8 @@ extension StudioModel {
     private func trainingPlan() -> PreflightRequest.Plan? {
         if let run = currentRun, let session {
             switch session.displayState {
-            case .draft, .stopped, .interrupted, .failed:
-                return .resume(run.url)
-            case .finished:
-                return .newRun(project: run.url.deletingLastPathComponent(), settings: session.settings ?? StudioRunSettings())
+            case .draft:
+                return .draft(run.url)
             default:
                 return nil
             }
@@ -52,7 +60,7 @@ extension StudioModel {
 
     private func planSettings(_ plan: PreflightRequest.Plan) -> StudioRunSettings {
         switch plan {
-        case .resume: session?.settings ?? editable?.settings ?? StudioRunSettings()
+        case .draft, .resume: session?.settings ?? editable?.settings ?? StudioRunSettings()
         case .newRun(_, let settings): settings
         }
     }
@@ -64,7 +72,7 @@ extension StudioModel {
         await busy {
             let run: URL
             switch plan {
-            case .resume(let url):
+            case .draft(let url), .resume(let url):
                 run = url
             case .newRun(let project, let settings):
                 guard !settings.hasErrors else {
@@ -82,15 +90,15 @@ extension StudioModel {
             do {
                 // Wait for debounced editor writes before reading the configuration for launch.
                 await settingsSave?.value
-                let hasCheckpoint = ((try? FileManager.default.contentsOfDirectory(atPath:
-                    RunLayout.url(RunLayout.checkpoints, in: run).path)) ?? []).contains { $0.hasSuffix(".nbcheckpoint") }
-                if !hasCheckpoint {
+                let resuming: Bool
+                if case .resume = plan { resuming = true } else { resuming = false }
+                if !resuming {
                     if let editor = editable, editor.target == .draftRun(run), editor.settings.hasErrors {
                         throw BipedError("Fix the settings marked in Setup first.")
                     }
                     try RunConfigurationMapping.prepareDraft(in: run)
                 }
-                try await helper.start(.train(run: run, resume: hasCheckpoint))
+                try await helper.start(.train(run: run, resume: resuming))
                 started = run
             } catch {
                 report(StudioAlert(message: "Training could not start.", recovery: error.localizedDescription))
@@ -109,7 +117,22 @@ extension StudioModel {
     func resume() {
         guard availability(.resume).isEnabled else { return }
         if session?.displayState == .paused { control(.resume) }
-        else { train() }
+        else if let run = session?.url { requestTraining(.resume(run)) }
+    }
+    func startOver() {
+        guard availability(.startOver).isEnabled, let session else { return }
+        let url = session.url
+        Task {
+            await busy {
+                guard await helper.computeIsIdle(checking: [url]) else { return }
+                do {
+                    try await Task.detached { try RunFolders.startOver(url) }.value
+                    await session.refresh()
+                    await library.rescan()
+                    loadEditableSettings()
+                } catch { report(StudioAlert(message: String(localized: "Could not start over."), recovery: error.localizedDescription)) }
+            }
+        }
     }
     func stop() { control(.stop) }
 

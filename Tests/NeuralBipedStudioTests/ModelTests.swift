@@ -26,7 +26,12 @@ struct CommandAvailabilityTests {
     @Test("Without a checkpoint or a reachable helper", arguments: RunDisplayState.allCases)
     func noCheckpointUnreachable(_ state: RunDisplayState) {
         let result = enabled(.run(state: state, helperReachable: false, hasCheckpoint: false))
-        #expect(result == (state.isLive ? [] : [.train]))
+        let expected: Set<RunCommand> = switch state {
+        case .draft: [.train]
+        case .stopped, .failed, .interrupted: [.startOver]
+        default: []
+        }
+        #expect(result == expected)
     }
 
     @Test("Stopped, interrupted and failed runs resume checkpoints only without a live helper",
@@ -34,6 +39,22 @@ struct CommandAvailabilityTests {
     func resumeCheckpoint(_ state: RunDisplayState) {
         #expect(enabled(.run(state: state, helperReachable: false, hasCheckpoint: true)).contains(.resume))
         #expect(!enabled(.run(state: state, helperReachable: true, hasCheckpoint: true)).contains(.resume))
+    }
+
+    @Test func startOverKeepsConfigurationAndExports() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        try RunConfigurationMapping.write(.init(), to: folder.url)
+        let export = RunLayout.url(RunLayout.export, in: folder.url)
+        try Data([123]).write(to: export)
+        try Data().write(to: RunLayout.url(RunLayout.metrics, in: folder.url))
+        #expect(LibraryScanner.summarize(folder.url, project: "test", now: Date()).state == .interrupted)
+        try RunFolders.startOver(folder.url) { staging in
+            #expect(FileManager.default.fileExists(atPath: staging.appendingPathComponent(RunLayout.metrics).path))
+        }
+        try TrainingRun.validateDraft(in: folder.url)
+        #expect(try Data(contentsOf: export) == Data([123]))
+        #expect(RunConfigurationMapping.isEditableDraft(in: folder.url))
     }
 
     @Test("Nothing, several, project and busy selections, with reasons")

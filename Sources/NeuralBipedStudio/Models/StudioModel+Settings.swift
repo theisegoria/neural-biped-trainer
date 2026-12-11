@@ -45,7 +45,7 @@ struct EditableSettings: Equatable, Sendable {
 struct PreflightRequest: Identifiable, Sendable {
     enum Plan: Sendable, Equatable {
         /// Start (or resume) this existing run folder.
-        case resume(URL)
+        case draft(URL), resume(URL)
         /// Create a run in this project with these settings, then start it.
         case newRun(project: URL, settings: StudioRunSettings)
     }
