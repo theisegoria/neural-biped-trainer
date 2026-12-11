@@ -21,6 +21,7 @@ import Testing
         var frames: [String: [Frame]] = [:]
         var clipSeconds: Double = 0
         var clipFrames = 0
+        var imageReadbackMS: [Double] = []
     }
 
     @Test func profileMatchedPlayback() async throws {
@@ -35,7 +36,7 @@ import Testing
         let index = try FormatsJSON.read(RecordingIndex.self, from: recordingURL.appendingPathExtension("index.json"))
         let walk = try #require(index.segments.first { $0.scenario == "walk-forward-slow" })
         let end = walk.firstPacket + walk.packetCount
-        #expect(end <= packets.count)
+        try #require(walk.firstPacket >= 0 && walk.packetCount > 0 && end <= packets.count)
         let clip = Array(packets[walk.firstPacket..<end])
         let stage = StageModel()
         stage.header = source.header
@@ -105,6 +106,14 @@ import Testing
         try await StageCapture.writeClip(frames: movieFrames, stage: stage, to: folder.appendingPathComponent("matched.mov"),
                                          width: 1920, height: 1080, hevc: true, progress: nil)
         result.clipSeconds = Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) - start) / 1e9
+        for _ in 0..<60 {
+            let started = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)
+            try autoreleasepool {
+                let image = try capture.readImage()
+                withExtendedLifetime(image) {}
+            }
+            result.imageReadbackMS.append(Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) - started) / 1e6)
+        }
         try FormatsJSON.write(result, to: folder.appendingPathComponent("profile.json"))
 
         let (header, walking) = try DemoRecording.packets(seed: 1, duration: 4)

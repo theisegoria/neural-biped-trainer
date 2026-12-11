@@ -97,7 +97,7 @@ final class StageCapture {
         return bytes
     }
 
-    private func readImage() throws -> CGImage {
+    func readImage() throws -> CGImage {
         var pixels = [UInt8](repeating: 0, count: 4 * width * height)
         pixels.withUnsafeMutableBytes { raw in
             guard let base = raw.baseAddress else { return }
