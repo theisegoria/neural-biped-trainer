@@ -121,11 +121,12 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
         let override = settings.helperPath
         let helper = HelperClient(executable: { HelperLocator.locate(override: override) },
                                   searched: { HelperLocator.candidates(override: override).map(\.path) })
+        let isolated = !(ProcessInfo.processInfo.environment["NBS_LIBRARY_PATH"] ?? "").isEmpty
+        let queueStorage = isolated ? settings.libraryURL.appendingPathComponent(".training-queue.json") : TrainingQueue.defaultStorage
         return StudioModel(library: RunLibrary(root: settings.libraryURL), settings: settings,
-                           queue: TrainingQueue(storage: TrainingQueue.defaultStorage), helper: helper,
+                           queue: TrainingQueue(storage: queueStorage), helper: helper,
                            sounds: sounds, notifier: SystemNotifier(),
-                           exportStorage: ProcessInfo.processInfo.environment["NBS_LIBRARY_PATH"] == nil
-                                ? TrainingQueue.defaultStorage.deletingLastPathComponent().appendingPathComponent("Export Requests") : nil)
+                           exportStorage: isolated ? nil : queueStorage.deletingLastPathComponent().appendingPathComponent("Export Requests"))
     }
 
     /// Starts the library scan, loads the queue and follows the helper's events.

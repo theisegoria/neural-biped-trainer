@@ -59,9 +59,11 @@ struct QueuedExport: Codable, Equatable, Identifiable, Sendable {
         return job
     }
 
-    var published: Bool {
-        let info = ExportInfo.load(from: destination)
-        return info.manifest?.provenance["exportRequestID"] == id.uuidString &&
-            info.manifest?.provenance["checkpointSHA256"] == digest && info.validation != nil && info.evaluation != nil
+    var publishedLocation: URL? {
+        [destination, PolicyBundle.reviewedAttempt(beside: destination, request: id)].first { folder in
+            let info = ExportInfo.load(from: folder)
+            return info.manifest?.provenance["exportRequestID"] == id.uuidString &&
+                info.manifest?.provenance["checkpointSHA256"] == digest && info.validation != nil && info.evaluation != nil
+        }
     }
 }

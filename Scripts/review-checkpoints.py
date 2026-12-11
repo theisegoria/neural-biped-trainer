@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 
 
@@ -23,7 +24,18 @@ def review(helper, source, output, selection):
     write_json(folder / "run.json", config)
     checkpoint = checkpoints / (selection + ".nbcheckpoint")
     shutil.copyfile(source / "checkpoints" / checkpoint.name, checkpoint)
-    result = {"checkpointSHA256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(), "suites": {}}
+    data = checkpoint.read_bytes()
+    magic, version, table_size, header_size, _ = struct.unpack_from("<4sIQQQ", data)
+    if magic != b"NBTA" or version != 1:
+        raise ValueError("Unknown tensor archive format")
+    start = 32 + table_size
+    header = json.loads(data[start:start + header_size])
+    if header["schema"] != "neural-biped-checkpoint/1":
+        raise ValueError("Expected a native training checkpoint")
+    progress = header["progress"]
+    result = {"checkpointSHA256": hashlib.sha256(data).hexdigest(),
+              "update": progress["updatesPerformed"], "elapsedSeconds": progress["elapsedSeconds"],
+              "assistDisabled": progress["curriculum"].get("assistDisabled", False), "suites": {}}
     for suite in ("locomotion", "signed-turns", "natural-locomotion"):
         report_file = folder / (suite + ".json")
         recording = folder / (suite + ".nbframes")

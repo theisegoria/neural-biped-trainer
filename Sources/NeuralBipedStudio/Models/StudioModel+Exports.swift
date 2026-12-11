@@ -67,9 +67,9 @@ extension StudioModel {
                 return
             }
             guard let lock = ExportRequestLock(folder: folder) else { return }
-            let complete = job.published
+            let location = job.publishedLocation
             withExtendedLifetime(lock) {}
-            if complete { completeExport(job); return }
+            if let location { completeExport(job, at: location); return }
         }
         var options = job.options
         options.requestID = job.id
@@ -92,7 +92,7 @@ extension StudioModel {
 
     func exportExited(_ job: QueuedExport, status: Int32) async {
         defer { dispatchedExport = nil }
-        if (status == 0 || status == 1) && job.published { completeExport(job) }
+        if (status == 0 || status == 1), let location = job.publishedLocation { completeExport(job, at: location) }
         else {
             let lines = await helper.recentOutput(for: job.folder(in: exportStorage))
             let detail = lines.suffix(3).joined(separator: "\n")
@@ -100,9 +100,9 @@ extension StudioModel {
         }
     }
 
-    private func completeExport(_ job: QueuedExport) {
+    private func completeExport(_ job: QueuedExport, at location: URL) {
         do {
-            try ExportInfo.remember(job.destination, for: job.run)
+            try ExportInfo.remember(location, for: job.run)
             try FileManager.default.removeItem(at: job.folder(in: exportStorage))
             exports.removeAll { $0.id == job.id }
             exportRevision[job.run, default: 0] += 1

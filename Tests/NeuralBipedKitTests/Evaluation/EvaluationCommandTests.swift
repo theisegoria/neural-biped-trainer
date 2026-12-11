@@ -193,6 +193,13 @@ import Testing
         #expect(!evaluation.passed)
         #expect(evaluation.scenarios.first { $0.name == "stand" }?.passed == true, "stand passes through Core ML too")
 
+        let previousManifest = try Data(contentsOf: bundle.appendingPathComponent(PolicyBundle.manifestName))
+        let judged = CommandOutput()
+        #expect(try NeuralBipedCommands.export(base + ["--json"], output: judged) == 1)
+        let attempt = try JSONDecoder().decode(ExportSummaryProbe.self, from: Data(judged.text.utf8))
+        #expect(attempt.bundle != bundle.path)
+        #expect(try Data(contentsOf: bundle.appendingPathComponent(PolicyBundle.manifestName)) == previousManifest)
+        #expect(try PolicyBundle.read(from: URL(fileURLWithPath: attempt.bundle)).validationReport()?.passed == false)
         let kept = CommandOutput()
         let guiOptions = ["--policy", f.checkpointURL.path, "--character", f.characterURL.path,
                           "--output", bundle.path, "--precision", "float32", "--batch", "flexible", "--episodes", "1",
@@ -207,6 +214,7 @@ import Testing
     }
 
     struct ExportSummaryProbe: Decodable {
+        var bundle: String
         var passed: Bool
         var allowedFailing: Bool
     }

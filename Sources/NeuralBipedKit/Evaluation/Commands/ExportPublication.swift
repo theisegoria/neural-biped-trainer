@@ -1,6 +1,14 @@
 import Darwin
 import Foundation
 
+extension PolicyBundle {
+    /// A completed failed judgement can be inspected beside an earlier published bundle.
+    public static func reviewedAttempt(beside destination: URL, request: UUID) -> URL {
+        destination.deletingLastPathComponent().appendingPathComponent(
+            "\(destination.lastPathComponent)-review-\(request.uuidString)", isDirectory: true)
+    }
+}
+
 /// The completed bundle becomes visible in one rename, after all writers and evaluators have finished.
 struct ExportPublication {
     let destination: URL
@@ -13,15 +21,29 @@ struct ExportPublication {
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
     }
 
-    func publish() throws {
+    func publish(passed: Bool, allowFailing: Bool, request: UUID, lockedFolder: URL? = nil) throws -> URL {
         // Serialize the check and swap for exports publishing into the same parent.
-        guard let lock = ExportRequestLock(folder: destination.deletingLastPathComponent(), wait: true) else {
-            throw BipedError("Could not acquire the export destination lock.")
+        let parent = destination.deletingLastPathComponent().resolvingSymlinksInPath()
+        let lock: ExportRequestLock?
+        if lockedFolder?.resolvingSymlinksInPath().standardizedFileURL.path == parent.standardizedFileURL.path {
+            lock = nil
+        } else {
+            guard let acquired = ExportRequestLock(folder: parent, wait: true) else {
+                throw BipedError("Could not acquire the export destination lock.")
+            }
+            lock = acquired
         }
         defer { withExtendedLifetime(lock) {} }
         let fm = FileManager.default
+        if !passed, !allowFailing,
+           (try? FormatsJSON.read(PolicyValidationReport.self, from: destination.appendingPathComponent(PolicyBundle.validationName))) != nil,
+           (try? FormatsJSON.read(EvaluationReport.self, from: destination.appendingPathComponent(NeuralBipedCommands.bundleEvaluationName))) != nil {
+            let attempt = PolicyBundle.reviewedAttempt(beside: destination, request: request)
+            try fm.moveItem(at: staging, to: attempt)
+            return attempt
+        }
         if !fm.fileExists(atPath: destination.path) {
-            if renameatx_np(AT_FDCWD, staging.path, AT_FDCWD, destination.path, UInt32(RENAME_EXCL)) == 0 { return }
+            if renameatx_np(AT_FDCWD, staging.path, AT_FDCWD, destination.path, UInt32(RENAME_EXCL)) == 0 { return destination }
             guard errno == EEXIST else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         }
         let allowed: Set<String> = [PolicyBundle.manifestName, PolicyBundle.archiveName, PolicyBundle.coreMLName,
@@ -39,6 +61,7 @@ struct ExportPublication {
         guard renameatx_np(AT_FDCWD, staging.path, AT_FDCWD, destination.path, UInt32(RENAME_SWAP)) == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
+        return destination
     }
 }
 

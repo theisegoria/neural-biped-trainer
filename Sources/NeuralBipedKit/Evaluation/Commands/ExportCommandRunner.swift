@@ -81,18 +81,19 @@ extension NeuralBipedCommands {
                 try await evaluator.runCoreML(packageURL: packageURL, batch: batch, computeUnits: .cpuOnly)
             }
         }
-        try publication.publish()
         let passed = validation.passed && evaluation.passed
+        let published = try publication.publish(passed: passed, allowFailing: args.flag("allow-failing"),
+            request: args.value("request-id").flatMap(UUID.init(uuidString:)) ?? UUID(), lockedFolder: requestLock == nil ? nil : context.run)
         var recorded = validation
         recorded.passed = passed
         let allowed = !passed && args.flag("allow-failing")
-        let summary = ExportSummary(bundle: folder.path, validation: recorded, evaluation: evaluation, passed: passed,
+        let summary = ExportSummary(bundle: published.path, validation: recorded, evaluation: evaluation, passed: passed,
                                     allowedFailing: allowed)
         if args.flag("json") {
             output.line(try CommandHelpers.json(summary))
         } else {
             let f = EvaluationFormat.number
-            output.line("Wrote \(folder.path): Core ML (\(manifest.coreMLPrecision.rawValue)), ONNX, .nbpolicy.")
+            output.line("Wrote \(published.path): Core ML (\(manifest.coreMLPrecision.rawValue)), ONNX, .nbpolicy.")
             output.line("Parity (Core ML, CPU only, \(validation.sampleCount) samples): max error "
                         + "\(f(validation.coreMLMaxAbsoluteError)), tolerance \(f(validation.tolerance)), exports match: "
                         + "\(validation.exportsMatchPolicy ? "yes" : "no") — \(validation.passed ? "passed" : "FAILED").")
@@ -103,7 +104,7 @@ extension NeuralBipedCommands {
             } else if allowed {
                 output.line("Export FAILED but was kept (--allow-failing); validation.json marks it failed.")
             } else {
-                output.line("Export refused: validation.json marks the bundle failed. Pass --allow-failing to keep it anyway.")
+                output.line("Export refused for deployment. The bundle contains the failed validation and evaluation reports.")
             }
         }
         return passed || allowed ? 0 : 1
