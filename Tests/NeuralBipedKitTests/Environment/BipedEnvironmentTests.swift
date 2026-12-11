@@ -12,6 +12,30 @@ import Testing
         #expect(a != c)
     }
 
+    @Test func lockedJointsValidateAndReleaseByStage() throws {
+        var stage = StageOverrides()
+        stage.lockedJoints = ["missing-joint"]
+        #expect(throws: BipedError.self) { try Humanoid.environment(stage.applied(to: Humanoid.quiet, assist: 0)) }
+        var config = try RunConfiguration.defaults(character: .builtIn(name: "humanoid-heavy", options: [:]))
+        let joint = try #require(try config.character.load(relativeTo: nil).actuators.first?.joint)
+        stage.lockedJoints = [joint]
+        config.environment = stage.applied(to: config.environment, assist: 0)
+        #expect(config.environment.lockedJoints == [joint])
+        let description = try config.character.load(relativeTo: nil)
+        let task = try BipedTrainingTask(character: description, simulation: config.simulation)
+        let index = try #require(description.actuators.firstIndex { $0.joint == joint })
+        for locked in [true, false] {
+            stage.lockedJoints = locked ? [joint] : []
+            let world = stage.applied(to: config.environment.withoutPerturbations(), assist: 0)
+            let env = try #require(try task.makeEnvironment(configuration: world, count: 1, threads: 1) as? BipedVectorEnvironment)
+            let buffers = StepBuffers(environmentCount: 1, observationCount: env.observationCount)
+            env.reset(seed: 1, into: buffers)
+            env.step(actions: Array(repeating: 1, count: env.actionCount), into: buffers)
+            let actor = env.instance(0)
+            #expect((actor.data.ctrl[index] == actor.topology.actuatedJoints[index].defaultPosition) == locked)
+        }
+    }
+
     @Test func outsidePushMovesOnlyTheSelectedRoot() throws {
         let run = try Humanoid.environment(Humanoid.quiet, count: 2, threads: 1)
         let reference = try Humanoid.environment(Humanoid.quiet, count: 2, threads: 1)

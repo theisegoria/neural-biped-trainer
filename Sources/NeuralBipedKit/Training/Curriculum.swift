@@ -2,8 +2,8 @@ import Foundation
 
 /// Environment settings a curriculum stage replaces. A nil field keeps the run's environment setting.
 ///
-/// Locking joint groups is not offered: the environment has no way to hold joints at a fixed target yet.
 public struct StageOverrides: Codable, Sendable, Equatable {
+    public var lockedJoints: [String]?
     public var commands: BipedEnvironmentConfiguration.Commands?
     /// Push force range in newtons; `0...0` disables pushes.
     public var pushForceNewtons: ClosedRange<Double>?
@@ -19,6 +19,7 @@ public struct StageOverrides: Codable, Sendable, Equatable {
     /// `base` with these overrides applied and the assist set to `assist`.
     public func applied(to base: BipedEnvironmentConfiguration, assist: Double) -> BipedEnvironmentConfiguration {
         var copy = base
+        if let lockedJoints { copy.lockedJoints = lockedJoints }
         if let commands { copy.commands = commands }
         if let pushForceNewtons { copy.pushes.forceNewtons = pushForceNewtons }
         if let randomization { copy.randomization = randomization }

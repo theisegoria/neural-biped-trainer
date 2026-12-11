@@ -208,6 +208,8 @@ final class EnvironmentInstance {
             let a = action[i]
             actionHistory[i] = a.isFinite ? min(max(a, -1), 1) : 0
         }
+        // Both target mappings send zero to the default pose. PPO retains its full action distribution.
+        for index in settings.lockedActuators { actionHistory[index] = 0 }
         let ctrl = data.ctrl
         let scale = configuration.actionScale
         let applied = delaySteps * actionCount

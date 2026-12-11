@@ -4,6 +4,8 @@ import Foundation
 /// policy on a 120 Hz model, 20 s episodes, walking commands up to 1 m/s, mild domain randomisation, pushes, noise and
 /// up to one step of action delay, and no balance assist.
 public struct BipedEnvironmentConfiguration: Codable, Sendable, Equatable {
+    /// Actuated joint names held at their default positions in this environment.
+    public var lockedJoints: [String]?
     /// Physics steps per action (the policy runs at `1 / (timestep * controlDecimation)` Hz). Default 2.
     public var controlDecimation = 2
     /// Episode length in seconds; reaching it truncates the episode. Default 20.

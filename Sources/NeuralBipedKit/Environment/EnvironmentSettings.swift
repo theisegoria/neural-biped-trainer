@@ -5,6 +5,7 @@ import Foundation
 struct EnvironmentSettings: Sendable {
     let configuration: BipedEnvironmentConfiguration
     let topology: CharacterTopology
+    let lockedActuators: [Int]
     let layout: ObservationLayout
     let randomizer: DomainRandomizer?
     /// Reward weights in `RewardTerm.allCases` order.
@@ -18,10 +19,24 @@ struct EnvironmentSettings: Sendable {
     /// The natural-motion options resolved against the character; inactive by default.
     let natural: NaturalMotionSettings
 
+    static func validateLocks(_ names: Set<String>, available: [String]) throws {
+        let unknown = names.subtracting(available)
+        guard unknown.isEmpty else {
+            throw BipedError("Unknown locked joints: " + unknown.sorted().joined(separator: ", "),
+                             recovery: "Choose from: " + available.sorted().joined(separator: ", "))
+        }
+    }
+
     init(model: MuJoCoModel, roles: CharacterRoles, configuration: BipedEnvironmentConfiguration) throws {
         try configuration.validate()
         self.configuration = configuration
         topology = try CharacterTopology(model: model, roles: roles)
+        let names = (0..<model.actuatorCount).map { index in
+            model.name(of: .joint, id: Int(model.pointer.pointee.actuator_trnid[2 * index])) ?? ""
+        }
+        let locks = Set(configuration.lockedJoints ?? [])
+        try Self.validateLocks(locks, available: names)
+        lockedActuators = names.indices.filter { locks.contains(names[$0]) }
         layout = ObservationLayout(jointCount: topology.observedJoints.count, actionCount: topology.actuatedJoints.count,
                                    footCount: topology.footBodies.count, gaitClock: configuration.gaitClock != nil)
         randomizer = configuration.randomization.isIdentity

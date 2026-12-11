@@ -285,7 +285,13 @@ public struct RunConfiguration: Codable, Sendable, Equatable {
 
     /// Reads `run.json`.
     public static func read(from url: URL) throws -> RunConfiguration {
-        try FormatsJSON.read(RunConfiguration.self, from: url)
+        let config = try FormatsJSON.read(RunConfiguration.self, from: url)
+        let locks = Set((config.environment.lockedJoints ?? []) + config.curriculum.flatMap { $0.overrides.lockedJoints ?? [] })
+        if !locks.isEmpty {
+            let character = try config.character.load(relativeTo: url.deletingLastPathComponent())
+            try EnvironmentSettings.validateLocks(locks, available: character.actuators.map(\.joint))
+        }
+        return config
     }
 
     /// Writes `run.json` atomically.
