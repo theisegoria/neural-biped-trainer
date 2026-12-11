@@ -17,8 +17,19 @@ enum HelperError: Error, Equatable, Sendable {
     /// The helper exited with a non-zero status; the last lines it wrote.
     case helperExited(status: Int32, lastOutput: [String])
 
+    case supervisorStopped([String])
+    case preflightFailed([String])
+
+    static func exit(_ status: Int32, training: Bool, output: [String]) -> Self {
+        if training && status == 2 { return .supervisorStopped(output) }
+        if training && status == 3 { return .preflightFailed(output) }
+        return .helperExited(status: status, lastOutput: output)
+    }
+
     var message: String {
         switch self {
+        case .supervisorStopped: String(localized: "The supervisor stopped training.")
+        case .preflightFailed: String(localized: "The dry run failed. Check the settings and the preflight report.")
         case .helperNotFound: String(localized: "The training helper could not be found.")
         case .launchFailed(let reason): String(localized: "The training helper could not start: \(reason)")
         case .notReachable: String(localized: "The training helper for this run is not responding.")
@@ -34,7 +45,7 @@ enum HelperError: Error, Equatable, Sendable {
         case .helperNotFound(let searched):
             String(localized: "Reinstall the app, or choose the helper in Settings. Looked in: \(searched.joined(separator: ", "))")
         case .notReachable: String(localized: "Start training again to resume from the last checkpoint.")
-        case .helperExited(_, let lines): lines.isEmpty ? nil : lines.suffix(3).joined(separator: "\n")
+        case .helperExited(_, let lines), .supervisorStopped(let lines), .preflightFailed(let lines): lines.isEmpty ? nil : lines.suffix(3).joined(separator: "\n")
         case .timedOut: String(localized: "It may be busy writing a checkpoint; try again in a moment.")
         default: nil
         }

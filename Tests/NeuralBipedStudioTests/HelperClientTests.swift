@@ -6,6 +6,16 @@ import Synchronization
 
 @Suite("Helper client", .timeLimit(.minutes(1)))
 struct HelperClientTests {
+    @Test func trainExitReasons() {
+        let output = ["diagnostic"]
+        #expect(HelperError.exit(2, training: true, output: output) == .supervisorStopped(output))
+        #expect(HelperError.exit(3, training: true, output: output).recovery == "diagnostic")
+        #expect(HelperError.exit(3, training: true, output: output).message.contains("dry run"))
+        for code: Int32 in [1, 64, 130] {
+            #expect(HelperError.exit(code, training: true, output: output) == .helperExited(status: code, lastOutput: output))
+        }
+    }
+
     private let run = URL(fileURLWithPath: "/tmp/nbs-tests/Walking/run-1", isDirectory: true)
     private let executable = URL(fileURLWithPath: "/Applications/Neural Biped Studio.app/Contents/MacOS/neural-biped")
 

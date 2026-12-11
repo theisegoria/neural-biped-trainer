@@ -55,7 +55,9 @@ extension StudioModel {
             }
             if status != 0 && !judged {
                 let output = await helper.recentOutput(for: run)
-                report(.helperExited(status: status, lastOutput: output))
+                let training: Bool
+                if case .train = invocation { training = true } else { training = false }
+                report(HelperError.exit(status, training: training, output: output))
             }
             if case .export = invocation, status == 0 { sounds.play(.exportComplete) }
             await library.refresh(paths: [run.path])
