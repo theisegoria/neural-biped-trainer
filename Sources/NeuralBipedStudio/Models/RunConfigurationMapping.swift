@@ -19,8 +19,8 @@ enum RunConfigurationMapping {
     static let defaultCharacter = CharacterRegistry.defaultName
 
     /// Native helper configuration, with the editor values alongside it for lossless draft editing.
-    static func encode(_ settings: StudioRunSettings, character: String = defaultCharacter) throws -> Data {
-        let native = try configuration(settings, character: character)
+    static func encode(_ settings: StudioRunSettings, character: String = defaultCharacter, threadCount: Int? = nil) throws -> Data {
+        let native = try configuration(settings, character: character, threadCount: threadCount)
         var object = try JSONSerialization.jsonObject(with: FormatsJSON.prettyEncoder().encode(native)) as! [String: Any]
         object["studioSettings"] = try JSONSerialization.jsonObject(with: FormatsJSON.prettyEncoder().encode(settings))
         var data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
@@ -28,11 +28,13 @@ enum RunConfigurationMapping {
         return data
     }
 
-    static func configuration(_ s: StudioRunSettings, character: String = defaultCharacter) throws -> RunConfiguration {
+    static func configuration(_ s: StudioRunSettings, character: String = defaultCharacter, threadCount: Int? = nil) throws -> RunConfiguration {
         let errors = s.validate().filter { $0.severity == .error }
         guard errors.isEmpty else { throw BipedError(errors.map(\.message).joined(separator: " ")) }
         var c = try RunConfiguration.defaults(character: .builtIn(name: character, options: [:]),
-                                              environmentCount: s.budget.environmentCount, seed: s.seed)
+                                              environmentCount: s.budget.environmentCount,
+                                              threadCount: threadCount ?? HardwarePreset.load()?.threadCount ?? ProcessorInfo.performanceCoreCount,
+                                              seed: s.seed)
         c.budget.maximumSamples = s.budget.totalSteps
         c.budget.maximumMinutes = s.budget.timeLimitHours > 0 ? s.budget.timeLimitHours * 60 : nil
         c.budget.stopOnPass = s.budget.stopOnPass
@@ -172,13 +174,15 @@ enum RunConfigurationMapping {
         }
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], object["studioSettings"] != nil,
               let native = try? FormatsJSON.decoder().decode(RunConfiguration.self, from: data),
-              let settings = decode(data), let rebuilt = try? configuration(settings) else { return false }
+              let settings = decode(data), let rebuilt = try? configuration(settings, threadCount: native.threadCount) else { return false }
         return native == rebuilt
     }
 
     /// Writes `run.json` into `run`, atomically.
     static func write(_ settings: StudioRunSettings, to run: URL) throws {
-        try FormatsJSON.writeAtomically(encode(settings), to: RunLayout.url(RunLayout.configuration, in: run))
+        let file = RunLayout.url(RunLayout.configuration, in: run)
+        let previous = try? RunConfiguration.read(from: file)
+        try FormatsJSON.writeAtomically(encode(settings, threadCount: previous?.threadCount), to: file)
     }
 
     /// Reads `run.json` from `run`.

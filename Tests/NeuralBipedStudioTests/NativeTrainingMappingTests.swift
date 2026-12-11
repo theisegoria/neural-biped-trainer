@@ -34,6 +34,19 @@ struct NativeTrainingMappingTests {
         #expect(native.environment.rewardWeights["linearVelocityTracking"] == settings.rewards.forwardVelocity)
     }
 
+    @Test func rewritingDraftKeepsForeignThreadCount() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let file = RunLayout.url(RunLayout.configuration, in: folder.url)
+        var settings = StudioRunSettings()
+        try RunConfigurationMapping.encode(settings, threadCount: 3).write(to: file)
+        #expect(try RunConfiguration.read(from: file).threadCount == 3)
+        #expect(RunConfigurationMapping.isEditableDraft(in: folder.url))
+        settings.seed = 42
+        try RunConfigurationMapping.write(settings, to: folder.url)
+        #expect(try RunConfiguration.read(from: file).threadCount == 3)
+    }
+
     @Test("Legacy drafts migrate, and native drafts retain all advanced fields")
     func drafts() throws {
         let folder = try TemporaryFolder()
