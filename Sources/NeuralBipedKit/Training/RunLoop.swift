@@ -312,9 +312,10 @@ final class RunLoop {
         }
 
         if run.evaluator == nil {
+            let previousAssist = curriculum.assistStrength
             if let event = curriculum.observe(meanEpisodeLength: report.meanEpisodeLength.map(Double.init),
                                               meanReturn: report.meanEpisodeReturn.map(Double.init)) {
-                try apply(event)
+                try apply(event, previousAssist: previousAssist)
             }
         } else {
             // Evaluation is unassisted, so it cannot be what first lowers the assist: training statistics do.
@@ -496,7 +497,7 @@ final class RunLoop {
 
     // MARK: Curriculum and evaluation
 
-    private func apply(_ event: CurriculumEvent) throws {
+    private func apply(_ event: CurriculumEvent, previousAssist: Double) throws {
         switch event {
         case let .promoted(from, to, byFallback):
             message = "Promoted from \"\(from)\" to \"\(to)\"" + (byFallback ? " on training statistics (weaker than evaluation)." : ".")
@@ -514,6 +515,7 @@ final class RunLoop {
             if let saved {
                 // Keep the current clock, sample budget, random stream, learning-rate limits and assist state.
                 // Only the learned parameters and their two normalizers come from the verified policy.
+                curriculum.limitAssist(to: previousAssist)
                 var state = trainer.state()
                 state.parameters = saved.trainer.parameters
                 state.observationNormalizer = saved.trainer.observationNormalizer
@@ -577,6 +579,7 @@ final class RunLoop {
             }
         }
         let evaluatedStage = curriculum.state
+        let previousAssist = curriculum.assistStrength
         if let event = curriculum.observe(evaluation: report) {
             if case .promoted(_, _, false) = event, configuration.checkpoints.recoverVerifiedPromotions == true {
                 let index = evaluatedStage.stageIndex, update = progress.updatesPerformed
@@ -588,7 +591,7 @@ final class RunLoop {
                 progress.verifiedPromotionUpdates = pins
                 try record(signal: "verified-promotion", action: "save-stage", detail: "Saved \(configuration.curriculum[index].name) at update \(update).")
             }
-            try apply(event)
+            try apply(event, previousAssist: previousAssist)
             if configuration.checkpoints.recoverVerifiedPromotions == true, case .promoted = event { try checkpoint() }
         }
         return nil

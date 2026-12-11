@@ -107,6 +107,19 @@ import Testing
         #expect(final.assistStrength == 0)
     }
 
+    @Test func verifiedRecoveryKeepsTheLowerEffectiveAssist() {
+        var previous = CurriculumState(assist: 0.15)
+        previous.stageIndex = 1
+        var curriculum = Curriculum(stages: Self.stages, state: previous)
+        let strength = curriculum.assistStrength
+        for _ in 0..<10 { _ = train(&curriculum, length: 10, return: 0) }
+        #expect(curriculum.state.stageIndex == 0)
+        curriculum.limitAssist(to: strength)
+        #expect(curriculum.environment(base: .init()).assistStrength == 0.15)
+        curriculum.limitAssist(to: 0.5)
+        #expect(curriculum.assistStrength == 0.15)
+    }
+
     @Test func fallbackPromotionIsMarkedWeaker() {
         var c = Curriculum(stages: Self.stages)
         let early = [train(&c, length: nil, return: nil), train(&c, length: 50)]

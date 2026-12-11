@@ -276,6 +276,11 @@ public struct Curriculum: Sendable, Equatable {
     /// The assist to train with: zero in the final stage, whatever the schedule says.
     public var assistStrength: Double { isFinalStage || state.assistDisabled == true ? 0 : state.assist }
 
+    /// A verified policy recovery must never raise the effective support used on the preceding update.
+    mutating func limitAssist(to previousStrength: Double) {
+        state.assist = min(state.assist, previousStrength)
+    }
+
     /// Leaves the balance assist off for the rest of the run. An assist the character does not need teaches the
     /// policy to lean on it: measured on the built-in humanoid, which stands unaided before any training, 90
     /// seconds of training with the assist cut unassisted survival from 10 s to about 2 s, and without it survival

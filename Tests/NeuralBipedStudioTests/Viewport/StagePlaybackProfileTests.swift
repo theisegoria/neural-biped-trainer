@@ -22,6 +22,8 @@ import Testing
         var clipSeconds: Double = 0
         var clipFrames = 0
         var imageReadbackMS: [Double] = []
+        var posePacketIndices: [String: Int] = [:]
+        var meshVertexCount: Int = 0
     }
 
     @Test func profileMatchedPlayback() async throws {
@@ -114,10 +116,11 @@ import Testing
             }
             result.imageReadbackMS.append(Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) - started) / 1e6)
         }
-        try FormatsJSON.write(result, to: folder.appendingPathComponent("profile.json"))
-
-        let (header, walking) = try DemoRecording.packets(seed: 1, duration: 4)
-        stage.header = header
+        result.meshVertexCount = try #require(capture.driver.scene.skin).vertexCount
+        let indices = try #require(env["NBS_PROFILE_POSES"]).split(separator: ",").compactMap { Int($0) }
+        let labels = ["planted", "lifted", "crossed", "fall"]
+        try #require(indices.count == labels.count && indices.allSatisfy { packets.indices.contains($0) })
+        let pelvis = try #require(source.header.bodyNames.firstIndex(of: "pelvis"))
         stage.showsContacts = false
         stage.showsTrail = false
         stage.showsVelocity = false
@@ -126,16 +129,20 @@ import Testing
             stage.frame = frame
             for preset in [StageCameraPreset.front, .threeQuarter] {
                 stage.camera.apply(preset, reduceMotion: true)
+                let (root, rotation) = StageAxes.bodyPose(positions: frame.bodyPositions, orientations: frame.bodyOrientations, index: pelvis)
+                let facing = rotation.act(SIMD3<Float>(1, 0, 0))
+                stage.camera.yaw += atan2(-facing.z, facing.x)
+                stage.camera.anchor = root
                 stage.camera.distance = 3.3
                 _ = try await capture.render(stage, dt: 0.25)
                 let image = try await capture.render(stage, dt: 0.25)
                 try StageCapture.writePNG(image, to: folder.appendingPathComponent("\(name)-\(preset.rawValue).png"))
             }
         }
-        try await still(walking[0], named: "planted")
-        try await still(walking[40], named: "swing")
-        try await still(walking[55], named: "passing")
-        stage.header = source.header
-        try await still(try #require(clip.last), named: "recorded-terminal")
+        for (label, packetIndex) in zip(labels, indices) {
+            result.posePacketIndices[label] = packetIndex
+            try await still(packets[packetIndex], named: label)
+        }
+        try FormatsJSON.write(result, to: folder.appendingPathComponent("profile.json"))
     }
 }
