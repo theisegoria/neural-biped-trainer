@@ -47,7 +47,10 @@ struct ScenarioRunner {
 
     /// A compiled model with the scenario's model edits (added mass, actuator strength) applied.
     func model(for scenario: EvaluationScenario) throws -> MuJoCoModel {
-        let model = try character.makeModel()
+        let model: MuJoCoModel
+        if scenario.name == "rough", let terrain = character.terrainMJCF {
+            model = try MuJoCoModel(xml: terrain)
+        } else { model = try character.makeModel() }
         let o = scenario.overrides
         guard o.addedMass != nil || o.actuatorStrengthScale != nil else { return model }
         let m = model.pointer

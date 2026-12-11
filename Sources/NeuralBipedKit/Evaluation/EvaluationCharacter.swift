@@ -16,6 +16,7 @@ public struct EvaluationCharacter: Sendable {
     public let roles: CharacterRoles
     /// The compiled MJCF.
     public let mjcf: String
+    let terrainMJCF: String?
 
     /// Builds the MJCF and derives the roles.
     /// - Parameter roles: overrides the derived roles, for a policy trained with a different root body or axes.
@@ -26,6 +27,7 @@ public struct EvaluationCharacter: Sendable {
         self.simulation = simulation
         self.environment = environment
         mjcf = try MJCFBuilder(options: simulation).build(description)
+        terrainMJCF = environment.terrain == nil ? nil : try MJCFBuilder(options: environment.world(simulation)).build(description)
         if let roles {
             self.roles = roles
         } else {

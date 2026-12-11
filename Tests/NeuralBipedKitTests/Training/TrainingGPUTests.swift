@@ -286,6 +286,21 @@ struct TrainingGPUTests {
         #expect(try F.metrics(folder).count == 6)
     }
 
+    @Test func roughHumanoidCompletesATinyUpdate() throws {
+        let folder = F.folder("rough-humanoid")
+        var config = try RunConfiguration.defaults(character: .builtIn(name: "humanoid-heavy", options: [:]), environmentCount: 4, threadCount: 2)
+        config.environment.terrain = .init(amplitude: 0.04, seed: 9)
+        config.ppo.network.actorHidden = [16]
+        config.ppo.network.criticHidden = [16]
+        config.ppo.stepsPerRollout = 8
+        config.ppo.epochs = 1
+        config.budget.maximumSamples = 32
+        let run = try TrainingRun(creating: folder, configuration: config)
+        try run.start(serve: false)
+        #expect(Self.isFinished(run.wait()))
+        #expect(try Self.latest(folder).trainer.environmentSteps == 32)
+    }
+
     @Test func referenceHumanoidSmoke() throws {
         let folder = F.folder("humanoid")
         var configuration = try RunConfiguration.defaults(character: .builtIn(name: "reference-humanoid", options: [:]),

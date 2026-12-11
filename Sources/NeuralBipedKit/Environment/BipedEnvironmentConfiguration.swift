@@ -4,6 +4,50 @@ import Foundation
 /// policy on a 120 Hz model, 20 s episodes, walking commands up to 1 m/s, mild domain randomisation, pushes, noise and
 /// up to one step of action delay, and no balance assist.
 public struct BipedEnvironmentConfiguration: Codable, Sendable, Equatable {
+    /// Nil uses the original world. A height field is fixed for the run and shared by every physics worker.
+    public struct Terrain: Codable, Sendable, Equatable {
+        public var amplitude: Double
+        public var cellSize: Double
+        public var seed: UInt64
+
+        public init(amplitude: Double, cellSize: Double = 0.25, seed: UInt64) {
+            self.amplitude = amplitude
+            self.cellSize = cellSize
+            self.seed = seed
+        }
+
+        func field() throws -> SimulationOptions.HeightField {
+            guard amplitude.isFinite, amplitude > 0, amplitude <= 1, cellSize.isFinite, (0.05...2).contains(cellSize) else {
+                throw BipedError("Use a terrain height above zero and at most 1 m, and a cell size between 0.05 and 2 m.")
+            }
+            let radius = 32
+            let side = radius * 2 + 1
+            var generator = SeededGenerator(seed: seed)
+            var samples: [Double] = []
+            samples.reserveCapacity(side * side)
+            for y in -radius...radius {
+                for x in -radius...radius {
+                    let noise = Double(generator.next() >> 40) / Double(1 << 24)
+                    // Blend from the level spawn patch into the terrain over one metre.
+                    let blend = min(1, max(0, hypot(Double(x), Double(y)) * cellSize - 0.5))
+                    samples.append(noise * blend)
+                }
+            }
+            var result = SimulationOptions.HeightField(rows: side, columns: side, halfSize: .init(repeating: Double(radius) * cellSize),
+                                                       maxElevation: amplitude, baseDepth: 0.1)
+            result.elevation = samples
+            return result
+        }
+    }
+    public var terrain: Terrain?
+
+    func world(_ base: SimulationOptions) throws -> SimulationOptions {
+        guard let terrain else { return base }
+        var result = base
+        result.heightField = try terrain.field()
+        return result
+    }
+
     /// Actuated joint names held at their default positions in this environment.
     public var lockedJoints: [String]?
     /// Physics steps per action (the policy runs at `1 / (timestep * controlDecimation)` Hz). Default 2.

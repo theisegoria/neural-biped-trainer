@@ -169,8 +169,8 @@ extension StudioRunSettings {
             issues.append(SettingsIssue(field: "curriculum.initialAssist", severity: .warning,
                                         message: String(localized: "Evaluation runs with the assist off; a clock-driven curriculum may pass late.")))
         }
-        if task.terrain == .rough {
-            issues.append(SettingsIssue(field: "task.terrain", severity: .error, message: String(localized: "Rough terrain is not supported by the native trainer yet. Select Flat.")))
+        if task.terrain == .rough && task.terrainRoughness <= 0 {
+            issues.append(SettingsIssue(field: "task.terrain", severity: .error, message: String(localized: "Choose a positive height for rough terrain.")))
         }
         if !curriculum.advanceOnCompetence {
             issues.append(SettingsIssue(field: "curriculum.initialAssist", severity: .error, message: String(localized: "The native trainer requires competence-based curriculum advancement.")))

@@ -33,7 +33,8 @@ public struct MJCFBuilder: Sendable {
         if let field = options.heightField {
             xml.open("asset")
             xml.leaf("hfield", [("name", "terrain"), ("nrow", String(field.rows)), ("ncol", String(field.columns)),
-                                ("size", n([field.halfSize.x, field.halfSize.y, field.maxElevation, field.baseDepth]))])
+                                ("size", n([field.halfSize.x, field.halfSize.y, field.maxElevation, field.baseDepth]))]
+                     + (field.elevation.map { [("elevation", n($0))] } ?? []))
             xml.close("asset")
         }
         xml.open("worldbody")
@@ -73,6 +74,10 @@ public struct MJCFBuilder: Sendable {
             throw BipedError("Terrain box '\(box.name)' has a non-positive half extent.", recovery: "Use half extents above zero.")
         }
         if let field = options.heightField {
+            if let values = field.elevation {
+                let (size, overflow) = field.rows.multipliedReportingOverflow(by: field.columns)
+                guard !overflow, size == values.count, values.allSatisfy({ $0.isFinite && (0...1).contains($0) }) else { throw BipedError("Invalid normalised height-field samples.") }
+            }
             guard field.rows >= 2, field.columns >= 2, field.halfSize.min() > 0, field.maxElevation > 0,
                   field.baseDepth > 0 else {
                 throw BipedError("The height field needs at least 2 × 2 samples and positive sizes.",

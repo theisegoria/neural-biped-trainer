@@ -42,6 +42,7 @@ enum RunConfigurationMapping {
         c.budget.maximumMinutes = s.budget.timeLimitHours > 0 ? s.budget.timeLimitHours * 60 : nil
         c.budget.stopOnPass = s.budget.stopOnPass
         c.environment.episodeSeconds = s.task.episodeSeconds
+        if s.task.terrain == .rough { c.environment.terrain = .init(amplitude: s.task.terrainRoughness, seed: s.seed) }
         if s.task.command == .forward {
             c.environment.commands.forwardVelocity = s.task.targetSpeed...s.task.targetSpeed
             c.environment.commands.lateralVelocity = 0...0
@@ -113,6 +114,10 @@ enum RunConfigurationMapping {
         s.budget.timeLimitHours = (c.budget.maximumMinutes ?? 0) / 60
         s.budget.stopOnPass = c.budget.stopOnPass != false
         s.task.episodeSeconds = c.environment.episodeSeconds
+        if let terrain = c.environment.terrain {
+            s.task.terrain = .rough
+            s.task.terrainRoughness = terrain.amplitude
+        }
         s.task.targetSpeed = c.environment.commands.forwardVelocity.upperBound
         s.task.command = c.environment.commands.forwardVelocity.lowerBound == c.environment.commands.forwardVelocity.upperBound ? .forward : .velocityTracking
         s.task.maxTurnRate = c.environment.commands.yawRate.upperBound

@@ -82,7 +82,7 @@ public struct BipedTrainingTask: TrainingTask {
 
     /// Loads the configuration's character.
     public init(configuration: RunConfiguration, relativeTo folder: URL?) throws {
-        try self.init(character: configuration.character.load(relativeTo: folder), simulation: configuration.simulation)
+        try self.init(character: configuration.character.load(relativeTo: folder), simulation: configuration.environment.world(configuration.simulation))
     }
 
     public init(character: CharacterDescription, simulation: SimulationOptions) throws {

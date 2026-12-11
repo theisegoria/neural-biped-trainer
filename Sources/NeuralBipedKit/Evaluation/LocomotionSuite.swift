@@ -174,9 +174,13 @@ extension EvaluationSuite {
                 thresholds: walking(1.5, 1.5, survival: robustSurvival))
         }
 
+        if training.terrain != nil {
+            add("rough", "robust", .robustness, "Walk forward on the seeded uneven ground.", seconds: 8, commands: walk,
+                thresholds: walking(1.5, 1.5, survival: robustSurvival))
+        }
         return EvaluationSuite(
             name: locomotionName, stages: locomotionStages, scenarios: scenarios,
-            notEvaluated: ["Uneven ground: not evaluated, because the environment has no terrain yet (flat ground only)."])
+            notEvaluated: training.terrain != nil ? [] : ["Uneven ground: not evaluated, because the environment has no terrain yet (flat ground only)."])
     }
 
     /// The heaviest body outside the legs, where added mass stands in for a carried load. Leg bodies are those on a

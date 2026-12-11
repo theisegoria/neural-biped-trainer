@@ -43,6 +43,7 @@ public struct SimulationOptions: Codable, Sendable, Equatable {
 
     /// A flat height field whose samples the environment fills in at run time.
     public struct HeightField: Codable, Sendable, Equatable {
+        public var elevation: [Double]?
         public var rows: Int
         public var columns: Int
         /// Half the extent along x and y, in metres.

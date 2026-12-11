@@ -136,6 +136,16 @@ struct NativeTrainingMappingTests {
         defer { folder.cleanUp() }
         var settings = StudioRunSettings()
         settings.task.terrain = .rough
+        let rough = try RunConfigurationMapping.configuration(settings)
+        let check = TrainingRun.preflight(rough, evaluatorAvailable: true, options: .init(runUpdate: false))
+        #expect(check.outcome != .fail, "\(check.summary)")
+        let task = try BipedTrainingTask(configuration: rough, relativeTo: nil)
+        #expect(task.xml.contains("<hfield"))
+        let character = try rough.character.load(relativeTo: nil)
+        let evaluation = try EvaluationCharacter(character, environment: rough.environment)
+        #expect(EvaluationSuite.locomotion(for: evaluation).scenarios.count == 17)
+        #expect(try BipedTrainingTask(configuration: rough, relativeTo: nil).xml == task.xml)
+        settings.task.terrainRoughness = 0
         #expect(settings.hasErrors)
         #expect(throws: (any Error).self) { try RunConfigurationMapping.write(settings, to: folder.url) }
         settings.task.terrain = .flat
