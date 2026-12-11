@@ -7,7 +7,7 @@ public enum NeuralBipedCommands {
         usage: neural-biped evaluate --policy <checkpoint | bundle folder | .nbpolicy | run folder> --character <name | file>
                                      [--suite locomotion | natural-locomotion | signed-turns] [--stage NAME] [--record FILE] [--out REPORT.json] [--json]
                                      [--threads N] [--episodes N] [--prefix NAME] [--environment FILE]
-          Or use --run FOLDER [--checkpoint best | latest] to load the trained character, physics and suite.
+          Or use --run FOLDER [--checkpoint best | latest | update-NNNNNN] to load the trained character, physics and suite.
         """
 
     /// `evaluate`: runs the suite on a policy, prints a table and writes the report. Exit status 0 when every
@@ -26,9 +26,6 @@ public enum NeuralBipedCommands {
         let evaluator = try makeEvaluator(character, args: args, recording: recordingURL,
                                           defaultSuite: context.suite)
         let run = try evaluator.run(loaded.policy, stage: args.value("stage"))
-        if let recording = run.recording, let recordingURL {
-            try CommandHelpers.writeJSON(recording, to: recordingURL.appendingPathExtension("index.json"))
-        }
         var reportURL = args.value("out").map(CommandHelpers.url)
         if reportURL == nil, let folder = context.run {
             let stamp = String(format: "%.6f", Date().timeIntervalSince1970)

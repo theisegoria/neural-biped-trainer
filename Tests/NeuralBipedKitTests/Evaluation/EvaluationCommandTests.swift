@@ -70,7 +70,8 @@ import Testing
         #expect(try CommandHelpers.policyContext(arguments("best")).loaded.policy != latest)
         #expect(try PolicyLoader.load(run).policy == CommandHelpers.policyContext(arguments("best")).loaded.policy)
         let output = CommandOutput()
-        _ = try NeuralBipedCommands.evaluate(["--run", run.path, "--checkpoint", "best", "--suite", "locomotion",
+        try FileManager.default.copyItem(at: f.checkpointURL, to: checkpoints.appendingPathComponent("update-000150.nbcheckpoint"))
+        _ = try NeuralBipedCommands.evaluate(["--run", run.path, "--checkpoint", "update-000150", "--suite", "locomotion",
                                                "--stage", "stand", "--episodes", "1"], output: output)
         let reports = try FileManager.default.contentsOfDirectory(atPath: RunLayout.url(RunLayout.evaluations, in: run).path)
         #expect(reports.contains("latest.json"))
@@ -110,6 +111,18 @@ import Testing
         #expect(status == 1)
         let run = try FormatsJSON.decoder().decode(EvaluationRun.self, from: Data(output.text.utf8))
         #expect(!run.passed && run.stage == "walk" && run.scenarios.count == 4)
+    }
+
+    @Test func failedRecordingReplacementCannotLeaveTheOldIndex() throws {
+        let root = try EvaluationTesting.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let recording = root.appendingPathComponent("blocked.nbframes")
+        let index = recording.appendingPathExtension("index.json")
+        try FileManager.default.createDirectory(at: recording, withIntermediateDirectories: true)
+        try Data([1]).write(to: recording.appendingPathComponent("keep"))
+        try Data([2]).write(to: index)
+        #expect(throws: BipedError.self) { try EvaluationRecorder(url: recording).finish() }
+        #expect(!FileManager.default.fileExists(atPath: index.path))
     }
 
     @Test func evaluateGivesHelpfulErrors() throws {

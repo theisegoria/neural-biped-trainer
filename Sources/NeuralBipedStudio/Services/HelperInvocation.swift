@@ -21,6 +21,8 @@ struct ExportOptions: Codable, Sendable, Equatable {
     var batch: Batch = .single
     /// Export from the best checkpoint rather than the latest.
     var useBestCheckpoint = true
+    var checkpointStem: String?
+    var selectedStem: String { checkpointStem ?? (useBestCheckpoint ? "best" : "latest") }
     var requestID: UUID?
     var checkpointSHA256: String?
 }
@@ -31,7 +33,7 @@ enum HelperInvocation: Sendable, Equatable {
     /// Train, or resume, the run in a run folder.
     case train(run: URL, resume: Bool = false)
     /// Run the evaluation suite on a run's best checkpoint.
-    case evaluate(run: URL)
+    case evaluate(run: URL, checkpoint: String? = nil)
     /// Write a policy bundle from a run's checkpoint to `destination`.
     case export(run: URL, destination: URL, options: ExportOptions)
 
@@ -41,7 +43,7 @@ enum HelperInvocation: Sendable, Equatable {
 
     var run: URL {
         switch self {
-        case .train(let run, _), .evaluate(let run), .export(let run, _, _): run
+        case .train(let run, _), .evaluate(let run, _), .export(let run, _, _): run
         }
     }
 
@@ -49,12 +51,12 @@ enum HelperInvocation: Sendable, Equatable {
         switch self {
         case .train(let run, let resume):
             ["train", "--run", run.path, resume ? "--resume" : "--draft"]
-        case .evaluate(let run):
-            ["evaluate", "--run", run.path]
+        case .evaluate(let run, let checkpoint):
+            ["evaluate", "--run", run.path] + (checkpoint.map { ["--checkpoint", $0] } ?? [])
         case .export(let run, let destination, let options):
             ["export", "--run", run.path, "--output", destination.path, "--precision", options.precision.rawValue,
              "--batch", options.batch == .single ? "1" : "flexible",
-             "--checkpoint", options.useBestCheckpoint ? "best" : "latest"]
+             "--checkpoint", options.selectedStem]
                 + (options.requestID.map { ["--request-id", $0.uuidString] } ?? [])
                 + (options.checkpointSHA256.map { ["--checkpoint-sha256", $0] } ?? [])
         }

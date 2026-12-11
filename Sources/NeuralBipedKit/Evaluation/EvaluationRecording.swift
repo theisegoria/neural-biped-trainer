@@ -71,14 +71,22 @@ final class EvaluationRecorder {
 
     /// Writes the file and returns its index.
     func finish() throws -> RecordingIndex {
+        let index = RecordingIndex(path: url.path, segments: segments)
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            guard let lock = ExportRequestLock(folder: url.deletingLastPathComponent(), wait: true) else {
+                throw BipedError("Could not reserve the recording folder.")
+            }
+            defer { withExtendedLifetime(lock) {} }
+            let sidecar = url.appendingPathExtension("index.json")
+            if FileManager.default.fileExists(atPath: sidecar.path) { try FileManager.default.removeItem(at: sidecar) }
             try Data(bytes).write(to: url, options: .atomic)
+            try FormatsJSON.write(index, to: sidecar)
         } catch {
             throw BipedError("Could not write the evaluation recording \(url.lastPathComponent): \(error.localizedDescription)",
                              recovery: "Check that the folder is writable.")
         }
-        return RecordingIndex(path: url.path, segments: segments)
+        return index
     }
 
     /// Body names and the drawable geoms (capsules, boxes, spheres) of a compiled model.

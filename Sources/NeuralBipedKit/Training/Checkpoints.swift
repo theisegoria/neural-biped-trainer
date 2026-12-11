@@ -143,6 +143,20 @@ public struct CheckpointStore: Sendable {
         return candidate
     }
 
+    public func selectedURL(stem: String) throws -> URL {
+        func valid(_ name: String) -> Bool {
+            name == "best" || name == "latest" || name.wholeMatch(of: /update-[0-9]{6}/) != nil
+        }
+        if valid(stem) {
+            let file = folder.appendingPathComponent(stem).appendingPathExtension(Self.fileExtension)
+            var directory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: file.path, isDirectory: &directory), !directory.boolValue { return file }
+        }
+        let entries = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        let available = entries.filter { $0.pathExtension == Self.fileExtension }.map { $0.deletingPathExtension().lastPathComponent }.filter(valid).sorted()
+        throw BipedError("Unknown or unavailable checkpoint.", recovery: "Available checkpoints: " + (available.isEmpty ? "none" : available.joined(separator: ", ")))
+    }
+
     func verifiedURL(stage: Int, update: Int) -> URL {
         folder.appendingPathComponent("verified-stage-\(stage)-update-\(update).\(Self.fileExtension)")
     }

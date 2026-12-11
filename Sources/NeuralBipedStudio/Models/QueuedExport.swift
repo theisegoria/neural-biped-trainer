@@ -35,7 +35,7 @@ struct QueuedExport: Codable, Equatable, Identifiable, Sendable {
     /// The trainer atomically replaces checkpoints. One read selects one generation, including its update number.
     static func snapshot(run: URL, destination: URL, options: ExportOptions, in root: URL) throws -> Self {
         let store = CheckpointStore(run: run, healthyWindow: 0)
-        let source = options.useBestCheckpoint ? store.bestURL : store.latestURL
+        let source = try store.selectedURL(stem: options.selectedStem)
         let bytes = try Data(contentsOf: source)
         let checkpoint = try Checkpoint(archive: TensorArchive(data: bytes))
         let job = Self(id: UUID(), requested: Date(), run: run, destination: destination, options: options,

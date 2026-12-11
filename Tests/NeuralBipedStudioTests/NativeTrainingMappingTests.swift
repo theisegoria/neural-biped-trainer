@@ -34,6 +34,20 @@ struct NativeTrainingMappingTests {
         #expect(native.environment.rewardWeights["linearVelocityTracking"] == settings.rewards.forwardVelocity)
     }
 
+    @Test func checkpointSelectionAcceptsOnlyKnownFileStems() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let store = CheckpointStore(run: folder.url, healthyWindow: 0)
+        let known = store.healthyURL(update: 150)
+        try FileManager.default.createDirectory(at: known.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: known)
+        #expect(try store.selectedURL(stem: "update-000150") == known)
+        for invalid in ["../x", "update-150", "update-000151", "update-０００１５０"] {
+            #expect(throws: BipedError.self) { try store.selectedURL(stem: invalid) }
+        }
+        #expect(HelperInvocation.evaluate(run: folder.url, checkpoint: "update-000150").arguments.suffix(2) == ["--checkpoint", "update-000150"])
+    }
+
     @Test func createRunUsesProjectCharacter() throws {
         let folder = try TemporaryFolder()
         defer { folder.cleanUp() }

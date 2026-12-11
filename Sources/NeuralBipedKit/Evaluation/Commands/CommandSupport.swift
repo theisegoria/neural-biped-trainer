@@ -160,13 +160,10 @@ enum CommandHelpers {
         }
         var policyURL = inputURL
         if let selection = args.value("checkpoint") {
-            guard ["best", "latest"].contains(selection) else {
-                throw BipedError("--checkpoint must be best or latest.")
-            }
             guard let run, inputURL == run else {
                 throw BipedError("--checkpoint requires a run folder.")
             }
-            policyURL = RunLayout.url(RunLayout.checkpoints, in: run).appendingPathComponent("\(selection).nbcheckpoint")
+            policyURL = try CheckpointStore(run: run, healthyWindow: 0).selectedURL(stem: selection)
         }
         let loaded = try PolicyLoader.load(policyURL, prefix: args.value("prefix"))
         let environment = try args.value("environment").map { try self.environment($0, policyURL: nil) }

@@ -9,7 +9,7 @@ extension NeuralBipedCommands {
         usage: neural-biped export --policy <checkpoint | .nbpolicy | run folder> --character <name | file> --out <folder>
                                    [--float16] [--batch N,...] [--allow-failing] [--json] [--threads N] [--episodes N]
                                    [--prefix NAME] [--environment FILE] [--suite NAME] [--validate-units cpu | all]
-          Or use --run FOLDER [--checkpoint best | latest] --output FOLDER
+          Or use --run FOLDER [--checkpoint best | latest | update-NNNNNN] --output FOLDER
           with --precision float16 | float32 and --batch 1 | flexible.
         """
 
