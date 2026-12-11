@@ -5,7 +5,7 @@ import Foundation
 public enum NeuralBipedCommands {
     static let evaluateUsage = """
         usage: neural-biped evaluate --policy <checkpoint | bundle folder | .nbpolicy | run folder> --character <name | file>
-                                     [--suite locomotion | natural-locomotion] [--stage NAME] [--record FILE] [--out REPORT.json] [--json]
+                                     [--suite locomotion | natural-locomotion | signed-turns] [--stage NAME] [--record FILE] [--out REPORT.json] [--json]
                                      [--threads N] [--episodes N] [--prefix NAME] [--environment FILE]
           Or use --run FOLDER [--checkpoint best | latest] to load the trained character, physics and suite.
         """
@@ -68,10 +68,11 @@ public enum NeuralBipedCommands {
         let suite: EvaluationSuite
         switch suiteName {
         case EvaluationSuite.locomotionName: suite = .locomotion(for: character, episodes: episodes)
+        case EvaluationSuite.signedTurnsName: suite = .signedTurns(for: character, episodes: episodes)
         case EvaluationSuite.naturalLocomotionName: suite = .naturalLocomotion(for: character, episodes: episodes)
         default:
             throw BipedError("There is no built-in evaluation suite named '\(suiteName)'.",
-                             recovery: "Use '\(EvaluationSuite.locomotionName)' or '\(EvaluationSuite.naturalLocomotionName)'.")
+                             recovery: "Use '\(EvaluationSuite.locomotionName)' '\(EvaluationSuite.naturalLocomotionName)' or '\(EvaluationSuite.signedTurnsName)'.")
         }
         let threads = try args.integer("threads", range: 1...256) ?? min(4, ProcessorInfo.performanceCoreCount)
         return try PolicyEvaluator(character: character, suite: suite,

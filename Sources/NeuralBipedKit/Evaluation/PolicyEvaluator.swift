@@ -69,7 +69,8 @@ public struct PolicyEvaluator: PolicyEvaluating {
         var assessments: [NaturalnessAssessment] = []
         for scenario in scenarios {
             let criteria = suite.naturalness.flatMap { $0.applies(to: scenario.name) ? $0 : nil }
-            var measured = try runner.run(scenario, policy: policy, recorder: recorder, gait: criteria?.analysis)
+            let gait = criteria?.analysis ?? (suite.name == EvaluationSuite.signedTurnsName ? GaitAnalysisOptions() : nil)
+            var measured = try runner.run(scenario, policy: policy, recorder: recorder, gait: gait)
             let assessment = criteria?.assess(scenario: scenario.name, metrics: measured.metrics)
             if let assessment {
                 measured.metrics[GaitMetric.naturalnessScoreKey] = assessment.score

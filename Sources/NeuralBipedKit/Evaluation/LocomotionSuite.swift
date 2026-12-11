@@ -4,6 +4,24 @@ extension EvaluationSuite {
     /// The name of the built-in suite.
     public static let locomotionName = "locomotion"
 
+    public static let signedTurnsName = "signed-turns"
+
+    /// Matched initial conditions, physics and thresholds isolate the sign of the commanded rotation.
+    public static func signedTurns(for character: EvaluationCharacter, episodes: Int = 8) -> EvaluationSuite {
+        let original = locomotion(for: character, episodes: episodes)
+        let turns = original.scenarios.filter { $0.name == "turn" }.flatMap { template in
+            [1.0, -1.0].map { sign in
+                var scenario = template
+                let rate = sign * abs(template.commands[0].yawRate)
+                scenario.name = sign > 0 ? "turn-left" : "turn-right"
+                scenario.summary = "Turn on the spot at \(rate) rad/s."
+                scenario.commands = [CommandSegment(yawRate: rate)]
+                return scenario
+            }
+        }
+        return EvaluationSuite(name: signedTurnsName, stages: ["turn"], scenarios: turns)
+    }
+
     /// Stages of the built-in suite, in curriculum order.
     public static let locomotionStages = ["stand", "walk", "turn", "robust"]
 

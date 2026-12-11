@@ -163,6 +163,42 @@ struct TrainingGPUTests {
         #expect(latest.progress.bestWholeSuiteScore == 0)
     }
 
+    @Test func sustainedDemotionRestoresTheVerifiedLearnerWithoutRewindingTheRun() throws {
+        struct Judge: PolicyEvaluating {
+            var suiteName: String { "restore-fixture" }
+            func evaluate(_ policy: PolicySnapshot, stage: String?) throws -> EvaluationReport {
+                EvaluationReport(suite: suiteName, scenarios: [.init(name: "stand", passed: stage == "first", metrics: [:])])
+            }
+        }
+        let stages = [
+            CurriculumStage(name: "first", assist: .init(start: 1, end: 0), promotion: .init(consecutivePasses: 1)),
+            CurriculumStage(name: "second", demotion: .init(consecutiveEvaluations: 2))
+        ]
+        let folder = F.folder("stage-recovery")
+        var config = F.cueConfiguration(updates: 6, curriculum: stages)
+        config.checkpoints.recoverVerifiedPromotions = true
+        let outcome = try Self.run(folder, config, evaluator: Judge())
+        #expect(Self.isFinished(outcome))
+        let latest = try Self.latest(folder)
+        let store = CheckpointStore(run: folder, healthyWindow: 1)
+        let proved = try #require(try store.verified(for: 0, progress: latest.progress))
+        #expect(proved.progress.updatesPerformed == 2)
+        #expect(latest.progress.updatesPerformed == 6)
+        #expect(latest.trainer.environmentSteps == 6 * 256)
+        #expect(latest.progress.elapsedSeconds >= proved.progress.elapsedSeconds)
+        #expect(latest.trainer.generator != proved.trainer.generator)
+        #expect(latest.progress.curriculum.assistDisabled == true)
+        #expect(latest.trainer.parameters == proved.trainer.parameters)
+        #expect(latest.trainer.observationNormalizer == proved.trainer.observationNormalizer)
+        #expect(latest.trainer.returnNormalizer == proved.trainer.returnNormalizer)
+        for (name, value) in zip(latest.trainer.optimizer.names, latest.trainer.optimizer.tensors) {
+            if name == "adam.beta1Power" { #expect(value == [config.ppo.network.adamBeta1]) }
+            else if name == "adam.beta2Power" { #expect(value == [config.ppo.network.adamBeta2]) }
+            else { #expect(value.allSatisfy { $0 == 0 }) }
+        }
+        #expect(try F.interventions(folder).filter { $0.action == "restore-verified-stage" }.count == 1)
+    }
+
     /// (b) An absurd learning rate is lowered or rolled back.
     @Test func absurdLearningRateIsCorrected() throws {
         let folder = F.folder("lr")

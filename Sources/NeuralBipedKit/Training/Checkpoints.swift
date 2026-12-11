@@ -24,6 +24,8 @@ public struct RunProgress: Codable, Sendable, Equatable {
     public var bestTrainingReturn: Double?
     /// The most recent training returns (for smoothing).
     public var recentReturns: [Double] = []
+    /// Stage index to producing run update. Only snapshots referenced by the resumed timeline are eligible.
+    public var verifiedPromotionUpdates: [Int: Int]?
     public var evaluations = 0
     /// Whether the updates since the previous checkpoint were all healthy.
     public var healthy = true
@@ -125,6 +127,19 @@ public struct CheckpointStore: Sendable {
 
     public var latestURL: URL { folder.appendingPathComponent("latest.\(Self.fileExtension)") }
     public var bestURL: URL { folder.appendingPathComponent("best.\(Self.fileExtension)") }
+
+    func verifiedURL(stage: Int, update: Int) -> URL {
+        folder.appendingPathComponent("verified-stage-\(stage)-update-\(update).\(Self.fileExtension)")
+    }
+
+    func verified(for stage: Int, progress: RunProgress) throws -> Checkpoint? {
+        guard let update = progress.verifiedPromotionUpdates?[stage], update <= progress.updatesPerformed else { return nil }
+        let checkpoint = try Checkpoint.read(from: verifiedURL(stage: stage, update: update))
+        guard checkpoint.progress.curriculum.stageIndex == stage, checkpoint.progress.updatesPerformed == update else {
+            throw BipedError("The saved promotion checkpoint does not match the stage and update.")
+        }
+        return checkpoint
+    }
 
     public func healthyURL(update: Int) -> URL {
         folder.appendingPathComponent(String(format: "update-%06d.%@", update, Self.fileExtension))

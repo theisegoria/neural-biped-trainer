@@ -72,6 +72,8 @@ struct CommandSegmentAccumulator {
 /// Running sums for one scenario, across its episodes.
 struct MetricAccumulator {
     var commandSegments: [CommandSegmentAccumulator] = []
+    var signedForwardMetres = 0.0
+    var signedHeadingRadians = 0.0
     var episodes = 0
     var survivors = 0
     var unstable = 0
@@ -97,6 +99,8 @@ struct MetricAccumulator {
             commandSegments += Array(repeating: CommandSegmentAccumulator(), count: other.commandSegments.count - commandSegments.count)
         }
         for i in other.commandSegments.indices { commandSegments[i].merge(other.commandSegments[i]) }
+        signedForwardMetres += other.signedForwardMetres
+        signedHeadingRadians += other.signedHeadingRadians
         episodes += other.episodes
         survivors += other.survivors
         unstable += other.unstable
@@ -137,6 +141,10 @@ struct MetricAccumulator {
         m[.score] = Self.score(timeFraction: (m[.meanSurvivalSeconds] ?? 0) / duration,
                                planarError: m[.planarVelocityError] ?? 0, yawError: m[.yawRateError] ?? 0, scales: scales)
         var values = Dictionary(uniqueKeysWithValues: m.map { ($0.key.rawValue, $0.value) })
+        if episodes > 0 {
+            values["meanForwardDisplacementMetres"] = signedForwardMetres / Double(episodes)
+            values["meanHeadingChangeRadians"] = signedHeadingRadians / Double(episodes)
+        }
         for (i, segment) in commandSegments.enumerated() { values.merge(segment.metrics(index: i)) { _, new in new } }
         return values
     }

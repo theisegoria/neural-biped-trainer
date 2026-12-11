@@ -61,6 +61,8 @@ public struct CheckpointPolicy: Codable, Sendable, Equatable {
     public var everySeconds: Double
     /// Healthy checkpoints kept for rollback, besides `latest` and `best`.
     public var healthyWindow: Int
+    /// Opt-in experiment. On demotion, recover the policy that passed the destination stage.
+    public var recoverVerifiedPromotions: Bool?
 
     public init(everyUpdates: Int = 10, everySeconds: Double = 120, healthyWindow: Int = 5) {
         self.everyUpdates = everyUpdates

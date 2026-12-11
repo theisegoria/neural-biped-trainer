@@ -72,6 +72,22 @@ import Testing
         #expect(throws: BipedError.self) { _ = try store.checkpointForResume() }
     }
 
+    @Test func verifiedPromotionIsBoundToResumeTimelineAndStage() throws {
+        let store = CheckpointStore(run: TrainingFixtures.folder("verified"), healthyWindow: 1)
+        let checkpoint = Self.checkpoint(update: 4)
+        try store.save(checkpoint)
+        try checkpoint.write(to: store.verifiedURL(stage: 0, update: 4))
+        var progress = checkpoint.progress
+        #expect(try store.verified(for: 0, progress: progress) == nil)
+        progress.verifiedPromotionUpdates = [0: 4]
+        #expect(try store.verified(for: 0, progress: progress) == checkpoint)
+        progress.updatesPerformed = 3
+        #expect(try store.verified(for: 0, progress: progress) == nil)
+        progress.updatesPerformed = 8
+        try Self.checkpoint(update: 5).write(to: store.verifiedURL(stage: 0, update: 4))
+        #expect(throws: BipedError.self) { _ = try store.verified(for: 0, progress: progress) }
+    }
+
     @Test func nonFiniteParametersAreDetected() {
         var c = Self.checkpoint(update: 1)
         #expect(c.trainer.parameters.allFinite)

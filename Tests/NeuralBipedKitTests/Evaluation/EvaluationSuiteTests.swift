@@ -3,6 +3,17 @@ import Testing
 @testable import NeuralBipedKit
 
 @Suite struct EvaluationSuiteTests {
+    @Test func turningProbeHoldsTheStartingConditionsAndScoringFixed() throws {
+        let character = try StableBox.character()
+        let legacy = EvaluationSuite.locomotion(for: character, episodes: 2)
+        let probe = EvaluationSuite.signedTurns(for: character, episodes: 2)
+        let original = try #require(legacy.scenarios.first { $0.name == "turn" })
+        #expect(legacy.scenarios.count == 16)
+        #expect(probe.scenarios.map(\.name) == ["turn-left", "turn-right"])
+        #expect(probe.scenarios.allSatisfy { $0.seed == original.seed && $0.thresholds == original.thresholds })
+        #expect(probe.scenarios.map { $0.commands[0].yawRate } == [abs(original.commands[0].yawRate), -abs(original.commands[0].yawRate)])
+    }
+
     @Test func mixedCommandsRejectStandingEvenWhenWholeScenarioAveragesPass() throws {
         let character = try StableBox.character(scale: 4)
         var suite = EvaluationSuite.locomotion(for: character, episodes: 1)

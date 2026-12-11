@@ -504,6 +504,30 @@ final class RunLoop {
             message = "Stepped back from \"\(from)\" to \"\(to)\" after a regression."
         }
         log.write("Curriculum: \(message ?? "")")
+        if case .demoted = event, configuration.checkpoints.recoverVerifiedPromotions == true {
+            let stage = curriculum.state.stageIndex
+            let saved: Checkpoint?
+            do { saved = try store.verified(for: stage, progress: progress) } catch {
+                saved = nil
+                try record(signal: "verified-checkpoint-unavailable", action: "watch", detail: error.localizedDescription)
+            }
+            if let saved {
+                // Keep the current clock, sample budget, random stream, learning-rate limits and assist state.
+                // Only the learned parameters and their two normalizers come from the verified policy.
+                var state = trainer.state()
+                state.parameters = saved.trainer.parameters
+                state.observationNormalizer = saved.trainer.observationNormalizer
+                state.returnNormalizer = saved.trainer.returnNormalizer
+                try restore(state, freshOptimizer: true, rebuildEnvironment: true)
+                progress.recentReturns.removeAll()
+                ceilingRecoveryStreak = 0
+                let detail = "Recovered \(curriculum.stage.name) from verified update \(saved.progress.updatesPerformed) with fresh Adam moments."
+                try record(signal: "curriculum-regression", action: "restore-verified-stage", detail: detail)
+                log.write(detail)
+                try checkpoint()
+                return
+            }
+        }
         try restore(trainer.state(), freshOptimizer: false, rebuildEnvironment: true)
     }
 
@@ -552,7 +576,21 @@ final class RunLoop {
                 return try rollBack(decision, toBest: true)
             }
         }
-        if let event = curriculum.observe(evaluation: report) { try apply(event) }
+        let evaluatedStage = curriculum.state
+        if let event = curriculum.observe(evaluation: report) {
+            if case .promoted(_, _, false) = event, configuration.checkpoints.recoverVerifiedPromotions == true {
+                let index = evaluatedStage.stageIndex, update = progress.updatesPerformed
+                var verified = currentCheckpoint(healthy: progress.healthy)
+                verified.progress.curriculum = evaluatedStage
+                try verified.write(to: store.verifiedURL(stage: index, update: update))
+                var pins = progress.verifiedPromotionUpdates ?? [:]
+                pins[index] = update
+                progress.verifiedPromotionUpdates = pins
+                try record(signal: "verified-promotion", action: "save-stage", detail: "Saved \(configuration.curriculum[index].name) at update \(update).")
+            }
+            try apply(event)
+            if configuration.checkpoints.recoverVerifiedPromotions == true, case .promoted = event { try checkpoint() }
+        }
         return nil
     }
 

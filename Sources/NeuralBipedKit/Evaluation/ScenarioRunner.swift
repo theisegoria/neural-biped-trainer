@@ -140,6 +140,11 @@ struct ScenarioRunner {
         var previous = actions
         var alive = [Bool](repeating: true, count: count)
         let start = (0..<count).map { env.instance($0).rootKinematics().position }
+        let initialHeading = (0..<count).map { index in
+            let forward = env.instance(index).rootKinematics().toWorld(topology.forwardAxis)
+            return atan2(forward.y, forward.x)
+        }
+        var previousHeading = initialHeading
         var last = start
         var total = MetricAccumulator()
         total.episodes = count
@@ -188,6 +193,12 @@ struct ScenarioRunner {
                 var heading = SIMD2(forwardWorld.x, forwardWorld.y)
                 let length = (heading * heading).sum().squareRoot()
                 heading = length > 1e-6 ? heading / length : SIMD2(1, 0)
+                if length > 1e-6 {
+                    let angle = atan2(heading.y, heading.x)
+                    let delta = angle - previousHeading[e]
+                    total.signedHeadingRadians += atan2(sin(delta), cos(delta))
+                    previousHeading[e] = angle
+                }
                 let forwardSpeed = velocityWorld.x * heading.x + velocityWorld.y * heading.y
                 let lateralSpeed = -velocityWorld.x * heading.y + velocityWorld.y * heading.x
                 let yawRate = (root.row2 * root.angularVelocityLocal).sum()
@@ -254,6 +265,7 @@ struct ScenarioRunner {
             total.survivalSeconds += Double(failed[e] ? lived[e] : steps) * env.controlTimestep
             if !failed[e] { total.survivors += 1 }
             let dx = last[e].x - start[e].x, dy = last[e].y - start[e].y
+            total.signedForwardMetres += dx * cos(initialHeading[e]) + dy * sin(initialHeading[e])
             total.drift += (dx * dx + dy * dy).squareRoot()
         }
         total.gaitTraces = traces
