@@ -8,7 +8,7 @@ extension NeuralBipedCommands {
     static let exportUsage = """
         usage: neural-biped export --policy <checkpoint | .nbpolicy | run folder> --character <name | file> --out <folder>
                                    [--float16] [--batch N,...] [--allow-failing] [--json] [--threads N] [--episodes N]
-                                   [--prefix NAME] [--environment FILE] [--suite NAME]
+                                   [--prefix NAME] [--environment FILE] [--suite NAME] [--validate-units cpu | all]
           Or use --run FOLDER [--checkpoint best | latest] --output FOLDER
           with --precision float16 | float32 and --batch 1 | flexible.
         """
@@ -31,12 +31,14 @@ extension NeuralBipedCommands {
         if arguments.contains("--help") { output.line(exportUsage); return 0 }
         let args = try CommandArguments(arguments, command: "export",
                                         options: ["policy", "character", "out", "batch", "threads", "episodes", "prefix",
-                                                  "environment", "run", "checkpoint", "output", "precision", "suite", "request-id", "checkpoint-sha256"],
+                                                  "environment", "run", "checkpoint", "output", "precision", "suite", "request-id", "checkpoint-sha256", "validate-units"],
                                         flags: ["float16", "allow-failing", "json"])
         try args.noPositionals()
         guard args.value("out") == nil || args.value("output") == nil else {
             throw BipedError("Use either --out or --output, not both.")
         }
+        let units = args.value("validate-units") ?? "cpu"
+        guard ["cpu", "all"].contains(units) else { throw BipedError("Use --validate-units cpu or all.") }
         let folder = CommandHelpers.url(try args.value("output") ?? args.required("out", "folder"))
         let requestLock: ExportRequestLock?
         if let request = args.value("request-id") {
@@ -77,7 +79,7 @@ extension NeuralBipedCommands {
         let bundle = try PolicyBundle.write(loaded.policy, manifest: manifest, to: publication.staging)
         let packageURL = publication.staging.appendingPathComponent(PolicyBundle.coreMLName)
         let (validation, evaluation) = try runBlocking {
-            try await validateExport(bundle) {
+            try await validateExport(bundle, allUnits: units == "all") {
                 try await evaluator.runCoreML(packageURL: packageURL, batch: batch, computeUnits: .cpuOnly)
             }
         }
@@ -118,11 +120,11 @@ extension NeuralBipedCommands {
     }
 
     /// Publish the combined verdict last, in one atomic JSON write. A parity-only pass is never visible.
-    static func validateExport(_ bundle: PolicyBundle,
+    static func validateExport(_ bundle: PolicyBundle, allUnits: Bool = false,
                                evaluation: @Sendable () async throws -> EvaluationRun) async throws
         -> (PolicyValidationReport, EvaluationRun) {
         try clearExportVerdict(in: bundle.url)
-        let parity = try await bundle.validationResult(computeUnits: .cpuOnly)
+        let parity = try await allUnits ? bundle.validationAcrossUnits() : bundle.validationResult(computeUnits: .cpuOnly)
         let result = try await evaluation()
         try CommandHelpers.writeJSON(result.report, to: bundle.url.appendingPathComponent(bundleEvaluationName))
         var final = parity

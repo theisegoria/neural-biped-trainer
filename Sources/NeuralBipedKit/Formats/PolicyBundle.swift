@@ -106,6 +106,16 @@ public struct PolicyValidationReport: Codable, Sendable, Equatable {
     public var schema: String = PolicyValidationReport.currentSchema
     public var precision: CoreMLPolicyExporter.Precision
     /// "cpuOnly", "cpuAndNeuralEngine", "cpuAndGPU" or "all".
+    public struct UnitResult: Codable, Sendable, Equatable {
+        /// Requested Core ML policy. Core ML may schedule individual operations on the CPU.
+        public var computeUnits: String
+        public var maxAbsoluteError: Double
+        public var tolerance: Double
+        public var passed: Bool
+        public var medianMicroseconds: Double
+        public var p95Microseconds: Double
+    }
+    public var units: [UnitResult]?
     public var computeUnits: String
     public var sampleCount: Int
     public var seed: UInt64
@@ -128,7 +138,7 @@ public struct PolicyValidationReport: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schema, precision, computeUnits, sampleCount, seed, coreMLMaxAbsoluteError, tolerance, exportsMatchPolicy, passed
+        case schema, precision, computeUnits, sampleCount, seed, coreMLMaxAbsoluteError, tolerance, exportsMatchPolicy, passed, units
     }
 
     public init(from decoder: any Decoder) throws {
@@ -145,6 +155,7 @@ public struct PolicyValidationReport: Codable, Sendable, Equatable {
         tolerance = try c.decode(Double.self, forKey: .tolerance)
         exportsMatchPolicy = try c.decode(Bool.self, forKey: .exportsMatchPolicy)
         passed = try c.decode(Bool.self, forKey: .passed)
+        units = try c.decodeIfPresent([UnitResult].self, forKey: .units)
     }
 }
 
@@ -234,8 +245,18 @@ public struct PolicyBundle: Sendable {
     }
 
     /// Parity only, without publishing a verdict. Export waits for its motion evaluation before publishing.
+    func validationAcrossUnits() async throws -> PolicyValidationReport {
+        var result = try await validationResult(computeUnits: .cpuOnly, measureLatency: true)
+        for unit: MLComputeUnits in [.cpuAndGPU, .cpuAndNeuralEngine] {
+            let measured = try await validationResult(computeUnits: unit, measureLatency: true)
+            result.units?.append(contentsOf: measured.units ?? [])
+            result.passed = result.passed && measured.passed
+        }
+        return result
+    }
+
     func validationResult(sampleCount: Int = 64, seed: UInt64 = 0x5EED, computeUnits: MLComputeUnits = .cpuOnly,
-                          tolerance: Double? = nil) async throws -> PolicyValidationReport {
+                          tolerance: Double? = nil, measureLatency: Bool = false) async throws -> PolicyValidationReport {
         guard sampleCount > 0 else { throw BipedError("Validation needs at least one observation.") }
         let n = policy.observationCount
         let norm = policy.observationNormalizer
@@ -276,10 +297,25 @@ public struct PolicyBundle: Sendable {
         let archived = try? TensorArchive(contentsOf: url.appendingPathComponent(PolicyBundle.archiveName))
             .loadPolicy(prefix: PolicyBundle.archivePrefix)
 
-        let report = PolicyValidationReport(
+        var report = PolicyValidationReport(
             precision: manifest.coreMLPrecision, computeUnits: Self.name(computeUnits), sampleCount: sampleCount, seed: seed,
             coreMLMaxAbsoluteError: worst, tolerance: tolerance ?? (manifest.coreMLPrecision == .float16 ? 2e-2 : 1e-4),
             exportsMatchPolicy: onnxMatches && archived == policy)
+        if measureLatency {
+            let count = Self.batchPlan(manifest.coreMLBatch, remaining: 1).callRows
+            var input = Array(observations.prefix(n))
+            input.append(contentsOf: repeatElement(0, count: (count - 1) * n))
+            var times: [Double] = []
+            for i in 0..<35 {
+                let begin = DispatchTime.now().uptimeNanoseconds
+                _ = try runner.actions(observations: input, rows: count)
+                if i >= 3 { times.append(Double(DispatchTime.now().uptimeNanoseconds - begin) / 1_000) }
+            }
+            times.sort()
+            report.units = [.init(computeUnits: Self.name(runner.model.configuration.computeUnits),
+                                  maxAbsoluteError: worst, tolerance: report.tolerance, passed: report.passed,
+                                  medianMicroseconds: (times[15] + times[16]) / 2, p95Microseconds: times[30])]
+        }
         return report
     }
 

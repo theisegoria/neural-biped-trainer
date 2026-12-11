@@ -14,6 +14,30 @@ extension FormatsTests {
                            coreMLPrecision: precision, coreMLBatch: batch)
         }
 
+        @Test func validationReportRetainsOldAndExtendedForms() throws {
+            var report = PolicyValidationReport(precision: .float32, computeUnits: "cpuOnly", sampleCount: 8,
+                                                seed: 7, coreMLMaxAbsoluteError: 1e-6, tolerance: 1e-4, exportsMatchPolicy: true)
+            let old = try FormatsJSON.prettyEncoder().encode(report)
+            #expect(!String(decoding: old, as: UTF8.self).contains("\"units\""))
+            #expect(try FormatsJSON.decoder().decode(PolicyValidationReport.self, from: old) == report)
+            report.units = [.init(computeUnits: "cpuOnly", maxAbsoluteError: 1e-6, tolerance: 1e-4, passed: true,
+                                  medianMicroseconds: 20, p95Microseconds: 25)]
+            #expect(try FormatsJSON.decoder().decode(PolicyValidationReport.self, from: FormatsJSON.prettyEncoder().encode(report)) == report)
+        }
+
+        @Test(.enabled(if: ProcessInfo.processInfo.environment["NBS_ANE_TESTS"] == "1"))
+        func allRequestedUnitsReportWarmLatencyAndParity() async throws {
+            let dir = try FormatsTestSupport.temporaryDirectory()
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let policy = FormatsTestSupport.policy(observations: 14, hidden: [16], actions: 5, activation: .elu, seed: 15)
+            let bundle = try PolicyBundle.write(policy, manifest: Self.manifest(for: policy, precision: .float16), to: dir)
+            let result = try await bundle.validationAcrossUnits()
+            let units = try #require(result.units)
+            #expect(units.map(\.computeUnits) == ["cpuOnly", "cpuAndGPU", "cpuAndNeuralEngine"])
+            #expect(units.allSatisfy { $0.passed && $0.p95Microseconds >= $0.medianMicroseconds })
+            #expect(try FormatsJSON.decoder().decode(PolicyValidationReport.self, from: FormatsJSON.prettyEncoder().encode(result)) == result)
+        }
+
         @Test(arguments: [(CoreMLPolicyExporter.Precision.float32, CoreMLPolicyExporter.BatchDimension.fixed(1)),
                           (.float16, .enumerated([1, 16])), (.float32, .fixed(5)), (.float32, .flexible(maximum: 24))])
         func writesReadsAndValidates(precision: CoreMLPolicyExporter.Precision, batch: CoreMLPolicyExporter.BatchDimension) async throws {
