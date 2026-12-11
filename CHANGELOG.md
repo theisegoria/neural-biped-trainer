@@ -1,5 +1,27 @@
 # Release notes
 
+## Unreleased
+
+### New
+
+- Training Settings can run the native quick benchmark and show its measured thread count and date. New Studio drafts use this Mac’s saved preset. Project documents can select a built-in character by name.
+- New projects train standing, forward, backward, lateral and turning commands. Forward-only projects keep their saved command and get a warning when the full suite determines completion.
+- Option-drag applies a bounded, three-dimensional force to the selected simulated biped for 0.2 seconds. It perturbs that environment’s training samples. A stage can also hold named joints at their default targets while retaining the full action layout.
+- Optional seeded height fields add physical uneven ground and a dedicated walking evaluation. A positive Studio entropy override uses the existing diagonal-Gaussian bonus. Zero retains the native network setting, historically 0.001.
+- A demotion rule can recover the destination stage’s best independently evaluated parameters and normalisers with fresh Adam moments. The run keeps its elapsed time, sample budget and effective assistance. The [matched experiment instructions](docs/BASELINE.md#restore-on-demotion-ab) cover seeds 0 and 1.
+- Evaluate and Export accept saved updates such as `update-000150`. Export can record parity and warm median and p95 prediction time for three requested Core ML compute policies with `--validate-units all`.
+
+### Fixed
+
+- Train starts a draft, Resume continues a checkpoint, and Start Over moves an interrupted checkpoint-free run’s runtime files to the Trash. New Run remains available from a finished run. Setup preserves the draft’s saved thread count and built-in character.
+- Studio distinguishes supervisor stops from dry-run failures. Reachability polls share results briefly and perform socket probes off the helper actor. Failed recording replacements invalidate the previous scenario index before publication.
+
+### Known limits
+
+- The stage still draws a level floor when physics uses a height field. Character selection and per-device timing data are available in the saved project and validation reports. Core ML may execute operations on the CPU for any requested compute policy.
+- The macOS workflow test passed the quit and relaunch and exercised Train, live and checkpoint Resume, queued Export and Evaluate. Across 64 observations, the maximum absolute action error was 0.00111 for float16 Core ML (tolerance 0.02) and 0.000000209 for ONNX Runtime (tolerance 0.00001). It passed standing alone, and the resumed checkpoint passed 0 of 16 unassisted scenarios.
+- The two-seed, 30-minute stage-best comparison and Neural Engine validation remain unverified.
+
 Newest first. Each entry is also published as a GitHub release. Versions before 1.0 are development snapshots:
 they build and pass their tests, but no training run has yet produced a policy that passes evaluation.
 
