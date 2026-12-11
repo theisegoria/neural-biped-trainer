@@ -68,7 +68,10 @@ actor HelperClient {
     private let socketPath: @Sendable (URL) -> String
     private let timeout: TimeInterval
     private var processes: [String: (invocation: HelperInvocation, process: any HelperProcess)] = [:]
+    private var trainingStarts = Set<String>()
     private var benchmarking = false
+    private var reachability: [URL: (expires: ContinuousClock.Instant, probe: Task<Bool, Never>)] = [:]
+    private let reachabilityTTL: Duration
     private var channels: [String: ControlChannel] = [:]
     private final class OutputTail: Sendable {
         let lines = Mutex<[String]>([])
@@ -91,7 +94,8 @@ actor HelperClient {
     init(executable: @escaping @Sendable () -> URL?, searched: @escaping @Sendable () -> [String] = { [] },
          launcher: any HelperLaunching = ProcessLauncher(),
          socketPath: @escaping @Sendable (URL) -> String = { RunLayout.controlSocket(for: $0).path },
-         timeout: TimeInterval = 5) {
+         timeout: TimeInterval = 5, reachabilityTTL: Duration = .seconds(2)) {
+        self.reachabilityTTL = reachabilityTTL
         self.executable = executable
         self.searched = searched
         self.launcher = launcher
@@ -101,15 +105,21 @@ actor HelperClient {
     }
 
     /// Launches the helper for `invocation`. Training refuses to start a second helper for a run that has one.
-    func start(_ invocation: HelperInvocation) throws(HelperError) {
+    func start(_ invocation: HelperInvocation) async throws(HelperError) {
         guard !benchmarking else { throw .rejected(String(localized: "The hardware benchmark is running.")) }
         let key = invocation.run.path
-        if processes[key] != nil { throw .rejected(String(localized: "A helper is already running for this run.")) }
+        if trainingStarts.contains(key) || processes[key] != nil { throw .rejected(String(localized: "A helper is already running for this run.")) }
         if case .train = invocation, processes.values.contains(where: { if case .export = $0.invocation { true } else { false } }) {
             throw .rejected("The policy export is running.")
         }
-        if case .train = invocation, isReachable(invocation.run) {
-            throw .rejected(String(localized: "A helper is already running for this run."))
+        if case .train = invocation {
+            // Reserve the run before suspending. A concurrent launch must see the reservation.
+            trainingStarts.insert(key)
+            defer { trainingStarts.remove(key) }
+            let path = socketPath(invocation.run)
+            if await Task.detached(operation: { Self.probe(path) }).value {
+                throw .rejected(String(localized: "A helper is already running for this run."))
+            }
         }
         guard let executable = executable() else { throw .helperNotFound(searched: searched()) }
         let process: any HelperProcess
@@ -119,6 +129,7 @@ actor HelperClient {
         } catch {
             throw .launchFailed(error.localizedDescription)
         }
+        reachability[invocation.run] = nil
         processes[key] = (invocation, process)
         output[key] = tail
         continuation.yield(.launched(run: invocation.run, invocation: invocation, pid: process.processIdentifier))
@@ -128,12 +139,15 @@ actor HelperClient {
         }
     }
 
-    func computeIsIdle(checking runs: [URL]) -> Bool {
-        !benchmarking && processes.isEmpty && !runs.contains(where: isReachable)
+    func computeIsIdle(checking runs: [URL]) async -> Bool {
+        guard !benchmarking, trainingStarts.isEmpty, processes.isEmpty else { return false }
+        let paths = Set(runs.map(socketPath))
+        let occupied = await Task.detached { paths.contains(where: Self.probe) }.value
+        return !occupied && !benchmarking && trainingStarts.isEmpty && processes.isEmpty
     }
 
     func benchmark(checking runs: [URL]) async throws -> BenchmarkReport {
-        guard computeIsIdle(checking: runs) else { throw HelperError.rejected(String(localized: "Wait for the current helper to finish.")) }
+        guard await computeIsIdle(checking: runs), !benchmarking, trainingStarts.isEmpty, processes.isEmpty else { throw HelperError.rejected(String(localized: "Wait for the current helper to finish.")) }
         guard let executable = executable() else { throw HelperError.helperNotFound(searched: searched()) }
         benchmarking = true
         defer { benchmarking = false }
@@ -147,9 +161,9 @@ actor HelperClient {
         return try FormatsJSON.decoder().decode(BenchmarkReport.self, from: Data(output.joined(separator: "\n").utf8))
     }
 
-    func startExportIfIdle(_ invocation: HelperInvocation, checking runs: [URL]) throws(HelperError) -> Bool {
-        guard computeIsIdle(checking: runs) else { return false }
-        try start(invocation)
+    func startExportIfIdle(_ invocation: HelperInvocation, checking runs: [URL]) async throws(HelperError) -> Bool {
+        guard await computeIsIdle(checking: runs), !benchmarking, trainingStarts.isEmpty, processes.isEmpty else { return false }
+        try await start(invocation)
         return true
     }
 
@@ -162,14 +176,24 @@ actor HelperClient {
         let key = run.path
         let channel = channels[key] ?? ControlChannel(path: socketPath(run), timeout: timeout)
         channels[key] = channel
-        let reply = try await channel.send(command)
+        let reply: RunControlReply
+        do { reply = try await channel.send(command) } catch { reachability[run] = nil; throw error }
+        reachability[run] = nil
         guard reply.accepted else { throw .rejected(reply.message ?? String(localized: "No reason given.")) }
         return reply
     }
 
     /// Whether a helper answers on `run`'s control socket (whoever launched it).
-    func isReachable(_ run: URL) -> Bool {
-        FileManager.default.fileExists(atPath: socketPath(run)) && (try? UnixSocket.connect(to: socketPath(run), timeout: 1)) != nil
+    func isReachable(_ run: URL) async -> Bool {
+        let now = ContinuousClock.now
+        if let entry = reachability[run], now < entry.expires { return await entry.probe.value }
+        let task = Task.detached { [socketPath] in Self.probe(socketPath(run)) }
+        reachability[run] = (now.advanced(by: reachabilityTTL), task)
+        return await task.value
+    }
+
+    private static func probe(_ path: String) -> Bool {
+        FileManager.default.fileExists(atPath: path) && (try? UnixSocket.connect(to: path, timeout: 1)) != nil
     }
 
     /// The last lines the helper for `run` wrote.
@@ -182,6 +206,7 @@ actor HelperClient {
     }
 
     private func processExited(key: String, invocation: HelperInvocation, status: Int32) {
+        reachability[invocation.run] = nil
         processes[key] = nil
         channels[key]?.close()
         channels[key] = nil

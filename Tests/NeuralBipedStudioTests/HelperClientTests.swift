@@ -6,6 +6,48 @@ import Synchronization
 
 @Suite("Helper client", .timeLimit(.minutes(1)))
 struct HelperClientTests {
+    @Test func reachabilityCacheExpires() async throws {
+        let calls = Mutex(0)
+        let client = HelperClient(executable: { nil }, socketPath: { _ in
+            calls.withLock { $0 += 1 }
+            return "/nonexistent-nbs-test-control"
+        }, reachabilityTTL: .milliseconds(40))
+        async let a = client.isReachable(run)
+        async let b = client.isReachable(run)
+        let values = await (a, b)
+        #expect(!values.0 && !values.1 && calls.withLock { $0 } == 1)
+        try await Task.sleep(for: .milliseconds(55))
+        #expect(await !client.isReachable(run))
+        #expect(calls.withLock { $0 } == 2)
+    }
+
+    @Test func aStaleRunCannotBlockAnotherPoll() async throws {
+        let temp = try TemporaryFolder()
+        defer { temp.cleanUp() }
+        let stale = temp.url.appendingPathComponent("stale.sock")
+        try Data().write(to: stale)
+        let slowRun = run
+        let otherRun = run.appendingPathComponent("other")
+        let release = DispatchSemaphore(value: 0)
+        let entered = AsyncStream.makeStream(of: Void.self)
+        let timedOut = Mutex(false)
+        let client = HelperClient(executable: { nil }, socketPath: { url in
+            if url == slowRun {
+                entered.continuation.yield(())
+                if release.wait(timeout: .now() + 2) == .timedOut { timedOut.withLock { $0 = true } }
+            }
+            return stale.path
+        })
+        async let first = client.isReachable(slowRun)
+        var events = entered.stream.makeAsyncIterator()
+        _ = await events.next()
+        let second = await client.isReachable(otherRun)
+        release.signal()
+        let firstResult = await first
+        #expect(!firstResult && !second)
+        #expect(!timedOut.withLock { $0 })
+    }
+
     @MainActor @Test func benchmarkRefreshesThePresetAndTheNextDraft() async throws {
         let temp = try TemporaryFolder()
         defer { temp.cleanUp() }
