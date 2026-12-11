@@ -108,6 +108,7 @@ struct SettingsValidationTests {
         var settings = StudioRunSettings()
         settings.optimizer.adaptiveLearningRate = false
         settings.optimizer.learningRate = 5e-3
+        settings.task.command = .forward
         settings.rewards.forwardVelocity = 0
         let issues = settings.validate()
         #expect(issues.contains { $0.field == "optimizer.learningRate" && $0.severity == .warning })

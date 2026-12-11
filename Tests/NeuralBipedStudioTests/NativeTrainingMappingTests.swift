@@ -30,8 +30,25 @@ struct NativeTrainingMappingTests {
         #expect(native.budget.maximumMinutes == 30)
         #expect(native.budget.stopOnPass == false)
         #expect(native.curriculum[0].promotion.minimumScore == 0.9)
-        #expect(native.environment.commands.forwardVelocity == 1...1)
+        #expect(native.environment.commands.forwardVelocity == -1...1)
         #expect(native.environment.rewardWeights["linearVelocityTracking"] == settings.rewards.forwardVelocity)
+    }
+
+    @Test func defaultSettingsCoverSuiteTargets() throws {
+        var settings = StudioRunSettings()
+        let c = try RunConfigurationMapping.configuration(settings)
+        let character = try EvaluationCharacter(c.character.load(relativeTo: nil), environment: c.environment)
+        let commands = c.environment.commands
+        for scenario in EvaluationSuite.locomotion(for: character).scenarios {
+            for segment in scenario.commands {
+                #expect(commands.forwardVelocity.contains(segment.forward))
+                #expect(commands.lateralVelocity.contains(segment.lateral))
+                #expect(commands.yawRate.contains(segment.yawRate))
+            }
+        }
+        settings.task.command = .forward
+        #expect(settings.validate().contains { $0.severity == .warning && $0.field == "task.command" })
+        #expect(!settings.hasErrors)
     }
 
     @Test func rewritingDraftKeepsForeignThreadCount() throws {

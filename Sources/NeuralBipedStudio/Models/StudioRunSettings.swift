@@ -28,7 +28,7 @@ struct StudioRunSettings: Codable, Sendable, Equatable {
                 }
             }
         }
-        var command: Command = .forward
+        var command: Command = .velocityTracking
         /// Metres per second.
         var targetSpeed: Double = 1.0
         /// Radians per second (velocity tracking only).
@@ -157,6 +157,9 @@ extension StudioRunSettings {
         if optimizer.adaptiveLearningRate == false && optimizer.learningRate > 1e-3 {
             issues.append(SettingsIssue(field: "optimizer.learningRate", severity: .warning,
                                         message: String(localized: "A fixed learning rate this high often diverges; consider the adaptive rate.")))
+        }
+        if task.command == .forward && budget.stopOnPass {
+            issues.append(SettingsIssue(field: "task.command", severity: .warning, message: String(localized: "A forward-only task is evaluated on the full suite, including sidesteps and turns, so it is unlikely to pass.")))
         }
         if task.command == .forward && rewards.forwardVelocity == 0 {
             issues.append(SettingsIssue(field: "rewards.forwardVelocity", severity: .warning,
