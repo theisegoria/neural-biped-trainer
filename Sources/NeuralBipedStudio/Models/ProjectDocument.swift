@@ -11,6 +11,14 @@ struct ProjectDocument: Codable, Sendable, Equatable {
     var name: String
     var settings: StudioRunSettings
     var notes: String = ""
+    var character: String?
+
+    mutating func setCharacter(_ name: String?) throws {
+        if let name, CharacterRegistry.named(name) == nil {
+            throw BipedError(String(localized: "Unknown built-in character."), recovery: CharacterRegistry.names.joined(separator: ", "))
+        }
+        character = name
+    }
 
     init(name: String, settings: StudioRunSettings = StudioRunSettings(), notes: String = "") {
         self.name = name
@@ -54,7 +62,13 @@ enum RunFolders {
             suffix += 1
         }
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
-        try RunConfigurationMapping.write(settings, to: url)
+        do {
+            let character = ProjectDocument.read(from: project).character ?? RunConfigurationMapping.defaultCharacter
+            try RunConfigurationMapping.write(settings, to: url, character: character)
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+            throw error
+        }
         return LibraryScanner.canonical(url)
     }
 

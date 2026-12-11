@@ -175,15 +175,18 @@ enum RunConfigurationMapping {
         }
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], object["studioSettings"] != nil,
               let native = try? FormatsJSON.decoder().decode(RunConfiguration.self, from: data),
-              let settings = decode(data), let rebuilt = try? configuration(settings, threadCount: native.threadCount) else { return false }
+              case let .builtIn(name, options) = native.character, options.isEmpty,
+              let settings = decode(data), let rebuilt = try? configuration(settings, character: name, threadCount: native.threadCount) else { return false }
         return native == rebuilt
     }
 
     /// Writes `run.json` into `run`, atomically.
-    static func write(_ settings: StudioRunSettings, to run: URL) throws {
+    static func write(_ settings: StudioRunSettings, to run: URL, character: String = defaultCharacter) throws {
         let file = RunLayout.url(RunLayout.configuration, in: run)
         let previous = try? RunConfiguration.read(from: file)
-        try FormatsJSON.writeAtomically(encode(settings, threadCount: previous?.threadCount), to: file)
+        let name: String
+        if case let .builtIn(existing, _) = previous?.character { name = existing } else { name = character }
+        try FormatsJSON.writeAtomically(encode(settings, character: name, threadCount: previous?.threadCount), to: file)
     }
 
     /// Reads `run.json` from `run`.

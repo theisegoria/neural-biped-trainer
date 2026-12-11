@@ -34,6 +34,21 @@ struct NativeTrainingMappingTests {
         #expect(native.environment.rewardWeights["linearVelocityTracking"] == settings.rewards.forwardVelocity)
     }
 
+    @Test func createRunUsesProjectCharacter() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        var project = ProjectDocument(name: "Heavy")
+        try project.setCharacter("humanoid-heavy")
+        #expect(throws: BipedError.self) { try project.setCharacter("missing") }
+        try project.write(to: folder.url)
+        #expect(ProjectDocument.read(from: folder.url) == project)
+        let run = try RunFolders.createRun(in: folder.url, settings: project.settings)
+        #expect(RunConfigurationMapping.isEditableDraft(in: run))
+        try RunConfigurationMapping.write(project.settings, to: run)
+        let native = try RunConfiguration.read(from: RunLayout.url(RunLayout.configuration, in: run))
+        #expect(native.character == .builtIn(name: "humanoid-heavy", options: [:]))
+    }
+
     @Test func defaultSettingsCoverSuiteTargets() throws {
         var settings = StudioRunSettings()
         let c = try RunConfigurationMapping.configuration(settings)
