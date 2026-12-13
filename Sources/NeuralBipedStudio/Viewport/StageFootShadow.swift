@@ -13,18 +13,17 @@ struct StageFootprint {
         let center = pose.positions[b] + pose.orientations[b].act(shape.localPosition)
         let rotation = simd_float3x3(pose.orientations[b] * shape.localOrientation)
         // Use the foot's longest in-plane axis for capsules, boxes and toe segments.
-        let axis: SIMD3<Float>
-        let extent: (SIMD3<Float>) -> Float
-        switch shape.mesh {
-        case let .box(size):
-            axis = size.x >= size.z ? rotation.columns.0 : rotation.columns.2
-            extent = { direction in simd_dot(simd_abs(rotation.transpose * direction), size * 0.5) }
-        case let .capsule(radius, height):
-            axis = rotation.columns.1
-            extent = { radius + 0.5 * height * abs(simd_dot($0, axis)) }
-        case let .sphere(radius):
-            axis = [1, 0, 0]
-            extent = { _ in radius }
+        let axis: SIMD3<Float> = switch shape.mesh {
+        case let .box(size): size.x >= size.z ? rotation.columns.0 : rotation.columns.2
+        case .capsule: rotation.columns.1
+        case .sphere: [1, 0, 0]
+        }
+        func extent(_ direction: SIMD3<Float>) -> Float {
+            switch shape.mesh {
+            case let .box(size): simd_dot(simd_abs(rotation.transpose * direction), size * 0.5)
+            case let .capsule(radius, height): radius + 0.5 * height * abs(simd_dot(direction, axis))
+            case let .sphere(radius): radius
+            }
         }
         let projected = SIMD3(axis.x, 0, axis.z)
         let forward = simd_length_squared(projected) > 1e-6 ? simd_normalize(projected) : SIMD3<Float>(1, 0, 0)

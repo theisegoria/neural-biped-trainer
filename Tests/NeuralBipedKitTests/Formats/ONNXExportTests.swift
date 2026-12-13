@@ -101,11 +101,32 @@ extension FormatsTests {
             let modelURL = dir.appendingPathComponent("policy.onnx")
             try ONNXPolicyExporter.write(policy, to: modelURL)
 
+            let worst = try maximumRuntimeError(python: python, policy: policy, modelURL: modelURL, temporaryFolder: dir)
+            print("ONNX Runtime \(activation): max abs error \(worst)")
+            #expect(worst < 1e-5)
+        }
+
+        @Test(.enabled(if: ProcessInfo.processInfo.environment["NBS_EXPORTED_POLICY"] != nil))
+        func exportedBundleMatchesONNXRuntime() throws {
+            let path = try #require(ProcessInfo.processInfo.environment["NBS_EXPORTED_POLICY"])
+            let folder = URL(fileURLWithPath: path)
+            let bundle = try PolicyBundle.read(from: folder)
+            let python = try #require(Self.referencePython)
+            let dir = try FormatsTestSupport.temporaryDirectory()
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let worst = try maximumRuntimeError(python: python, policy: bundle.policy,
+                                                modelURL: folder.appendingPathComponent(PolicyBundle.onnxName), temporaryFolder: dir)
+            print("Exported policy ONNX Runtime max absolute action error (64 observations): \(worst)")
+            #expect(worst < 1e-5)
+        }
+
+        private func maximumRuntimeError(python: URL, policy: PolicySnapshot, modelURL: URL, temporaryFolder: URL) throws -> Float {
+            let width = policy.observationCount, actionCount = policy.actionCount
             let rows = 64
-            let x = FormatsTestSupport.observations(rows: 32, count: 23, seed: 32, spread: 1.5)
-                + FormatsTestSupport.observations(rows: 32, count: 23, seed: 33, spread: 60)
-            let inputURL = dir.appendingPathComponent("observations.json")
-            let input: [String: Any] = ["rows": rows, "width": 23, "values": x.map(Double.init)]
+            let x = FormatsTestSupport.observations(rows: 32, count: width, seed: 32, spread: 1.5)
+                + FormatsTestSupport.observations(rows: 32, count: width, seed: 33, spread: 60)
+            let inputURL = temporaryFolder.appendingPathComponent("observations.json")
+            let input: [String: Any] = ["rows": rows, "width": width, "values": x.map(Double.init)]
             try JSONSerialization.data(withJSONObject: input).write(to: inputURL)
 
             let process = Process()
@@ -126,14 +147,13 @@ extension FormatsTests {
             #expect(result["opset"] as? Int == 17)
             #expect((result["input_shape"] as? [Any])?.first as? String == "batch")
             let actions = try #require(result["actions"] as? [Double]).map(Float.init)
-            try #require(actions.count == rows * 9)
+            try #require(actions.count == rows * actionCount)
             var worst: Float = 0
             for r in 0..<rows {
-                let want = FormatsTestSupport.referenceAction(policy, Array(x[(r * 23)..<((r + 1) * 23)]))
-                worst = max(worst, FormatsTestSupport.maxAbsDifference(Array(actions[(r * 9)..<((r + 1) * 9)]), want))
+                let want = FormatsTestSupport.referenceAction(policy, Array(x[(r * width)..<((r + 1) * width)]))
+                worst = max(worst, FormatsTestSupport.maxAbsDifference(Array(actions[(r * actionCount)..<((r + 1) * actionCount)]), want))
             }
-            print("ONNX Runtime \(activation): max abs error \(worst)")
-            #expect(worst < 1e-5)
+            return worst
         }
     }
 }
