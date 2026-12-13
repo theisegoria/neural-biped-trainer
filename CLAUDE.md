@@ -1,12 +1,12 @@
 # Neural Biped Studio — project instructions
 
-## Subagents (owner, 2026-12-07)
+## Subagents (owner, 2026-12-07; models revised 2026-12-14)
 
-- **Subagents in this project run on Opus 5.5 at medium effort** (`model: "opus"`, `effort: "medium"` on every Agent
-  call and every workflow agent). Owner, 2026-12-07: "use opus 5.5 med sub agents. standing rule for the project".
-  This is a project rule and overrides the global "inherit the session's model" default for this repository only.
+- **Subagents use Anthropic's defaults: no `model` and no `effort` on any Agent call or workflow agent, so each one
+  inherits the session's model and reasoning level** (owner, 2026-12-14: "yes please, change that"). This matches the
+  global `~/.claude/CLAUDE.md` "Subagent models" rule and retires the 7 December Opus 5.5 medium rule for this project.
 - **The main session (Fable 5.2) does orchestration, planning and the difficult problems itself** (owner, 2026-12-07:
-  "opus 5.5 med for sub agents and workflows, you (fable 5.2) for orchestration, planning, and difficult challenges").
+  "you (fable 5.2) for orchestration, planning, and difficult challenges").
   Delegate well-specified implementation, audits and searches; keep design decisions, integration, review of agent
   code before it lands, and anything hard in the main session.
 - **The main session does UI/UX refactoring and redesign, and all 3D rendering work, itself** (owner, 2026-12-07:
