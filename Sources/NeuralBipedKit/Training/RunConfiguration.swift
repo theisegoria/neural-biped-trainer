@@ -137,7 +137,7 @@ public struct RunConfiguration: Codable, Sendable, Equatable {
 
     public init(character: CharacterSource, simulation: SimulationOptions = SimulationOptions(),
                 environment: BipedEnvironmentConfiguration = BipedEnvironmentConfiguration(), ppo: PPOConfiguration,
-                mirrorSymmetry: MirrorSetting = .automatic, environmentCount: Int = 64,
+                mirrorSymmetry: MirrorSetting = .automatic, environmentCount: Int = RunConfiguration.defaultEnvironmentCount,
                 threadCount: Int = ProcessorInfo.performanceCoreCount, seed: UInt64 = 0, budget: RunBudget = RunBudget(),
                 supervisor: SupervisorConfiguration = SupervisorConfiguration(), curriculum: [CurriculumStage] = [],
                 checkpoints: CheckpointPolicy = CheckpointPolicy(), evaluation: EvaluationCadence = EvaluationCadence(),
@@ -158,6 +158,15 @@ public struct RunConfiguration: Codable, Sendable, Equatable {
         self.memoryBudgetBytes = memoryBudgetBytes
     }
 
+    /// Environments stepped in parallel unless a run says otherwise. With the default 24 steps a rollout this is
+    /// 24,576 samples an update. Measured on the built-in humanoid, seed 0, four minutes on an M5 (ten threads here,
+    /// four for 64): 64 environments (1,536 samples an update) collected 1.9 million samples, the KL-adaptive
+    /// learning rate fell from 3e-4 to 2e-5 within ten updates and stayed there, the gradient norm reached 150 and
+    /// the run was still in the standing stage; 1,024 collected 4.2 million, held 9e-5 with a gradient norm near 20,
+    /// and reached the walking stage. Small batches overfit each update, and the per-minibatch cost of the GPU update
+    /// then takes most of the wall time. Other counts were not compared.
+    public static let defaultEnvironmentCount = 1024
+
     /// The memory budget in bytes.
     public var resolvedMemoryBudget: Int { memoryBudgetBytes ?? Int(ProcessInfo.processInfo.physicalMemory / 4) }
 
@@ -170,7 +179,7 @@ public struct RunConfiguration: Codable, Sendable, Equatable {
     /// A configuration sized to a character: hidden width and action scale from its `CharacterSummary`, observation
     /// and action counts from its compiled model, and a three-stage curriculum (assisted standing, assisted walking,
     /// unassisted walking) whose fallback thresholds are fractions of the episode length.
-    public static func defaults(character source: CharacterSource, environmentCount: Int = 64,
+    public static func defaults(character source: CharacterSource, environmentCount: Int = RunConfiguration.defaultEnvironmentCount,
                                 threadCount: Int = ProcessorInfo.performanceCoreCount, seed: UInt64 = 0,
                                 relativeTo folder: URL? = nil) throws -> RunConfiguration {
         let character = try source.load(relativeTo: folder)

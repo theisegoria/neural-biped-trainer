@@ -20,6 +20,12 @@
 - The key light is a cluster of four lights a few degrees apart, so the cast shadow is sharp at the feet and soft farther away. The floor shows a faint reflection of the figure. The backdrop is lighter behind the figure and darker in the corners.
 - These were checked in offscreen renders (stills from four sides and close views of head, torso and feet, both bodies). The live window was not looked at after the change, and its frame rate with four shadow maps was not measured; offscreen, four cost about 5 ms a frame more than one on an M5.
 
+### Training
+
+- New runs step 1,024 environments (24,576 samples an update) instead of 64. In four-minute runs from seed 0, 64 environments let the learning rate fall to 2e-5 and stayed in the standing stage; 1,024 held 9e-5, collected 2.2 times the samples and reached the walking stage. Details and what was not compared are in the [baseline report](docs/BASELINE.md#batch-size-14-december-2026). Saved runs and projects keep their own count.
+- The dry run's memory estimate counts the arena a biped uses, not the address space MuJoCo reserves. It gave 16.7 GB for 1,024 humanoid environments and refused them; the process used under 1 GB.
+- No 30-minute run has been made at the new default.
+
 ### Fixed
 
 - Train starts a draft, Resume continues a checkpoint, and Start Over moves an interrupted checkpoint-free run’s runtime files to the Trash. New Run remains available from a finished run. Setup preserves the draft’s saved thread count and built-in character.

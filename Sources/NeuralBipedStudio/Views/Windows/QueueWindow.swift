@@ -1,3 +1,4 @@
+import NeuralBipedKit
 import SwiftUI
 
 /// The training queue: jobs run one after another, each a new run of a project with optional overrides. Waiting jobs
@@ -131,7 +132,7 @@ private struct OverridesSheet: View {
                 OverrideRow(title: "Total steps", value: Binding(get: { overrides.totalSteps.map(Double.init) }, set: { overrides.totalSteps = $0.map { Int(max($0, 100_000)) } }),
                             defaultValue: 100_000_000, format: .number.precision(.fractionLength(0)))
                 OverrideRow(title: "Environments", value: Binding(get: { overrides.environmentCount.map(Double.init) }, set: { overrides.environmentCount = $0.map { Int(min(max($0, 1), 4096)) } }),
-                            defaultValue: 64, format: .number.precision(.fractionLength(0)))
+                            defaultValue: Double(RunConfiguration.defaultEnvironmentCount), format: .number.precision(.fractionLength(0)))
                 OverrideRow(title: "Learning rate", value: Binding(get: { overrides.learningRate }, set: { overrides.learningRate = $0.map { min(max($0, 1e-6), 1e-2) } }),
                             defaultValue: 3e-4, format: .number.precision(.significantDigits(1...4)))
             }

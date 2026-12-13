@@ -90,6 +90,20 @@ import Testing
 }
 
 @Suite struct TrainingCharacterBridgeTests {
+    /// The default batch is large (see `RunConfiguration.defaultEnvironmentCount`), and its memory estimate counts the
+    /// arena a biped uses, not the address space MuJoCo reserves for it, so the default fits the default budget.
+    @Test func theDefaultBatchFitsTheDefaultMemoryBudget() throws {
+        let configuration = try RunConfiguration.defaults(character: .builtIn(name: "reference-humanoid", options: [:]))
+        #expect(configuration.environmentCount == 1024)
+        #expect(configuration.issues(evaluatorAvailable: true).filter { $0.severity == .error }.isEmpty)
+        let task = try BipedTrainingTask(configuration: configuration, relativeTo: nil)
+        #expect(task.bytesPerEnvironment > 50_000)
+        #expect(task.bytesPerEnvironment < 2_000_000)
+        let sizes = TrainingRun.sizes(configuration, task: task, mirror: task.mirror != nil)
+        #expect(sizes.samplesPerUpdate == 24_576)
+        #expect(sizes.estimatedMemoryBytes < 3_000_000_000)
+    }
+
     @Test func referenceHumanoidRolesAndMirrorMaps() throws {
         let character = try CharacterDescription.canonicalHumanoid()
         let roles = try CharacterRoles(character: character)

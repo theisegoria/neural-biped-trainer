@@ -94,3 +94,24 @@ Final (latest) checkpoint, assistance off, from `Scripts/review-checkpoints.py`:
 | Turn right: heading change | -0.83 rad (survival 1.59 s) | 0.15 rad (survival 6.10 s) |
 
 The best checkpoint is from update 75 in both arms and behaves the same: it stands for the full 10 s and does not walk (0.015 m in the slow walk, no strides). After that the control arm stepped back twice, stayed in assisted standing and ended with a policy that falls within about a second. The recovery arm restored the stage-best weights at each of its 30 steps back and was promoted again each time; its final policy stays up longer but still passes no scenario and does not walk. Neither arm meets the Phase 1 exit. The recovery arm ran 14% fewer samples per second, so the arms did not see the same number of samples.
+
+## Batch size (14 December 2026)
+
+The 30-minute baseline runs above used 64 environments: 1,536 samples an update, in four minibatches of 384 rows.
+Their metrics show the KL-adaptive learning rate at 2.6e-5 by update 10 and near 3e-6 for most of the run, gradient
+norms above 1,000, and about 6,500 samples a second overall against 52,000 for collection alone.
+
+Four-minute runs, built-in humanoid, seed 0, default curriculum, on the development M5 while other work used the
+machine (so the sample counts are lower bounds and not a clean throughput measurement):
+
+| Environments (threads) | Samples | Updates | Learning rate at the end | Gradient norm at the end | Stage reached | Last evaluation |
+|---|---|---|---|---|---|---|
+| 64 (4) | 1.86 million | 1,217 | 1.8e-5 | 152 | assisted-standing | 0 of 1 |
+| 1,024 (10) | 4.18 million | 170 | 8.9e-5 | 21 | assisted-walking | 1 of 5 |
+
+The larger batch is now the default (`RunConfiguration.defaultEnvironmentCount`). Not done: other counts (256, 512,
+2,048), a second seed, equal thread counts, and a 30-minute run at the new default. Neither four-minute run walks.
+
+The dry run's memory check used to count the whole arena MuJoCo reserves for each environment (16.7 GB for 1,024
+humanoids) and refused this size under the default budget; the process peaked at 0.97 GB. The estimate now counts
+three times the arena a hundred steps use, and gives 1.07 GB.

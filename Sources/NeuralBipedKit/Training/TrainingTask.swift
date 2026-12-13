@@ -113,8 +113,15 @@ public struct BipedTrainingTask: TrainingTask {
         mirrorNotes = notes
         frameHeader = Self.header(character: character, model: model)
         let m = model.pointer.pointee
-        // A model copy and its data: the model buffer twice (model, data's mirror of it) plus the data arena.
-        bytesPerEnvironment = 2 * Int(m.nbuffer) + Int(m.narena)
+        // A model copy and its data. MuJoCo reserves `narena` bytes of address space for the data's arena, but a page
+        // of it costs memory only once it is used, and a biped uses a small part: the estimate takes three times
+        // what a hundred steps from the default pose used (a fallen character has more contacts than a standing one).
+        // Counting the whole arena put 1,024 humanoid environments at 16.7 GB; the process peaked under 1 GB.
+        let data = try MuJoCoData(model: model)
+        for _ in 0..<100 { data.step() }
+        let d = data.pointer.pointee
+        let arena = min(Int(m.narena), 3 * Int(d.maxuse_arena) + 65_536)
+        bytesPerEnvironment = Int(m.nbuffer) + Int(d.nbuffer) + arena
     }
 
     public func makeEnvironment(configuration: BipedEnvironmentConfiguration, count: Int, threads: Int) throws -> any VectorEnvironment {

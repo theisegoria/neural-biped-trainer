@@ -89,7 +89,7 @@ func trainCommand(arguments: [String]) throws -> Int32 {
         } else {
             configuration = try RunConfiguration.defaults(
                 character: .builtIn(name: character ?? CharacterRegistry.defaultName, options: [:]),
-                environmentCount: environments ?? 64, seed: seed ?? 0, relativeTo: run)
+                environmentCount: environments ?? RunConfiguration.defaultEnvironmentCount, seed: seed ?? 0, relativeTo: run)
         }
         if let environments { configuration.environmentCount = environments }
         if let threads {

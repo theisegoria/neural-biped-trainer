@@ -1,4 +1,5 @@
 import Foundation
+import NeuralBipedKit
 
 /// The settings a person edits before a run: what the Setup tab shows and what a project saves.
 /// `RunConfigurationMapping` translates these into the native helper's `run.json`.
@@ -97,7 +98,7 @@ struct StudioRunSettings: Codable, Sendable, Equatable {
     /// How much the run may spend.
     struct Budget: Codable, Sendable, Equatable {
         var totalSteps: Int = 100_000_000
-        var environmentCount: Int = 64
+        var environmentCount: Int = RunConfiguration.defaultEnvironmentCount
         /// Control steps per environment per update.
         var horizon: Int = 32
         /// Wall-clock limit in hours (0 for none).

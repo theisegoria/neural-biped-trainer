@@ -187,7 +187,8 @@ runs; the ordering did not change between three runs.
 - `neural-biped benchmark --save` stores the recommendation as this Mac's hardware preset
   (`~/Library/Application Support/Neural Biped Studio/hardware-preset.json`). A new run with default settings takes
   its thread count from it; `--threads` overrides it. The environment count is not applied, since it sets the batch
-  size. No preset has been saved on the development Mac yet: it should come from a benchmark on a quiet machine.
+  size. The default batch is 1,024 environments (24,576 samples an update) since 14 December 2026; the comparison
+  with 64 is in the [baseline report](BASELINE.md#batch-size-14-december-2026). No preset has been saved on the development Mac yet: it should come from a benchmark on a quiet machine.
 
 **Current priorities.** See the [baseline report](BASELINE.md) for policy recovery, command tracking and the next controlled experiments. Other open work includes joint locking and push controls, benchmarking and selecting hardware presets in Settings, keyboard and accessibility review, and evaluation of the natural-gait preset on the realistic humanoid.
 
