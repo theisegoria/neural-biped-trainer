@@ -66,8 +66,41 @@ enum StagePalette {
         }
     }
 
-    /// The backdrop as a SwiftUI gradient.
-    static var backdrop: LinearGradient {
-        LinearGradient(colors: [color(backdropTop), color(backdropBottom)], startPoint: .top, endPoint: .bottom)
+    /// Where the studio wall is brightest, as fractions of the view from its top left: behind the figure, a little
+    /// above the horizon.
+    static let backdropGlowCenter = SIMD2<Float>(0.5, 0.44)
+    /// How much lighter the wall is there, and how much darker the corners are.
+    static let backdropGlow: Float = 0.07, backdropVignette: Float = 0.09
+
+    /// The backdrop's colour at a point of the view (`x` and `y` from 0 at the top left to 1): a wall lit from the
+    /// front, lighter behind the figure and falling off into the corners.
+    static func backdrop(at p: SIMD2<Float>, aspect: Float) -> SIMD3<Float> {
+        let base = backdropTop + (backdropBottom - backdropTop) * min(max(p.y, 0), 1)
+        let d = (p - backdropGlowCenter) * SIMD2(max(aspect, 0.1), 1)
+        let glow = backdropGlow * exp(-simd_length_squared(d) / 0.09)
+        let corner = (p - SIMD2(0.5, 0.5)) * 2
+        let vignette = backdropVignette * StageGeometry.smoothstep(0.55, 1.5, simd_length(corner))
+        return base + SIMD3(repeating: glow - vignette)
+    }
+
+    /// The backdrop as a SwiftUI view; it matches `backdrop(at:aspect:)`.
+    static var backdrop: some View {
+        Canvas(rendersAsynchronously: false) { context, size in
+            let columns = 48, rows = 48
+            let aspect = Float(size.width / max(size.height, 1))
+            let cell = CGSize(width: size.width / CGFloat(columns), height: size.height / CGFloat(rows))
+            for row in 0..<rows {
+                for column in 0..<columns {
+                    let p = SIMD2((Float(column) + 0.5) / Float(columns), (Float(row) + 0.5) / Float(rows))
+                    // Half a point of overlap hides the seams between cells.
+                    let rect = CGRect(x: CGFloat(column) * cell.width, y: CGFloat(row) * cell.height,
+                                      width: cell.width + 0.5, height: cell.height + 0.5)
+                    context.fill(Path(rect), with: .color(color(backdrop(at: p, aspect: aspect))))
+                }
+            }
+        }
+        .blur(radius: 12)
+        .background(color(backdropBottom))
+        .clipped()
     }
 }

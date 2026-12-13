@@ -28,6 +28,21 @@ Blender -b --disable-autoexec --factory-startup human_base_meshes_bundle.blend -
   kept. The eyes go with the head.
 - Converted to the stage's axes (x forward, y up, the figure's left at -z), soles at y = 0, metres.
 
+## What the stage does to them when it loads them
+
+The `.nbsbody` files are unchanged. `StageBodyAsset.prepareShading` (`Sources/NeuralBipedStudio/Viewport/StageSkinShading.swift`)
+then, in memory:
+
+- rounds each eyeball to the sphere that fits it (the modelled cornea and iris read as noise at the stage's scale; the
+  iris and pupil are painted by the material instead);
+- smooths the front of the pelvis into a plain mannequin form;
+- reads how open each vertex is to its surroundings (its ambient occlusion within 12 cm) from `male.nbsshade` and
+  `female.nbsshade`: `NBSSHADE`, the vertex count (UInt32), one byte a vertex.
+
+The `.nbsshade` files are measured from the meshes after the two steps above, by
+`NBS_GPU_TESTS=1 NBS_BAKE_BODY_SHADING=1 swift test -c release --filter bakesTheBodyShading`. Run it again after
+changing a body, the eye or pelvis steps, or `StageOcclusion`; a test compares the stored values with the loaded ones.
+
 The file layout is described in `Sources/NeuralBipedStudio/Viewport/StageBodyMesh.swift` (`StageBodyAsset`).
 
 | File | SHA-256 |

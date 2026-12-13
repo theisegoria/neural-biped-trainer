@@ -82,6 +82,10 @@ struct StageBodyAsset: Sendable {
     /// Per bone, where it starts (its joint) and ends.
     var heads: [SIMD3<Float>]
     var tails: [SIMD3<Float>]
+    /// The eyeballs and, per vertex, how open it is to its surroundings (1 is fully open); filled by
+    /// `prepareShading()`, empty until then.
+    var eyes: [Eye] = []
+    var openness: [Float] = []
 
     func head(_ b: Bone) -> SIMD3<Float> { heads[b.rawValue] }
     func tail(_ b: Bone) -> SIMD3<Float> { tails[b.rawValue] }
@@ -154,7 +158,8 @@ struct StageBodyAsset: Sendable {
         guard style != .generated else { return nil }
         if let hit = cache.withLock({ $0[style] }) { return hit }
         guard let url = bundledDirectory?.appendingPathComponent("\(style.rawValue).nbsbody"),
-              let data = try? Data(contentsOf: url), let asset = StageBodyAsset(data: data) else { return nil }
+              let data = try? Data(contentsOf: url), var asset = StageBodyAsset(data: data) else { return nil }
+        asset.prepareShading(baked: try? Data(contentsOf: url.deletingPathExtension().appendingPathExtension("nbsshade")))
         cache.withLock { $0[style] = asset }
         return asset
     }
@@ -397,10 +402,48 @@ enum StageBodyFit {
             fitted[i] = p
         }
         var normals = [SIMD3<Float>](repeating: .zero, count: count)
+        var spread = [Float](repeating: 0, count: count)
         for t in stride(from: 0, to: asset.indices.count, by: 3) {
             let a = Int(asset.indices[t]), b = Int(asset.indices[t + 1]), c = Int(asset.indices[t + 2])
             let face = simd_cross(fitted[b] - fitted[a], fitted[c] - fitted[a])
             normals[a] += face; normals[b] += face; normals[c] += face
+            let area = simd_length(face)
+            spread[a] += area; spread[b] += area; spread[c] += area
+        }
+        // Where the surface folds back on itself (the corner of an eye or of the mouth, a nostril, between toes)
+        // the faces about a vertex cancel and their sum points anywhere. Such a vertex takes its normal from its
+        // neighbours instead, and is shaded as a crease.
+        var firmness = [Float](repeating: 1, count: count)
+        for i in 0..<count {
+            let length = simd_length(normals[i])
+            firmness[i] = spread[i] > 0 ? StageGeometry.smoothstep(0.3, 0.75, length / spread[i]) : 0
+            normals[i] = length > 0 ? normals[i] / length : .zero
+        }
+        for _ in 0..<4 {
+            var around = [SIMD3<Float>](repeating: .zero, count: count)
+            for t in stride(from: 0, to: asset.indices.count, by: 3) {
+                let a = Int(asset.indices[t]), b = Int(asset.indices[t + 1]), c = Int(asset.indices[t + 2])
+                let na = normals[a] * firmness[a], nb = normals[b] * firmness[b], nc = normals[c] * firmness[c]
+                around[a] += nb + nc; around[b] += na + nc; around[c] += na + nb
+            }
+            for i in 0..<count where firmness[i] < 1 {
+                if let blended = unit(normals[i] * firmness[i] + (unit(around[i]) ?? .zero) * (1 - firmness[i])) { normals[i] = blended }
+            }
+        }
+        // Shading: openness on the body; on an eyeball, the angle from straight ahead, and a normal straight out
+        // from its centre.
+        var shade = [SIMD2<Float>](repeating: StageSkinShading.open, count: count)
+        if asset.openness.count == count {
+            for i in 0..<count { shade[i] = SIMD2(asset.openness[i] * firmness[i], StageSkinShading.skinRow) }
+            for eye in asset.eyes {
+                guard let first = eye.vertices.first, let map = maps[Int(asset.bones[first * slots])] else { continue }
+                let center = map(eye.center)
+                for i in eye.vertices {
+                    let out = (asset.positions[i] - eye.center) / eye.radius
+                    shade[i] = StageSkinShading.eye(angle: acos(min(max(out.x, -1), 1)), openness: asset.openness[i])
+                    normals[i] = fitted[i] - center
+                }
+            }
         }
         var bodies = [Int32](repeating: 0, count: count * StageSkin.influences)
         var weights = [Float](repeating: 0, count: count * StageSkin.influences)
@@ -425,6 +468,6 @@ enum StageBodyFit {
             }
         }
         return StageSkin(vertexCount: count, indices: asset.indices, bodies: bodies, weights: weights,
-                         localPositions: localPositions, localNormals: localNormals, root: k.root, reach: reach)
+                         localPositions: localPositions, localNormals: localNormals, root: k.root, reach: reach, shade: shade)
     }
 }

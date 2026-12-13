@@ -45,6 +45,21 @@ import Testing
         #expect((clip[.size] as? Int ?? 0) > 1000)
     }
 
+    /// Measures how open each vertex of the bundled bodies is and writes it beside them (`<style>.nbsshade`), which
+    /// the stage then reads instead of measuring at launch. Run after changing a body or `StageOcclusion`:
+    /// `NBS_BAKE_BODY_SHADING=1 swift test -c release --filter bakesTheBodyShading`.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["NBS_BAKE_BODY_SHADING"] == "1"))
+    func bakesTheBodyShading() throws {
+        let folder = try #require(StageBodyAsset.bundledDirectory)
+        for style in [StageBodyStyle.male, .female] {
+            let data = try Data(contentsOf: folder.appendingPathComponent("\(style.rawValue).nbsbody"))
+            var asset = try #require(StageBodyAsset(data: data))
+            asset.prepareShading()
+            #expect(asset.eyes.count == 2)
+            try asset.bakedShading.write(to: folder.appendingPathComponent("\(style.rawValue).nbsshade"))
+        }
+    }
+
     /// The built-in humanoid on the scripted gait, with its body mesh, from three sides and at four moments.
     @Test func rendersTheHumanoidBody() async throws {
         let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["NBS_RENDER_FOLDER"]
@@ -75,6 +90,14 @@ import Testing
         mirror.camera.yaw += .pi
         try StageCapture.writePNG(try await show(0), to: folder.appendingPathComponent("stand_back.png"))
         mirror.camera.yaw -= .pi
+        // Close views, where the surface, the eyes and the contact with the floor are judged.
+        for (name, height, distance) in [("head", Float(0.74), Float(0.75)), ("torso", 0.35, 1.3), ("feet", -0.78, 0.9)] {
+            mirror.camera.panOffset = [0, height, 0]
+            mirror.camera.distance = distance
+            try StageCapture.writePNG(try await show(0), to: folder.appendingPathComponent("detail_\(name).png"))
+        }
+        mirror.camera.panOffset = .zero
+        mirror.camera.distance = 3.1
         for index in [40, 55, 70] {
             try StageCapture.writePNG(try await show(index), to: folder.appendingPathComponent("walk_\(index).png"))
         }

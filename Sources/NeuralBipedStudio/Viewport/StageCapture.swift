@@ -85,13 +85,14 @@ final class StageCapture {
     /// The backdrop as BGRA sRGB bytes, top to bottom.
     private static func gradient(width: Int, height: Int) -> [UInt8] {
         var bytes = [UInt8](repeating: 255, count: 4 * width * height)
+        let aspect = Float(width) / Float(height)
         for y in 0..<height {
-            let t = Float(y) / Float(max(height - 1, 1))
-            let c = StagePalette.backdropTop + (StagePalette.backdropBottom - StagePalette.backdropTop) * t
-            let b = UInt8(c.z * 255), g = UInt8(c.y * 255), r = UInt8(c.x * 255)
             for x in 0..<width {
+                let c = StagePalette.backdrop(at: SIMD2((Float(x) + 0.5) / Float(width), (Float(y) + 0.5) / Float(height)), aspect: aspect)
                 let o = 4 * (y * width + x)
-                bytes[o] = b; bytes[o + 1] = g; bytes[o + 2] = r
+                // A little ordered noise keeps the slow gradient from banding in eight bits.
+                let dither = (Float((x &* 7 &+ y &* 13) & 15) / 16 - 0.5) / 255
+                for (k, v) in [c.z, c.y, c.x].enumerated() { bytes[o + k] = UInt8(min(max(v + dither, 0), 1) * 255 + 0.5) }
             }
         }
         return bytes

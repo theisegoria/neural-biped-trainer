@@ -11,6 +11,15 @@
 - A demotion rule can recover the destination stage’s best independently evaluated parameters and normalisers with fresh Adam moments. The run keeps its elapsed time, sample budget and effective assistance. The [matched experiment instructions](docs/BASELINE.md#restore-on-demotion-ab) cover seeds 0 and 1.
 - Evaluate and Export accept saved updates such as `update-000150`. Export can record parity and warm median and p95 prediction time for three requested Core ML compute policies with `--validate-units all`.
 
+### Studio rendering
+
+- The figure's eyes are smooth spheres with a painted iris and pupil. They were modelled corneas that rendered as noisy shells with bright flecks at the lids.
+- Creases are shaded: each vertex of the bundled bodies carries how open it is to its surroundings, measured once and stored beside the mesh (`Resources/Bodies/*.nbsshade`). Armpits, the neck, ears, nostrils and the gaps between fingers and toes go darker and lose their highlight.
+- Where the mesh folds back on itself (eye and mouth corners, nostrils, between toes) a vertex now takes its normal from its neighbours. These points used to shine white.
+- The front of the pelvis is smoothed into a plain mannequin form.
+- The key light is a cluster of four lights a few degrees apart, so the cast shadow is sharp at the feet and soft farther away. The floor shows a faint reflection of the figure. The backdrop is lighter behind the figure and darker in the corners.
+- These were checked in offscreen renders (stills from four sides and close views of head, torso and feet, both bodies). The live window was not looked at after the change, and its frame rate with four shadow maps was not measured; offscreen, four cost about 5 ms a frame more than one on an M5.
+
 ### Fixed
 
 - Train starts a draft, Resume continues a checkpoint, and Start Over moves an interrupted checkpoint-free run’s runtime files to the Trash. New Run remains available from a finished run. Setup preserves the draft’s saved thread count and built-in character.

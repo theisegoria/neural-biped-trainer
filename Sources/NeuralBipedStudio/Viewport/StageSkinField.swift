@@ -245,6 +245,8 @@ struct StageSkin: Sendable {
     var root: Int
     /// Radius about the root body's origin that holds the figure in any pose.
     var reach: Float
+    /// Per vertex, what the material looks up (`StageSkinShading`); empty for plain skin everywhere.
+    var shade: [SIMD2<Float>] = []
 
     /// Blend radius of the implicit surface, in metres: how far apart two volumes still flow into each other.
     static let blend: Float = 0.022

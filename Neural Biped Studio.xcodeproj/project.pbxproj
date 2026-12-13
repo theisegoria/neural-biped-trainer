@@ -68,6 +68,7 @@
 		A8FE588518F2C8865490DE78 /* TrainingTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5301947E327442E5BAF3EFB /* TrainingTab.swift */; };
 		A9FA54185D16DD435FED2ECD /* StudioModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AB5E0DCF5D8AC987919A950 /* StudioModel.swift */; };
 		AD82E51D911D630CC6E78141 /* StageSkin.metal in Sources */ = {isa = PBXBuildFile; fileRef = 27B0F2C5141066FC9F6325BD /* StageSkin.metal */; };
+		AFD5EDE4825B51BEDA9DB00C /* StageSkinShading.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EA13A0A1C32B105CD02173B /* StageSkinShading.swift */; };
 		B00A4D23194D277DAC47C2D8 /* InspectorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6BA4A04233A876795924869 /* InspectorView.swift */; };
 		B021EC123FEFD8614E733B69 /* RunTailer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C039E330E7914BB8C101A3 /* RunTailer.swift */; };
 		B023E8FBE625B8545D87C3C1 /* SupervisorSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8E624BBB12FD2C174D72E0E /* SupervisorSummary.swift */; };
@@ -149,6 +150,7 @@
 		3C19A1500C505787A2579FDB /* StageWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageWorkspace.swift; sourceTree = "<group>"; };
 		3C413AB9F3A8977813F04358 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		3C7A497E5723F32C5BE94598 /* StageOverlayMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageOverlayMath.swift; sourceTree = "<group>"; };
+		3EA13A0A1C32B105CD02173B /* StageSkinShading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageSkinShading.swift; sourceTree = "<group>"; };
 		3FA4FC44A99535D85A86CB13 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		44105D500442B5C182FE122B /* Notifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifier.swift; sourceTree = "<group>"; };
 		46130B476FFB8FC0B3D73241 /* DemoCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoCommand.swift; sourceTree = "<group>"; };
@@ -283,6 +285,7 @@
 				D8C35D7D32F281A19980494E /* StageScene.swift */,
 				E559C8386D84EB40CF845604 /* StageScenePlan.swift */,
 				502760AF4D38BB77E67CE5AB /* StageSkinField.swift */,
+				3EA13A0A1C32B105CD02173B /* StageSkinShading.swift */,
 				F9868BDC0F5F4941C72B4FE4 /* StageSyntheticSource.swift */,
 				B1AB6D541193737CC3D2198C /* StageView.swift */,
 			);
@@ -730,6 +733,7 @@
 				815C3A58462CCA46F6344CB5 /* StageScenePlan.swift in Sources */,
 				AD82E51D911D630CC6E78141 /* StageSkin.metal in Sources */,
 				80BB59AE4F06CD42B2CB6DB8 /* StageSkinField.swift in Sources */,
+				AFD5EDE4825B51BEDA9DB00C /* StageSkinShading.swift in Sources */,
 				70361E30E0D710C6EA08F326 /* StageSyntheticSource.swift in Sources */,
 				059A98A9C2B6050127D4E91D /* StageView.swift in Sources */,
 				EA4EFF64453AAE4CEE7765B1 /* StageWorkspace.swift in Sources */,

@@ -37,6 +37,8 @@ final class StageScene {
     private var skinMesh: LowLevelMesh?
     private var skinScratch: [simd_float3x3] = []
     private var skinEntity: ModelEntity?
+    /// The skin again, upside down under the floor and faint: the floor's reflection.
+    private var reflection: ModelEntity?
     /// Counts figures built, so a skin that finishes after its figure was replaced is dropped.
     private var figureGeneration = 0
     private var skinRequested = false
@@ -64,6 +66,14 @@ final class StageScene {
         var selected: Bool
     }
 
+    /// Half the angle the key light spans, in radians, and where its lights sit across that span. Each light renders
+    /// its own shadow map: four cost about 5 ms a frame more than one in the offscreen renderer on an M5.
+    static let keySoftness: Float = 0.035
+    static let keyPattern: [SIMD2<Float>] = [[0.1, 0.05], [0.95, 0.2], [-0.75, 0.65], [-0.35, -0.9]]
+
+    /// How strongly the floor reflects the figure.
+    static let reflectionOpacity: Float = 0.2
+
     /// Side of the ground square, in metres. It is recentred under the camera target in whole metres, so the grid
     /// stays fixed to the world while the figure walks away.
     static let groundSize: Float = 36
@@ -78,22 +88,31 @@ final class StageScene {
 
         // Key: warm, high, front-left of the view, casting the shadow. Fill: cool and low from the other side.
         // Rim: from behind, to separate the figure from the dark backdrop.
-        let key = DirectionalLight()
-        key.light.intensity = 2_600
-        key.light.color = StagePalette.nsColor([1.0, 0.99, 0.97])
-        var shadow = DirectionalLightComponent.Shadow(shadowProjection: .automatic(maximumDistance: 16), depthBias: 0.6)
-        shadow.cascades = .automatic
-        key.shadow = shadow
-        key.look(at: .zero, from: [2.4, 3.8, 0.25], relativeTo: nil)
+        // The key is a cluster of lights a few degrees apart, each casting its own shadow: together they give the
+        // shadow the soft edge of a large source, wider the farther it falls from what casts it.
+        let keyDirection = SIMD3<Float>(2.1, 4.4, 0.9)
+        let across = simd_normalize(simd_cross(keyDirection, SIMD3(0, 1, 0))), up = simd_normalize(simd_cross(across, keyDirection))
+        let spread = simd_length(keyDirection) * tan(Self.keySoftness)
+        var keys: [DirectionalLight] = []
+        for offset in Self.keyPattern {
+            let key = DirectionalLight()
+            key.light.intensity = 3_000 / Float(Self.keyPattern.count)
+            key.light.color = StagePalette.nsColor([1.0, 0.985, 0.96])
+            var shadow = DirectionalLightComponent.Shadow(shadowProjection: .automatic(maximumDistance: 12), depthBias: 0.6)
+            shadow.cascades = .automatic
+            key.shadow = shadow
+            key.look(at: .zero, from: keyDirection + (across * offset.x + up * offset.y) * spread, relativeTo: nil)
+            keys.append(key)
+        }
         let fill = DirectionalLight()
-        fill.light.intensity = 650
+        fill.light.intensity = 520
         fill.light.color = StagePalette.nsColor([0.96, 0.98, 1])
         fill.look(at: .zero, from: [-1.2, 1.0, -2.8], relativeTo: nil)
         let rim = DirectionalLight()
-        rim.light.intensity = 820
+        rim.light.intensity = 1_050
         rim.light.color = StagePalette.nsColor([0.97, 0.99, 1])
         rim.look(at: .zero, from: [-1.8, 2.4, 1.5], relativeTo: nil)
-        for l in [key, fill, rim] { lightRig.addChild(l) }
+        for l in keys + [fill, rim] { lightRig.addChild(l) }
         root.addChild(lightRig)
 
         if let environment = Self.environment {
@@ -139,7 +158,7 @@ final class StageScene {
         m.roughness = 1.0
         m.metallic = 0.0
         m.specular = .init(floatLiteral: 0)
-        m.blending = .transparent(opacity: .init(scale: 1, texture: .init(alpha)))
+        m.blending = .transparent(opacity: .init(scale: 1 - reflectionOpacity, texture: .init(alpha)))
         let plane = ModelEntity(mesh: .generatePlane(width: groundSize, depth: groundSize), materials: [m])
         plane.components.set(GroundingShadowComponent(castsShadow: false, receivesShadow: true))
         return plane
@@ -245,6 +264,8 @@ final class StageScene {
         needsSkinPose = true
         skinEntity?.removeFromParent()
         skinEntity = nil
+        reflection?.removeFromParent()
+        reflection = nil
     }
 
     private func requestSkin(plan: StageScenePlan, pose: StagePose) {
@@ -272,9 +293,20 @@ final class StageScene {
         descriptor.vertexAttributes = [
             .init(semantic: .position, format: .float3, offset: 0),
             .init(semantic: .normal, format: .float3, offset: 12),
+            .init(semantic: .uv0, format: .float2, layoutIndex: 1, offset: 0),
         ]
-        descriptor.vertexLayouts = [.init(bufferIndex: 0, bufferStride: StageSkin.vertexStride)]
+        // Positions and normals are rewritten every frame; the shading coordinates are written once.
+        descriptor.vertexLayouts = [.init(bufferIndex: 0, bufferStride: StageSkin.vertexStride),
+                                    .init(bufferIndex: 1, bufferStride: MemoryLayout<SIMD2<Float>>.stride)]
         guard let mesh = try? LowLevelMesh(descriptor: descriptor) else { return }
+        mesh.withUnsafeMutableBytes(bufferIndex: 1) { raw in
+            let shade = raw.bindMemory(to: SIMD2<Float>.self)
+            // RealityKit's v runs up the image; the lookup rows are written down it.
+            for i in 0..<min(shade.count, built.vertexCount) {
+                let s = i < built.shade.count ? built.shade[i] : StageSkinShading.open
+                shade[i] = SIMD2(s.x, 1 - s.y)
+            }
+        }
         mesh.withUnsafeMutableIndices { raw in
             built.indices.withUnsafeBytes { raw.copyMemory(from: $0) }
         }
@@ -284,17 +316,23 @@ final class StageScene {
         mesh.parts.replaceAll([LowLevelMesh.Part(indexCount: built.indices.count, topology: .triangle,
                                                  bounds: BoundingBox(min: -reach, max: reach))])
         guard let resource = try? MeshResource(from: mesh) else { return }
-        var material = PhysicallyBasedMaterial()
-        material.baseColor = .init(tint: StagePalette.nsColor(StagePalette.skin))
-        material.roughness = 0.56
-        material.specular = .init(floatLiteral: 0.33)
-        material.metallic = 0.0
-        let entity = ModelEntity(mesh: resource, materials: [material])
+        let entity = ModelEntity(mesh: resource, materials: [StageSkinShading.material()])
         entity.name = "skin"
         entity.components.set(GroundingShadowComponent(castsShadow: true))
         if let imageLight { entity.components.set(ImageBasedLightReceiverComponent(imageBasedLight: imageLight)) }
         entity.isEnabled = false
         figure.addChild(entity)
+        // Mirroring turns the triangles over, so the reflection culls the other side. It is solid, and seen through
+        // the floor, which lets that much of what is under it show.
+        var turned = StageSkinShading.material()
+        turned.faceCulling = .front
+        let mirrored = ModelEntity(mesh: resource, materials: [turned])
+        mirrored.name = "reflection"
+        mirrored.scale = [1, -1, 1]
+        if let imageLight { mirrored.components.set(ImageBasedLightReceiverComponent(imageBasedLight: imageLight)) }
+        mirrored.isEnabled = false
+        figure.addChild(mirrored)
+        reflection = mirrored
         skin = built
         skinMesh = mesh
         metalSkinner = StageMetalSkinner(built)
@@ -312,9 +350,11 @@ final class StageScene {
                 }
             }
             skinEntity.position = origin
+            reflection?.position = [origin.x, -origin.y, origin.z]
             needsSkinPose = false
         }
         if !skinEntity.isEnabled { skinEntity.isEnabled = true }
+        if let reflection, !reflection.isEnabled { reflection.isEnabled = true }
     }
 
     /// With the skin shown, the collision shapes are hidden, except those of the selected body, which glow through
@@ -322,7 +362,7 @@ final class StageScene {
     private func updateFigureVisibility() {
         guard let plan else { return }
         let skinned = skin != nil && !showsCollisionShapes
-        if !skinned { skinEntity?.isEnabled = false }
+        if !skinned { skinEntity?.isEnabled = false; reflection?.isEnabled = false }
         for (i, s) in plan.shapes.enumerated() {
             let selected = s.bodyIndex == highlighted
             shapeEntities[i].isEnabled = !skinned || selected
@@ -347,6 +387,7 @@ final class StageScene {
         contactShadows.root.isEnabled = false
         for case let e? in bodyEntities where e.isEnabled { e.isEnabled = false }
         skinEntity?.isEnabled = false
+        reflection?.isEnabled = false
     }
 
     /// Glows the selected body's shapes.

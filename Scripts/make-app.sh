@@ -37,8 +37,9 @@ done
 sounds=(Resources/Sounds/*.(caf|wav)(N))
 (( ${#sounds} )) && cp $sounds "$APP/Contents/Resources/Sounds/"
 
-# Modelled human bodies for the stage (Resources/Bodies/*.nbsbody); without them the stage generates every body.
-bodies=(Resources/Bodies/*.nbsbody(N))
+# Modelled human bodies for the stage (Resources/Bodies/*.nbsbody) and their stored shading (*.nbsshade); without
+# the bodies the stage generates every body, and without the shading it measures each body when first shown.
+bodies=(Resources/Bodies/*.nbsbody(N) Resources/Bodies/*.nbsshade(N))
 (( ${#bodies} )) && cp $bodies "$APP/Contents/Resources/Bodies/"
 
 # Swift package resource bundles are needed by both the app and its embedded helper.
