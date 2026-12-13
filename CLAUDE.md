@@ -39,8 +39,8 @@
 
 ## Agents write the code (owner, 2026-12-07)
 
-- "for max velocity, you can orchestrate opus 5.5 med agents to write all the code". Implementation goes to Opus 5.5
-  medium agents, each in its own git worktree with explicit file ownership. The main session writes the shared
+- "for max velocity, you can orchestrate ... agents to write all the code". Implementation goes to agents (session
+  defaults since 2026-12-14, see Subagents above), each in its own git worktree with explicit file ownership. The main session writes the shared
   contracts (`Sources/NeuralBipedKit/Core`), reviews every diff, runs the GPU tests, merges into `main`, then deletes
   the branch and removes the worktree in the same turn.
 - Agents build and run CPU tests. Tests that use the GPU (MPSGraph, Metal) are gated behind the environment variable
