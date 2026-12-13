@@ -64,3 +64,33 @@ done
 ```
 
 Evaluate best and latest with `Scripts/review-checkpoints.py`. Record standing survival, forward displacement, complete strides, left and right signed heading changes, pass counts, updates and samples. Compare the final checkpoint within each seed. The earlier verified-promotion experiment saves the weights at promotion. This variant saves the first checkpoint to reach each higher independent stage score. Both restore learning parameters and normalisers with fresh Adam moments.
+
+### Seed 0 result (13 December 2026)
+
+One seed only, at commit b764339, native humanoid, 4 threads, 30 minutes per arm, run one after the other on a base M5. Seed 1 has not been run, so this is an observation and not a comparison.
+
+| | Control | Recovery (`restoreStageBest`) |
+| --- | ---: | ---: |
+| Updates | 12,138 | 10,071 |
+| Samples | 18,643,968 | 15,469,056 |
+| Samples per second | 6,487 | 5,582 |
+| Promotions to assisted walking | 2 | 31 |
+| Steps back to assisted standing | 2 | 30 |
+| Final stage | assisted standing | assisted walking |
+| Best checkpoint (update) | 75 | 75 |
+| Scenarios passed, best | stand | stand |
+| Scenarios passed, latest | none | none |
+
+Final (latest) checkpoint, assistance off, from `Scripts/review-checkpoints.py`:
+
+| Measure | Control | Recovery |
+| --- | ---: | ---: |
+| Stand: mean survival of 10 s | 1.14 s (0 of 8 episodes) | 4.61 s (25%) |
+| Slow walk: mean survival of 8 s | 1.14 s (0%) | 5.94 s (62.5%) |
+| Slow walk: forward displacement | 0.27 m | 0.14 m |
+| Slow walk: complete strides | 1 | 5 |
+| Fast walk: forward displacement | 0.14 m | 0.15 m |
+| Turn left: heading change | 0.43 rad (survival 1.61 s) | -0.09 rad (survival 7.23 s) |
+| Turn right: heading change | -0.83 rad (survival 1.59 s) | 0.15 rad (survival 6.10 s) |
+
+The best checkpoint is from update 75 in both arms and behaves the same: it stands for the full 10 s and does not walk (0.015 m in the slow walk, no strides). After that the control arm stepped back twice, stayed in assisted standing and ended with a policy that falls within about a second. The recovery arm restored the stage-best weights at each of its 30 steps back and was promoted again each time; its final policy stays up longer but still passes no scenario and does not walk. Neither arm meets the Phase 1 exit. The recovery arm ran 14% fewer samples per second, so the arms did not see the same number of samples.
