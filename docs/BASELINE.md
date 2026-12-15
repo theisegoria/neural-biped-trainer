@@ -137,3 +137,29 @@ wall time and samples per second. Each evaluation uses eight episodes per scenar
 The flat-ground check requires standing, slow and fast forward tracking, complete strides and both
 turn directions at the original thresholds. The full locomotion suite remains the export gate.
 Retain negative results and never infer reproducibility from a single run.
+
+## December 15 control
+
+The Release helper built at `444f0a5` ran the native humanoid with seed 0, 1,024 environments, six
+physics threads and the standard command ranges. Balance assistance was off from the start.
+It processed 40,083,456 samples in 1,631 updates and 1,800.16 seconds, averaging 22,267 samples/s.
+Other compilation and software tests shared the machine. Use the throughput as a run observation.
+This run predates the new stride-matching objective.
+
+The trainer promoted to walking after update 50, then stepped back at update 275. It did not regain
+standing. The supervisor reported action saturation late in the run. The checkpoint review used eight
+episodes per scenario, with assistance off for locomotion, natural locomotion and signed turns.
+
+| Check | Best, update 75 | Final, update 1,631 |
+|---|---:|---:|
+| Scenarios passed | 2 of 16 (stand and push) | 0 of 16 |
+| Standing survival, seconds | 10.00 | 1.21 |
+| Slow forward displacement, metres | 0.058 | −0.274 |
+| Fast forward displacement, metres | 0.069 | −0.587 |
+| Slow / fast complete strides | 0 / 0 | 0 / 2 |
+| Left / right heading change, radians | −0.015 / 0.035 | 0.173 / 1.028 |
+
+Neither checkpoint walked or turned on command. Run control and recovery with the same helper and
+both seeds before comparing reward or exploration changes. The new reference objective also needs a
+matched trial. The 360-frame Switchback replay showed a 7.50 m kinematic path with a maximum root
+mapping error below 0.000001 m. That path came from the imported poses.

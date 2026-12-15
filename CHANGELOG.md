@@ -28,7 +28,7 @@
 
 - New runs step 1,024 environments (24,576 samples an update) instead of 64. In four-minute runs from seed 0, 64 environments let the learning rate fall to 2e-5 and stayed in the standing stage; 1,024 held 9e-5, collected 2.2 times the samples and reached the walking stage. Details and what was not compared are in the [baseline report](docs/BASELINE.md#batch-size-14-december-2026). Saved runs and projects keep their own count.
 - The dry run's memory estimate counts the arena a biped uses, not the address space MuJoCo reserves. It gave 16.7 GB for 1,024 humanoid environments and refused them; the process used under 1 GB.
-- No 30-minute run has been made at the new default.
+- A [30-minute run at the new default](docs/BASELINE.md#december-15-control) passed 2 of 16 unassisted scenarios at best and none at the end. Walking and both signed turns failed.
 
 ### Fixed
 
