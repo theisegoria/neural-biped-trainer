@@ -38,8 +38,12 @@ struct RunSnapshot: Sendable, Equatable {
     var hasExport = false
     /// The run has a recording of evaluation rollouts to replay.
     var hasRecording = false
+    var isReferencePlayback = false
 
-    var displayState: RunDisplayState { status == nil && hasRuntimeArtifacts ? .interrupted : RunDisplayState(status: status, statusAge: statusAge) }
+    var displayState: RunDisplayState {
+        if isReferencePlayback { return .reference }
+        return status == nil && hasRuntimeArtifacts ? .interrupted : RunDisplayState(status: status, statusAge: statusAge)
+    }
 }
 
 /// Reads a run folder incrementally off the main thread: appended metrics and intervention lines, a replaced status,
@@ -74,7 +78,8 @@ actor RunTailer {
                            interventions: interventions, evaluations: sortedEvaluations(), problems: problems,
                            hasRuntimeArtifacts: statusStamp != nil || LibraryScanner.hasRuntimeArtifacts(in: run),
                            hasCheckpoint: hasCheckpoint(), hasExport: exists(RunLayout.url(RunLayout.export, in: run)),
-                           hasRecording: exists(RunLayout.url(RunLayout.recording, in: run)))
+                           hasRecording: exists(RunLayout.url(RunLayout.recording, in: run)),
+                           isReferencePlayback: TrainingRun.isReferencePlayback(in: run))
     }
 
     private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }

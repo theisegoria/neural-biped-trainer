@@ -74,6 +74,9 @@ enum RunFolders {
 
     /// Stage a single recoverable Trash item. Restore moved files if the system rejects the operation.
     static func startOver(_ run: URL, trashItem: (URL) throws -> Void = { _ = try trash($0) }) throws {
+        guard !TrainingRun.isReferencePlayback(in: run) else {
+            throw BipedError(String(localized: "This motion reference is for replay only. Create a separate run for training."))
+        }
         let fm = FileManager.default
         let checkpoints = RunLayout.url(RunLayout.checkpoints, in: run)
         let entries = fm.fileExists(atPath: checkpoints.path) ? try fm.contentsOfDirectory(atPath: checkpoints.path) : []

@@ -48,6 +48,9 @@ struct RunCommandContext: Equatable, Sendable {
     }
 
     private func availability(_ command: RunCommand, state: RunDisplayState, reachable: Bool, hasCheckpoint: Bool) -> CommandAvailability {
+        if state == .reference {
+            return .disabled(String(localized: "This motion reference is for replay only. Create a separate run for training."))
+        }
         let notResponding = CommandAvailability.disabled(String(localized: "The training helper is not responding."))
         switch command {
         case .train:

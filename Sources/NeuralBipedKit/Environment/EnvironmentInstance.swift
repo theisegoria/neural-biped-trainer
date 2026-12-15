@@ -379,6 +379,11 @@ final class EnvironmentInstance {
                       jointLimit: 0.0, energy: 0.0, slip: 0.0, airTime: 0.0)
         let ex = forwardSpeed - command.x, ey = lateralSpeed - command.y
         values.linear = exp(-(ex * ex + ey * ey) / sigma2)
+        // Matching a stride can only scale the existing tracking score. Idle poses,
+        // turns in place, lateral steps and reverse motion keep their original task.
+        if let guide = settings.reference, command.x >= 0.15, command.x > abs(command.y) {
+            values.linear *= guide.multiplier(data)
+        }
         values.yaw = exp(-(yawRate - command.z) * (yawRate - command.z) / sigma2)
         values.upright = (root.row2 * topology.upAxis).sum()
         let dz = (root.position.z - topology.nominalHeight) / (shaping.heightSigmaFraction * topology.nominalHeight)

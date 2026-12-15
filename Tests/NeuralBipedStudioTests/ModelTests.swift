@@ -14,6 +14,7 @@ struct CommandAvailabilityTests {
     @Test("Every display state, reachable and with a checkpoint", arguments: RunDisplayState.allCases)
     func everyState(_ state: RunDisplayState) {
         let expected: Set<RunCommand> = switch state {
+        case .reference: []
         case .draft, .finished, .failed, .stopped, .interrupted: [.evaluate, .export]
         case .preparing: [.pause, .stop, .export]
         case .training: [.pause, .stop, .evaluate, .export]
@@ -39,6 +40,31 @@ struct CommandAvailabilityTests {
     func resumeCheckpoint(_ state: RunDisplayState) {
         #expect(enabled(.run(state: state, helperReachable: false, hasCheckpoint: true)).contains(.resume))
         #expect(!enabled(.run(state: state, helperReachable: true, hasCheckpoint: true)).contains(.resume))
+    }
+
+    @Test func motionReferenceIsDiscoverableAndProtectedFromTraining() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let run = folder.url.appendingPathComponent("Walk")
+        try FileManager.default.createDirectory(at: run, withIntermediateDirectories: false)
+        try RunConfigurationMapping.write(.init(), to: run)
+        let recording = RunLayout.url(RunLayout.recording, in: run)
+        let bytes = Data([1,2,3])
+        try bytes.write(to: recording)
+        let marker = run.appendingPathComponent("reference.nbref")
+        try Data().write(to: marker)
+        let summary = try #require(LibraryScanner.scan(folder.url).first?.runs.first)
+        #expect(summary.state == .reference && !summary.state.isLive)
+        let snapshot = await RunTailer(run: run).poll()
+        #expect(snapshot.displayState == .reference && snapshot.hasRecording)
+        #expect(enabled(.run(state: snapshot.displayState, helperReachable: false, hasCheckpoint: false)).isEmpty)
+        #expect(throws: BipedError.self) { try TrainingRun.validateDraft(in: run) }
+        #expect(throws: BipedError.self) { try RunFolders.startOver(run) { _ in } }
+        #expect(try Data(contentsOf: recording) == bytes)
+        // A normal draft without a reference marker keeps its original behaviour.
+        try FileManager.default.removeItem(at: marker)
+        try TrainingRun.validateDraft(in: run)
+        #expect(LibraryScanner.summary(of: run, project: "test")?.state == .draft)
     }
 
     @Test func startOverKeepsConfigurationAndExports() throws {

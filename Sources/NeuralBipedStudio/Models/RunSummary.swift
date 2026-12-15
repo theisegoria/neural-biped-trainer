@@ -6,6 +6,8 @@ import NeuralBipedKit
 enum RunDisplayState: String, Sendable, CaseIterable, Codable {
     /// A run folder with a configuration and no status yet.
     case draft
+    /// Kinematic reference recording imported from Motion, never a policy run.
+    case reference
     case preparing, training, evaluating, paused, finished, failed, stopped
     /// The status says the run is active, but the helper stopped updating it: it crashed or the Mac slept.
     case interrupted
@@ -41,6 +43,7 @@ enum RunDisplayState: String, Sendable, CaseIterable, Codable {
     var title: String {
         switch self {
         case .draft: String(localized: "Not started")
+        case .reference: String(localized: "Reference replay")
         case .preparing: String(localized: "Preparing")
         case .training: String(localized: "Training")
         case .evaluating: String(localized: "Evaluating")
@@ -56,6 +59,7 @@ enum RunDisplayState: String, Sendable, CaseIterable, Codable {
     var symbol: String {
         switch self {
         case .draft: "circle.dashed"
+        case .reference: "play.rectangle"
         case .preparing: "hourglass"
         case .training: "figure.walk.motion"
         case .evaluating: "checklist"

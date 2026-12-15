@@ -4,6 +4,14 @@ import NeuralBipedKit
 // The command-line tool and training helper. Each command lives in its own file and has the signature
 // `(arguments: [String]) throws -> Int32`, returning the exit status.
 let commands: [(name: String, summary: String, run: ([String]) throws -> Int32)] = [
+    ("reference", "Map Motion .nbref to a humanoid replay folder.", { arguments in
+        guard arguments.count == 3, arguments[1] == "--out" else {
+            throw BipedError("Usage: neural-biped reference take.nbref --out new-folder")
+        }
+        let count = try ReferencePlayback.write(source:URL(fileURLWithPath:arguments[0]),folder:URL(fileURLWithPath:arguments[2]))
+        print("Mapped \(count) frames at 60 Hz for kinematic replay.")
+        return 0
+    }),
     ("train", "Train a policy in a run folder, or resume one.", trainCommand),
     ("evaluate", "Run the evaluation suite on a checkpoint or an exported policy.", evaluateCommand),
     ("export", "Write a policy bundle (Core ML, ONNX) from a checkpoint.", exportCommand),

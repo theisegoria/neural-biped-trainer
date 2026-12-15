@@ -22,7 +22,14 @@ struct StageWorkspace: View {
         .overlay {
             VStack(spacing: Theme.Space.medium) {
                 HStack(alignment: .top, spacing: Theme.Space.medium) {
-                    if let session = studio.session { HealthPill(session: session) }
+                    if let session = studio.session {
+                        if session.displayState == .reference {
+                            Label(session.displayState.title, systemImage: session.displayState.symbol)
+                                .font(.callout.weight(.semibold))
+                                .padding(.horizontal, Theme.Space.regular).padding(.vertical, Theme.Space.small)
+                                .glassSurface(.capsule, interactive: false)
+                        } else { HealthPill(session: session) }
+                    }
                     Spacer(minLength: Theme.Space.medium)
                     if studio.currentRun != nil { StageControls(options: studio.stageOptions) }
                 }

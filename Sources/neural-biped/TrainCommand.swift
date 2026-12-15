@@ -7,7 +7,7 @@ import Synchronization
 private let trainUsage = """
     usage: neural-biped train --run <folder> [--config <run.json>] [--character <name>] [--environments N] [--threads N]
                               [--budget-steps N] [--budget-minutes N] [--seed N] [--suite <name>] [--no-evaluator]
-                              [--preflight-only] [--resume | --draft] [--no-serve]
+                              [--preflight-only] [--resume | --draft] [--no-serve] [--reference walk.nbref]
 
     Creates the run folder with default settings for the character when no configuration is given, runs the dry run
     (aborting on a failed check), then trains until an evaluation passes, a budget ends, or the run is stopped.
@@ -28,7 +28,7 @@ func trainCommand(arguments: [String]) throws -> Int32 {
     var folder: String?, configPath: String?, character: String?
     var environments: Int?, threads: Int?, budgetSteps: Int?, budgetMinutes: Double?, seed: UInt64?
     var preflightOnly = false, resume = false, draft = false, serve = true, evaluate = true
-    var suite: String?
+    var suite: String?, reference: String?
     var remaining = arguments[...]
     func value(_ flag: String) throws -> String {
         guard let next = remaining.popFirst() else { throw BipedError("\(flag) needs a value.", recovery: trainUsage) }
@@ -49,6 +49,7 @@ func trainCommand(arguments: [String]) throws -> Int32 {
         case "--budget-steps": budgetSteps = try number(argument, Int.self)
         case "--budget-minutes": budgetMinutes = try number(argument, Double.self)
         case "--seed": seed = try number(argument, UInt64.self)
+        case "--reference": reference = try value(argument)
         case "--suite": suite = try value(argument)
         case "--no-evaluator": evaluate = false
         case "--preflight-only": preflightOnly = true
@@ -63,6 +64,9 @@ func trainCommand(arguments: [String]) throws -> Int32 {
     }
     guard let folder else { throw BipedError("--run <folder> is required.", recovery: trainUsage) }
     let run = URL(fileURLWithPath: folder).standardizedFileURL
+    guard !TrainingRun.isReferencePlayback(in: run) else {
+        throw BipedError("This is a reference replay. Choose a separate training folder.")
+    }
     let runFile = RunLayout.url(RunLayout.configuration, in: run)
     let exists = FileManager.default.fileExists(atPath: runFile.path)
 
@@ -104,6 +108,12 @@ func trainCommand(arguments: [String]) throws -> Int32 {
         if let seed { configuration.seed = seed }
         if let suite { configuration.evaluation.suite = suite }
         if !evaluate { configuration.evaluation.enabled = false }
+    }
+    if let reference {
+        guard !resume, !draft, case .builtIn(let name, _) = configuration.character, name == "humanoid" else {
+            throw BipedError("--reference is available only for a new bundled humanoid run.")
+        }
+        configuration.environment.referenceStride = try ReferenceStride(from: URL(fileURLWithPath:reference))
     }
     // Built before anything is written, so an unknown suite or an unjudgeable curriculum stage stops here.
     let evaluator = evaluate ? try configuration.makeEvaluator(relativeTo: run) : nil

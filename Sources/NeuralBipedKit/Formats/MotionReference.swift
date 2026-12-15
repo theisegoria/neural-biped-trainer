@@ -1,0 +1,238 @@
+import Foundation
+import simd
+
+/// Parent-local XYZ + XYZW per joint. Motion owns the source skeleton and the original root track.
+struct MotionReference: Decodable {
+    let schema: String, fps: Int, units: String, up: String, forward: String
+    let names: [String], parents: [Int], chains: [String: [Int]]
+    let rest: [Float], clipEndExclusive: [Int], poses: [[Float]], contacts: [Int]
+
+    static func read(_ data: Data) throws -> Self {
+        guard data.count <= 256 * 1024 * 1024 else { throw BipedError("Split this motion reference before import.") }
+        let ref = try JSONDecoder().decode(Self.self, from: data)
+        try ref.validate()
+        return ref
+    }
+
+    func validate() throws {
+        guard schema == "neural-motion.reference/1", fps == 60, units == "m", up == "+Y", forward == "+Z",
+              (7...256).contains(names.count), Set(names).count == names.count,
+              names.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 256 }), parents.count == names.count,
+              parents[0] == -1, parents.indices.dropFirst().allSatisfy({ (0..<$0).contains(parents[$0]) }),
+              (2...72000).contains(poses.count), names.count * poses.count < 2_000_000,
+              contacts.count == poses.count, contacts.allSatisfy({ (0...3).contains($0) }),
+              clipEndExclusive.last == poses.count,
+              zip([0] + clipEndExclusive, clipEndExclusive).allSatisfy({ $0 < $1 }) else {
+            throw BipedError("Invalid reference version, units, skeleton or clip boundaries.")
+        }
+        var used = Set<Int>()
+        for (role, chain) in chains {
+            guard !chain.isEmpty, chain.allSatisfy({ names.indices.contains($0) && $0 > 0 && used.insert($0).inserted }),
+                  zip(chain,chain.dropFirst()).allSatisfy({ parents[$1] == $0 }) else {
+                throw BipedError("Invalid or overlapping reference chain: \(role).")
+            }
+        }
+        guard chains["leftLeg"]?.count == 3, chains["rightLeg"]?.count == 3 else {
+            throw BipedError("Both reference legs need hip, knee and ankle roles.")
+        }
+        func check(_ row: [Float]) throws {
+            guard row.count == 7 * names.count, row.allSatisfy({ $0.isFinite && abs($0) < 1e6 }),
+                  names.indices.allSatisfy({ abs(simd_length_squared(Self.rotation(row, $0).vector) - 1) < 0.001 }) else {
+                throw BipedError("A motion sample is incomplete or has an invalid rotation.")
+            }
+        }
+        try check(rest)
+        for row in poses { try check(row) }
+    }
+
+    private static func rotation(_ row: [Float], _ j: Int) -> simd_quatd {
+        let i = 7*j+3
+        return simd_quatd(ix:Double(row[i]), iy:Double(row[i+1]), iz:Double(row[i+2]), r:Double(row[i+3]))
+    }
+
+    /// Rotate each local delta into the rest axes of the parent. The XYZ -> Z,-X,Y basis
+    /// change reverses handedness, so the quaternion's axial vector takes the opposite sign.
+    func rotations(_ row: [Float]) -> [simd_quatd] {
+        var frames = [simd_quatd](), result = [simd_quatd]()
+        for j in names.indices {
+            let parent = j == 0 ? simd_quatd(real:1,imag:.zero) : frames[parents[j]]
+            let restWorld = (parent * Self.rotation(rest,j)).normalized
+            frames.append(restWorld)
+            let delta = (parent * Self.rotation(row,j) * restWorld.inverse).normalized
+            let v = delta.imag
+            result.append(simd_quatd(ix:-v.z, iy:v.x, iz:-v.y, r:delta.real))
+        }
+        return result
+    }
+}
+
+/// Kinematic example for the bundled humanoid. A reference is never an evaluated policy.
+public enum ReferencePlayback {
+    @discardableResult
+    public static func write(source: URL, folder: URL) throws -> Int {
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath:folder.path) else { throw BipedError("Choose a new folder for the reference.") }
+        let bytes = try Data(contentsOf:source,options:.mappedIfSafe)
+        let ref = try MotionReference.read(bytes)
+        let character = try EvaluationCharacters.resolve("humanoid")
+        let model = try character.makeModel()
+        let env = try BipedVectorEnvironment(model:model,roles:character.roles,environmentCount:1,threadCount:1)
+        let instance = env.instance(0)
+        let recorder = EvaluationRecorder(url:RunLayout.url(RunLayout.recording,in:folder))
+        try recorder.prepare(model:model)
+        let m = model.pointer.pointee
+        var bindings = [(joint:Int, source:Int)]()
+        for side in ["left","right"] {
+            for (role, joints) in [("Leg",[["hip_flexion","hip_abduction","hip_internal_rotation"],["knee_flexion"],["ankle_dorsiflexion","ankle_inversion"]]),
+                                   ("Arm",[["shoulder_flexion","shoulder_abduction","shoulder_internal_rotation"],["elbow_flexion","forearm_pronation"],["wrist_flexion","wrist_radial_deviation"]])] {
+                for (source, names) in zip(ref.chains[side+role] ?? [],joints) {
+                    for name in names { bindings.append((try model.requireID(of:.joint,named:side+"_"+name),source)) }
+                }
+            }
+        }
+        for (role,prefixes) in [("spine",["lumbar","thoracic"]), ("neck",["neck"])] {
+            for (source,prefix) in zip(ref.chains[role] ?? [],prefixes) {
+                for suffix in ["_flexion","_lateral_bend","_rotation"] {
+                    bindings.append((try model.requireID(of:.joint,named:prefix+suffix),source))
+                }
+            }
+        }
+        let root = instance.topology.freeQposAddress
+        var start = 0
+        for (segment,end) in ref.clipEndExclusive.enumerated() {
+            recorder.beginSegment("Reference \(segment+1)")
+            let first = ref.poses[start]
+            for i in start..<end {
+                let row = ref.poses[i], q = ref.rotations(row)
+                let values = instance.data.qpos
+                values[root] = Double(row[2]-first[2])
+                values[root+1] = Double(first[0]-row[0])
+                values[root+2] = character.nominalHeight + Double(row[1]-first[1])
+                values[root+3] = q[0].real
+                for k in 0..<3 { values[root+4+k] = q[0].imag[k] }
+                var remaining = q
+                for (joint,source) in bindings {
+                    let axis = SIMD3(m.jnt_axis[3*joint],m.jnt_axis[3*joint+1],m.jnt_axis[3*joint+2])
+                    let r = remaining[source]
+                    let twist = 2 * atan2(simd_dot(r.imag,axis),r.real)
+                    let angle = min(m.jnt_range[2*joint+1],max(m.jnt_range[2*joint],atan2(sin(twist),cos(twist))))
+                    values[Int(m.jnt_qposadr[joint])] = angle
+                    remaining[source] = simd_quatd(angle:-angle,axis:axis) * r
+                }
+                instance.data.time = Double(i-start)/Double(ref.fps)
+                instance.data.forward()
+                try recorder.record(env,index:0,command:.zero)
+            }
+            start = end
+        }
+        let config = try RunConfiguration.defaults(character:.builtIn(name:"humanoid",options:[:]))
+        try fm.createDirectory(at:folder,withIntermediateDirectories:false)
+        try bytes.write(to:folder.appendingPathComponent("reference.nbref"),options:.withoutOverwriting)
+        _ = try recorder.finish()
+        try config.write(to:RunLayout.url(RunLayout.configuration,in:folder))
+        return ref.poses.count
+    }
+}
+
+/// A phase-independent, opt-in training objective. Score both support orders so
+/// that mirrored observations receive the same score. Never supplies joint targets
+/// to the simulator or to the evaluation policy.
+public struct ReferenceStride: Codable, Sendable, Equatable {
+    struct Sample: Codable, Sendable, Equatable {
+        let angles: SIMD4<Double>
+        let speeds: SIMD4<Double>
+    }
+    let samples: [Sample]
+
+    public init(from source: URL) throws {
+        let ref = try MotionReference.read(Data(contentsOf:source,options:.mappedIfSafe))
+        try self.init(motion:ref)
+    }
+
+    init(motion ref: MotionReference) throws {
+        try ref.validate()
+        var start = 0, cycle: Range<Int>?
+        for end in ref.clipEndExclusive {
+            var previous: Int?
+            for i in (start+1)..<end where ref.contacts[i] & 1 != 0 && ref.contacts[i-1] & 1 == 0 {
+                if let old = previous, (18...150).contains(i-old),
+                   ref.contacts[old..<i].contains(where:{ $0 & 2 != 0 }) {
+                    cycle = old..<i
+                    break
+                }
+                previous = i
+            }
+            if cycle != nil { break }
+            start = end
+        }
+        guard let cycle, let left = ref.chains["leftLeg"], let right = ref.chains["rightLeg"] else {
+            throw BipedError("Reference needs one complete left–right–left walking cycle within a single take.")
+        }
+        func angles(at i: Int) -> SIMD4<Double> {
+            let q = ref.rotations(ref.poses[i])
+            func flex(_ joint: Int) -> Double {
+                let angle = 2 * atan2(q[joint].imag.y, q[joint].real)
+                return atan2(sin(angle),cos(angle))
+            }
+            return SIMD4(-flex(left[0]), flex(left[1]), -flex(right[0]), flex(right[1]))
+        }
+        var rows: [Sample] = []
+        for k in 0..<16 {
+            let i = cycle.lowerBound + k * cycle.count / 16
+            let a = angles(at:i), b = angles(at:i+1)
+            var speed = SIMD4<Double>.zero
+            for j in 0..<4 { speed[j] = atan2(sin(b[j]-a[j]),cos(b[j]-a[j])) * 60 }
+            rows.append(Sample(angles:a,speeds:speed))
+        }
+        samples = rows
+        try validate()
+    }
+
+    func validate() throws {
+        guard samples.count == 16, samples.allSatisfy({ sample in
+            (0..<4).allSatisfy { abs(sample.angles[$0]) <= .pi && abs(sample.speeds[$0]) <= 60 }
+        }), samples.contains(where:{ abs($0.angles.x - $0.angles.z) > 0.1 }) else {
+            throw BipedError("Expected a moving reference stride with finite hip and knee angles and velocities.")
+        }
+    }
+
+    /// Compare angles in radians and joint rates in rad/s. Velocity distinguishes
+    /// passing through a pose from standing still in it.
+    func match(angles: SIMD4<Double>, speeds: SIMD4<Double>) -> Double {
+        var best = Double.infinity
+        for sample in samples {
+            let a = (angles - sample.angles) / 0.35
+            let v = (speeds - sample.speeds) / 3.0
+            best = min(best,(a*a + v*v).sum())
+        }
+        return exp(-best / 8)
+    }
+}
+
+struct StrideTracking: Sendable {
+    let stride: ReferenceStride
+    let positions, velocities: SIMD4<Int>
+
+    init(stride: ReferenceStride, model: MuJoCoModel) throws {
+        try stride.validate()
+        self.stride = stride
+        var p = SIMD4<Int>.zero, v = SIMD4<Int>.zero
+        let m = model.pointer.pointee
+        for (i,name) in ["left_hip_flexion","left_knee_flexion","right_hip_flexion","right_knee_flexion"].enumerated() {
+            let joint = try model.requireID(of:.joint,named:name)
+            p[i] = Int(m.jnt_qposadr[joint])
+            v[i] = Int(m.jnt_dofadr[joint])
+        }
+        positions = p
+        velocities = v
+    }
+
+    func multiplier(_ data: MuJoCoData) -> Double {
+        let p = data.qpos, v = data.qvel
+        let a = SIMD4(p[positions.x],p[positions.y],p[positions.z],p[positions.w])
+        let s = SIMD4(v[velocities.x],v[velocities.y],v[velocities.z],v[velocities.w])
+        let direct = stride.match(angles:a,speeds:s)
+        let mirrored = stride.match(angles:SIMD4(a.z,a.w,a.x,a.y),speeds:SIMD4(s.z,s.w,s.x,s.y))
+        return 0.7 + 0.3 * max(direct,mirrored)
+    }
+}

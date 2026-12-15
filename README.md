@@ -116,6 +116,32 @@ While it trains:
 A run folder holds `run.json` (settings), `status.json`, `metrics.jsonl`, `interventions.jsonl`, `log.txt`,
 `preflight.json`, `checkpoints/` and `evaluations/`.
 
+### Replay a Neural Motion take
+
+Export **Biped reference motion** in Neural Motion Studio. The command-line equivalent is
+`neural-motion biped Examples/Sample.nmotionproject --out Switchback.nbref`.
+Use the resulting file with an existing Studio library and a new replay folder.
+
+```sh
+neural-biped reference Switchback.nbref --out Library/Switchback
+```
+
+Select **Switchback** in that library. The importer maps parent-local rest rotations and each
+leg chain onto the bundled humanoid. It projects rotation onto the target hinges in order,
+respects their limits, starts each take at the origin and keeps the vertical movement relative
+to the humanoid’s standing height. Source +Z forward and +Y up become +X forward and +Z up.
+The recording uses kinematic poses sampled at 60 Hz. The original contact labels stay in
+`reference.nbref`. The stage’s contact marks come from the posed model. The app blocks training
+in a replay folder. Keep the reference private when it contains a personal recording.
+
+To try stride matching during a **new** training run, add `--reference Switchback.nbref` to
+`neural-biped train` with the bundled humanoid. The importer finds a complete left–right–left
+contact cycle within one clip, samples 16 phases and saves the hip and knee guide in `run.json`.
+On forward commands, the closest pose and velocity match in either support order scales the
+velocity reward by 0.7 to 1.0. This gives no physical assistance. It adds no policy inputs.
+The evaluator removes the guide. Keep the same unassisted acceptance criteria for every arm.
+The effect on learning is experimental.
+
 ### Evaluate and export
 
 ```bash

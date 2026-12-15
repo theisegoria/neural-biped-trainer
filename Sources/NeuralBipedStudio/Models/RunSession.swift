@@ -38,7 +38,8 @@ enum RunSessionEvent: Sendable, Equatable {
     }
 
     var displayState: RunDisplayState {
-        isHelperReachable && snapshot.status != nil ? RunDisplayState(status: snapshot.status, statusAge: nil) : snapshot.displayState
+        if snapshot.isReferencePlayback { return .reference }
+        return isHelperReachable && snapshot.status != nil ? RunDisplayState(status: snapshot.status, statusAge: nil) : snapshot.displayState
     }
     var status: RunStatus? { snapshot.status }
     var name: String { url.lastPathComponent }

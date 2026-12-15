@@ -57,7 +57,9 @@ public struct BipedEnvironmentConfiguration: Codable, Sendable, Equatable {
     /// How far an action of ±1 moves a joint's PD target from the default pose, as a fraction of the distance to that
     /// joint's limit on the same side. 1 reaches the limits. Default 0.5.
     public var actionScale = 0.5
-    /// Weight of each reward term by `RewardTerm` name. Missing terms weigh zero; an unknown name is an error.
+    /// Optional training-only hip and knee matching for forward commands.
+    public var referenceStride: ReferenceStride?
+    /// Weight of each reward term by `RewardTerm` name. Missing terms weigh zero. An unknown name is an error.
     public var rewardWeights: [String: Double] = RewardTerm.defaultWeights
     public var rewardShaping = RewardShaping()
     public var termination = Termination()
@@ -192,12 +194,14 @@ public struct BipedEnvironmentConfiguration: Codable, Sendable, Equatable {
         copy.observation.jointVelocityNoise = 0
         copy.actionDelaySteps = 0...0
         copy.assistStrength = 0
+        copy.referenceStride = nil
         return copy
     }
 
     /// Rejects settings that cannot work, with the reason.
     public func validate() throws {
         func fail(_ message: String) -> BipedError { BipedError("Invalid environment configuration: \(message)") }
+        try referenceStride?.validate()
         let unknown = rewardWeights.keys.filter { RewardTerm(rawValue: $0) == nil }.sorted()
         if !unknown.isEmpty {
             throw BipedError("Unknown reward term\(unknown.count == 1 ? "" : "s"): \(unknown.joined(separator: ", ")).",

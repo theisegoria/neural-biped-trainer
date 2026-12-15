@@ -54,7 +54,10 @@ enum LibraryScanner {
         let created = (folderAttributes?[.creationDate] as? Date) ?? configDate ?? statusDate ?? now
         let status = statusDate == nil ? nil : try? FormatsJSON.read(RunStatus.self, from: statusURL)
         let age = statusDate.map { now.timeIntervalSince($0) }
-        let state: RunDisplayState = status == nil && hasRuntimeArtifacts(in: run) ? .interrupted : RunDisplayState(status: status, statusAge: age)
+        let state: RunDisplayState
+        if TrainingRun.isReferencePlayback(in: run) { state = .reference }
+        else if status == nil && hasRuntimeArtifacts(in: run) { state = .interrupted }
+        else { state = RunDisplayState(status: status, statusAge: age) }
         return RunSummary(url: canonical(run), name: run.lastPathComponent, project: project,
                           state: state, status: status, created: created,
                           modified: [statusDate, configDate].compactMap { $0 }.max() ?? created)

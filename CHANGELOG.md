@@ -4,6 +4,10 @@
 
 ### New
 
+- Import Motion Studio references as read-only humanoid replays with `neural-biped reference`. Each take retains its own timing.
+- New humanoid runs can use an optional reference stride to shape the tracking reward. Evaluation always removes this guide. Match its results to the control before drawing conclusions about walking.
+- Added a two-seed comparison runner and the Apache 2.0 licence file. Existing third-party notices remain in place.
+
 - Training Settings can run the native quick benchmark and show its measured thread count and date. New Studio drafts use this Mac’s saved preset. Project documents can select a built-in character by name.
 - New projects train standing, forward, backward, lateral and turning commands. Forward-only projects keep their saved command and get a warning when the full suite determines completion.
 - Option-drag applies a bounded, three-dimensional force to the selected simulated biped for 0.2 seconds. It perturbs that environment’s training samples. A stage can also hold named joints at their default targets while retaining the full action layout.

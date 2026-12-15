@@ -68,7 +68,7 @@ struct RunStateGlyph: View {
         case .finished: AnyShapeStyle(Theme.good)
         case .failed: AnyShapeStyle(Theme.bad)
         case .interrupted: AnyShapeStyle(Theme.caution)
-        case .training, .evaluating, .preparing, .paused: AnyShapeStyle(.tint)
+        case .training, .evaluating, .preparing, .paused, .reference: AnyShapeStyle(.tint)
         case .draft, .stopped: AnyShapeStyle(.secondary)
         }
     }

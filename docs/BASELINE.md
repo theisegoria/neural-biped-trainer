@@ -115,3 +115,25 @@ The larger batch is now the default (`RunConfiguration.defaultEnvironmentCount`)
 The dry run's memory check used to count the whole arena MuJoCo reserves for each environment (16.7 GB for 1,024
 humanoids) and refused this size under the default budget; the process peaked at 0.97 GB. The estimate now counts
 three times the arena a hundred steps use, and gives 1.07 GB.
+
+## Matched trials at 1,024 environments
+
+Use a fresh output directory per pair and the same built Release helper for the entire comparison.
+The input is the unmodified humanoid control’s `run.json`. Each pair uses seeds 0 and 1, preserves
+the thread count and caps training at 30 minutes per seed. The standard comparison uses six physics
+threads. Keep one GPU job active. Omitting `--run` writes just the two proposed configurations.
+
+```sh
+python3 Scripts/walk-trials.py runs/flat-1024/control-0/run.json runs/control-pair --arm control --run
+python3 Scripts/walk-trials.py runs/flat-1024/control-0/run.json runs/recovery-pair --arm recovery --run
+```
+
+Compare each further arm directly with control. The tracking arm increases only the linear tracking
+weight by 50%. Exploration doubles the Gaussian entropy bonus. Imitation keeps the control settings
+and requires an additional `--reference Switchback.nbref`. Avoid carrying a modified arm's settings
+into the other experiments. Results in `summary-0.json` and `summary-1.json` include both checkpoints,
+wall time and samples per second. Each evaluation uses eight episodes per scenario.
+
+The flat-ground check requires standing, slow and fast forward tracking, complete strides and both
+turn directions at the original thresholds. The full locomotion suite remains the export gate.
+Retain negative results and never infer reproducibility from a single run.

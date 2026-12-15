@@ -71,6 +71,7 @@ public final class TrainingRun: Sendable {
     /// writes `run.json`. With no `task`, the character in the configuration is trained on biped locomotion.
     public convenience init(creating folder: URL, configuration: RunConfiguration, task: (any TrainingTask)? = nil,
                             evaluator: (any PolicyEvaluating)? = nil) throws {
+        try Self.requireTrainingFolder(folder)
         try configuration.validate(evaluatorAvailable: evaluator != nil)
         let file = RunLayout.url(RunLayout.configuration, in: folder)
         guard !FileManager.default.fileExists(atPath: file.path) else {
@@ -89,7 +90,20 @@ public final class TrainingRun: Sendable {
         return try TrainingRun(folder: folder, configuration: configuration, task: nil, evaluator: evaluator, resuming: false)
     }
 
+    /// A converted Motion take has a run.json for the stage, but its recording
+    /// is an input. Never let a training evaluation replace the reference.
+    public static func isReferencePlayback(in folder: URL) -> Bool {
+        FileManager.default.fileExists(atPath: RunLayout.url("reference.nbref", in: folder).path)
+    }
+
+    private static func requireTrainingFolder(_ folder: URL) throws {
+        guard !isReferencePlayback(in: folder) else {
+            throw BipedError("This motion reference is for replay only.", recovery: "Create a separate run for training.")
+        }
+    }
+
     public static func validateDraft(in folder: URL) throws {
+        try requireTrainingFolder(folder)
         let artifacts = [RunLayout.status, RunLayout.metrics, RunLayout.checkpoints]
         guard !artifacts.contains(where: { FileManager.default.fileExists(atPath: RunLayout.url($0, in: folder).path) }) else {
             throw BipedError("This run has already started.", recovery: "Resume its checkpoint, or create a new run.")
@@ -100,6 +114,7 @@ public final class TrainingRun: Sendable {
     /// healthy one). Environments start new episodes on resume.
     public static func resume(from folder: URL, task: (any TrainingTask)? = nil,
                               evaluator: (any PolicyEvaluating)? = nil) throws -> TrainingRun {
+        try requireTrainingFolder(folder)
         let configuration = try RunConfiguration.read(from: RunLayout.url(RunLayout.configuration, in: folder))
         try configuration.validate(evaluatorAvailable: evaluator != nil)
         return try TrainingRun(folder: folder, configuration: configuration, task: task, evaluator: evaluator, resuming: true)
