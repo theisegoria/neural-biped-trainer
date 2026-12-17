@@ -68,6 +68,39 @@ struct MotionReference: Decodable {
 
 /// Kinematic example for the bundled humanoid. A reference is never an evaluated policy.
 public enum ReferencePlayback {
+    /// Measurements from the exported take. Never includes jumps between clips.
+    public struct Summary: Sendable {
+        public let fps: Int
+        public let contacts: [UInt8]
+        public let cuts: [Int]
+        public let distanceMetres: Double
+        public let stride: ReferenceStride?
+        public let strideIssue: String?
+        public var duration: Double { Double(contacts.count) / Double(fps) }
+
+        public init(source: URL) throws {
+            let ref = try MotionReference.read(Data(contentsOf: source, options: .mappedIfSafe))
+            fps = ref.fps
+            contacts = ref.contacts.map(UInt8.init)
+            cuts = ref.clipEndExclusive
+            var metres = 0.0
+            for (start, end) in zip([0] + cuts, cuts) {
+                for i in (start + 1)..<end {
+                    let a = ref.poses[i - 1], b = ref.poses[i]
+                    metres += hypot(Double(b[0]) - Double(a[0]), Double(b[2]) - Double(a[2]))
+                }
+            }
+            distanceMetres = metres
+            do {
+                stride = try ReferenceStride(motion: ref)
+                strideIssue = nil
+            } catch {
+                stride = nil
+                strideIssue = error.localizedDescription
+            }
+        }
+    }
+
     @discardableResult
     public static func write(source: URL, folder: URL) throws -> Int {
         let fm = FileManager.default

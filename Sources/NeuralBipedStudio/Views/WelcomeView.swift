@@ -31,10 +31,18 @@ struct WelcomeView: View {
                     .keyboardShortcut(.defaultAction)
                     .help(String(localized: "Create a project, then press Train (⇧⌘N)"))
 
+                    Button {
+                        studio.showMotionImporter = true
+                    } label: {
+                        Label("Import Motion Reference…", systemImage: "figure.walk.motion")
+                    }
+                    .disabled(studio.isBusy)
+                    .help("Open a .nbref file from Neural Motion Studio for read-only playback.")
+
                     HStack(alignment: .top, spacing: Theme.Space.medium) {
-                        Step(number: 1, title: "Set up", detail: "Choose the task, the rewards and how hard the world pushes back. The defaults walk.", symbol: "slider.horizontal.3")
-                        Step(number: 2, title: "Train", detail: "Physics on the CPU, learning on the GPU. A supervisor catches divergence and recovers on its own.", symbol: "figure.walk.motion")
-                        Step(number: 3, title: "Export", detail: "A policy that passed evaluation, as Core ML and ONNX, with the layout your game needs to drive it.", symbol: "shippingbox")
+                        Step(number: 1, title: "Set up", detail: "Choose a task and rewards, or start from a reference stride.", symbol: "slider.horizontal.3")
+                        Step(number: 2, title: "Train", detail: "Watch the character respond to commands. Check whether it can stand, walk and turn without assistance.", symbol: "figure.walk.motion")
+                        Step(number: 3, title: "Export", detail: "Review the evaluation results before exporting a policy for Core ML or ONNX.", symbol: "shippingbox")
                     }
                     .frame(maxWidth: Theme.Size.contentMaxWidth)
 

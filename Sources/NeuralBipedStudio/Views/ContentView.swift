@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The main window: projects and runs in the sidebar; the stage, the comparison or the welcome screen in the detail;
 /// the inspector on the trailing edge; run commands in the toolbar.
@@ -16,6 +17,16 @@ struct ContentView: View {
         .toolbar { RunToolbar() }
         .sheet(item: $studio.preflight) { _ in PreflightSheet() }
         .sheet(isPresented: $studio.showNewProject) { NewProjectSheet() }
+        .fileImporter(isPresented: $studio.showMotionImporter,
+                      allowedContentTypes: [UTType(filenameExtension: "nbref") ?? .data]) { result in
+            switch result {
+            case .success(let source):
+                Task { await studio.importReference(source) }
+            case .failure(let error):
+                studio.report(StudioAlert(message: String(localized: "Could not open the motion reference."),
+                                          recovery: error.localizedDescription))
+            }
+        }
         .confirmationDialog(deletionTitle, isPresented: Binding(get: { studio.pendingDeletion != nil },
                                                                 set: { if !$0 { studio.pendingDeletion = nil } }),
                             presenting: studio.pendingDeletion) { run in

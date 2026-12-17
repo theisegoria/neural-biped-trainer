@@ -59,6 +59,8 @@ struct StudioRunSettings: Codable, Sendable, Equatable {
         var initialAssist: Double = 0.8
         /// Withdraw the assist as evaluation shows competence (otherwise over the first part of the budget).
         var advanceOnCompetence = true
+        /// Opt in per run. A missing key preserves the original demotion behavior.
+        var restoreStageBest: Bool?
         /// The evaluation score (0...1) that promotes to the next stage.
         var promotionScore: Double = 0.8
     }
@@ -113,6 +115,8 @@ struct StudioRunSettings: Codable, Sendable, Equatable {
     var randomization = Randomization()
     var optimizer = Optimizer()
     var budget = Budget()
+    /// Stores only the sampled cycle. Drafts remain portable if the original replay is moved.
+    var referenceStride: ReferenceStride?
     var seed: UInt64 = 1
 
     /// The samples gathered per update.

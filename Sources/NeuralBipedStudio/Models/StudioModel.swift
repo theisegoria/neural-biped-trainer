@@ -110,6 +110,7 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
     var preflight: PreflightRequest?
     /// The new-project sheet, while it is up.
     var showNewProject = false
+    var showMotionImporter = false
     /// The run waiting for delete confirmation.
     var pendingDeletion: RunSummary?
     /// The settings the Setup tab edits, and where they are saved.
@@ -217,6 +218,7 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
 
     private func selectionChanged() {
         let run = currentRun
+        if run?.state == .reference { inspectorTab = .setup }
         if session?.url != run?.url { openSession(run) }
         loadEditableSettings()
     }

@@ -49,7 +49,8 @@ struct ProjectDocument: Codable, Sendable, Equatable {
 /// Creating, duplicating and removing run folders. Every function does file I/O and is called off the main thread.
 enum RunFolders {
     /// A new run folder in `project`, named by date ("2026-12-07 14.32.05"), holding `run.json` for `settings`.
-    static func createRun(in project: URL, settings: StudioRunSettings, now: Date = Date()) throws -> URL {
+    static func createRun(in project: URL, settings: StudioRunSettings, now: Date = Date(),
+                          character override: String? = nil) throws -> URL {
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -63,7 +64,7 @@ enum RunFolders {
         }
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
         do {
-            let character = ProjectDocument.read(from: project).character ?? RunConfigurationMapping.defaultCharacter
+            let character = override ?? ProjectDocument.read(from: project).character ?? RunConfigurationMapping.defaultCharacter
             try RunConfigurationMapping.write(settings, to: url, character: character)
         } catch {
             try? FileManager.default.removeItem(at: url)

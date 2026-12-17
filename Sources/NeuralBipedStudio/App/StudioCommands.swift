@@ -16,6 +16,9 @@ struct StudioCommands: Commands {
         }
         CommandGroup(replacing: .saveItem) {}
         CommandGroup(replacing: .importExport) {
+            Button("Import Motion Reference…") { studio.showMotionImporter = true }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+                .disabled(studio.isBusy)
             Button("Export Policy…") { studio.inspectorTab = .export; studio.showInspector = true }
                 .keyboardShortcut("e")
                 .disabled(!studio.availability(.export).isEnabled)

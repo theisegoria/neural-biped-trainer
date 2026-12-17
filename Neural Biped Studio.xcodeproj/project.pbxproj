@@ -37,6 +37,7 @@
 		5EDD758A6B6B103441A5295D /* SetupTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05FC82E2C3ED5AE2A0B7B6B3 /* SetupTab.swift */; };
 		5F3C390EE657532611B2F56C /* LibraryScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B0FD1B24D363B6D56C6757D /* LibraryScanner.swift */; };
 		638724F221491AF15A45D5EE /* StageOverlayEntities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C6C1E0D438AB059D5F89848 /* StageOverlayEntities.swift */; };
+		656994A43A69B8771769B106 /* StudioModel+Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 687055E3D13505EAA2DC4334 /* StudioModel+Motion.swift */; };
 		659D74823C4B94361FFB6D82 /* StudioModel+Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E9D4AAA23B91136203FA93 /* StudioModel+Settings.swift */; };
 		6967162F30B02620D19E25A6 /* StagePalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8960F3D2AB613E5D1CD8F959 /* StagePalette.swift */; };
 		6B863617CAFA4BDA634DEC5F /* ViewerClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71CB6F533BC5F128CB56B748 /* ViewerClient.swift */; };
@@ -166,6 +167,7 @@
 		63AAC3DD0DF966501A299005 /* FolderWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderWatcher.swift; sourceTree = "<group>"; };
 		6423E7AE6EA6829160F4CC09 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		682775AE0E3D9E5AEC257608 /* RunSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunSession.swift; sourceTree = "<group>"; };
+		687055E3D13505EAA2DC4334 /* StudioModel+Motion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioModel+Motion.swift"; sourceTree = "<group>"; };
 		6B0FD1B24D363B6D56C6757D /* LibraryScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryScanner.swift; sourceTree = "<group>"; };
 		6B116FE0EA49677959A12788 /* EvaluateCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EvaluateCommand.swift; sourceTree = "<group>"; };
 		6B3795B9C6D284FE2A22D430 /* ProjectDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectDocument.swift; sourceTree = "<group>"; };
@@ -509,6 +511,7 @@
 				07C01A63849662568B5CDFA0 /* StudioModel+Commands.swift */,
 				95FD0AA49C5CB79C044329CE /* StudioModel+Events.swift */,
 				A79D7288795438EE77C2E617 /* StudioModel+Exports.swift */,
+				687055E3D13505EAA2DC4334 /* StudioModel+Motion.swift */,
 				B0E9D4AAA23B91136203FA93 /* StudioModel+Settings.swift */,
 				C806F0F08D882BFA98E7AF2F /* StudioRunSettings.swift */,
 				C8E624BBB12FD2C174D72E0E /* SupervisorSummary.swift */,
@@ -741,6 +744,7 @@
 				F9D3C282BED4B6A5325DAFBC /* StudioModel+Commands.swift in Sources */,
 				820DF1F03A820087F588C708 /* StudioModel+Events.swift in Sources */,
 				B82D35D9B378D3674C52F511 /* StudioModel+Exports.swift in Sources */,
+				656994A43A69B8771769B106 /* StudioModel+Motion.swift in Sources */,
 				659D74823C4B94361FFB6D82 /* StudioModel+Settings.swift in Sources */,
 				A9FA54185D16DD435FED2ECD /* StudioModel.swift in Sources */,
 				B7E8869F923E0FE71F343A51 /* StudioRunSettings.swift in Sources */,

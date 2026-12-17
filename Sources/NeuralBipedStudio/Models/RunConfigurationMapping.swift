@@ -86,6 +86,15 @@ enum RunConfigurationMapping {
         c.ppo.network.criticHidden = c.ppo.network.actorHidden
         let episodeSteps = s.task.episodeSeconds / (c.simulation.timestep * Double(c.environment.controlDecimation))
         c.curriculum = CurriculumStage.locomotionDefaults(environment: c.environment, episodeSteps: episodeSteps)
+        if s.referenceStride != nil, character != "humanoid" {
+            throw BipedError(String(localized: "Stride matching needs the standard humanoid."))
+        }
+        c.environment.referenceStride = s.referenceStride
+        if s.curriculum.restoreStageBest == true {
+            for i in c.curriculum.indices where c.curriculum[i].demotion != nil {
+                c.curriculum[i].demotion?.restoreStageBest = true
+            }
+        }
         c.curriculum[0].assist = AssistSchedule(start: s.curriculum.initialAssist, end: min(0.3, s.curriculum.initialAssist))
         c.curriculum[1].assist = AssistSchedule(start: min(0.3, s.curriculum.initialAssist), end: 0)
         for i in c.curriculum.indices.dropLast() { c.curriculum[i].promotion.minimumScore = s.curriculum.promotionScore }
@@ -134,6 +143,11 @@ enum RunConfigurationMapping {
         s.optimizer.hiddenWidth = c.ppo.network.actorHidden.first ?? 256
         s.optimizer.hiddenLayers = c.ppo.network.actorHidden.count
         s.curriculum.initialAssist = c.curriculum.first?.assist.start ?? 0
+        let rules = c.curriculum.compactMap(\.demotion)
+        if !rules.isEmpty, rules.allSatisfy({ $0.restoreStageBest == true }) {
+            s.curriculum.restoreStageBest = true
+        }
+        s.referenceStride = c.environment.referenceStride
         s.curriculum.promotionScore = c.curriculum.first?.promotion.minimumScore ?? 1
         s.rewards.forwardVelocity = c.environment.rewardWeights[RewardTerm.linearVelocityTracking.rawValue] ?? 0
         s.rewards.upright = c.environment.rewardWeights[RewardTerm.uprightness.rawValue] ?? 0
@@ -214,6 +228,8 @@ enum RunConfigurationMapping {
         }
         add(String(localized: "Command")) { $0.task.command.title }
         add(String(localized: "Terrain")) { $0.task.terrain.title }
+        add(String(localized: "Recover previous stage")) { $0.curriculum.restoreStageBest == true ? String(localized: "On") : String(localized: "Off") }
+        add(String(localized: "Match reference stride")) { $0.referenceStride == nil ? String(localized: "Off") : String(localized: "On") }
         for field in SettingField.all { add(field.title) { field.format(field.get($0)) + (field.unit.isEmpty ? "" : " \(field.unit)") } }
         add(String(localized: "Adaptive learning rate")) { $0.optimizer.adaptiveLearningRate ? String(localized: "On") : String(localized: "Off") }
         add(String(localized: "Advance on competence")) { $0.curriculum.advanceOnCompetence ? String(localized: "On") : String(localized: "Off") }
