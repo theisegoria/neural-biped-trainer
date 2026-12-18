@@ -14,7 +14,7 @@ import Testing
 
         struct Shot { let name: String; let preset: StageCameraPreset; let distance: Float; let style: StageBodyStyle; let overlays: Bool }
         let shots = [
-            Shot(name: "walk-three-quarter", preset: .threeQuarter, distance: 3.4, style: .male, overlays: false),
+            Shot(name: "walk-three-quarter", preset: .threeQuarter, distance: 3.4, style: .mannequin, overlays: false),
             Shot(name: "walk-side", preset: .side, distance: 4.2, style: .male, overlays: false),
             Shot(name: "walk-female", preset: .threeQuarter, distance: 3.4, style: .female, overlays: false),
             Shot(name: "walk-analysis-overlays", preset: .threeQuarter, distance: 3.8, style: .male, overlays: true),

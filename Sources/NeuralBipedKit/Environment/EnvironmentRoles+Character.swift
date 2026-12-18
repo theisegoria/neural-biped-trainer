@@ -63,7 +63,7 @@ extension CharacterDescription {
     /// description by `MJCFBuilder`) with `CharacterRoles(character:)`. Returns nil when the character declares no
     /// mirror pairs. Throws when the reflection cannot be written as a signed permutation of the observation, which
     /// needs the mirror's lateral axis to be one of the root frame's axes.
-    public func environmentMirror(model: MuJoCoModel) throws -> EnvironmentMirror? {
+    public func environmentMirror(model: MuJoCoModel, gaitClock: Bool = false) throws -> EnvironmentMirror? {
         guard !roles.mirror.jointPairs.isEmpty else { return nil }
         let frames = CharacterGeometry.worldRotations(bodies: bodies)
         guard let rootRotation = frames[roles.up.body] else {
@@ -125,7 +125,8 @@ extension CharacterDescription {
         }
         let footMap = feet.enumerated().map { index, foot in feet.firstIndex(of: bodyPartner[foot] ?? foot) ?? index }
 
-        let layout = ObservationLayout(jointCount: jointNames.count, actionCount: actuatorJoint.count, footCount: feet.count)
+        let layout = ObservationLayout(jointCount: jointNames.count, actionCount: actuatorJoint.count,
+                                       footCount: feet.count, gaitClock: gaitClock)
         var indices = Array(0..<layout.count)
         var signs = [Float](repeating: 1, count: layout.count)
         func polar(_ field: ObservationLayout.Field) {
@@ -151,7 +152,15 @@ extension CharacterDescription {
         signs[command + 1] = -1 // lateral velocity
         signs[command + 2] = -1 // yaw rate
         let footStart = layout.range(of: .footContacts).lowerBound
-        for (i, j) in footMap.enumerated() { indices[footStart + i] = footStart + j }
+        let clock = layout.range(of: .gaitClock)
+        for (i, j) in footMap.enumerated() {
+            indices[footStart + i] = footStart + j
+            // Both phase components travel with the foot, just like its contact.
+            if !clock.isEmpty {
+                indices[clock.lowerBound + 2 * i] = clock.lowerBound + 2 * j
+                indices[clock.lowerBound + 2 * i + 1] = clock.lowerBound + 2 * j + 1
+            }
+        }
 
         guard Set(indices).count == indices.count, Set(actionMap.map(\.0)).count == actionMap.count else {
             throw BipedError("Mirror symmetry is off: the mirror pairs do not form a one-to-one map.",

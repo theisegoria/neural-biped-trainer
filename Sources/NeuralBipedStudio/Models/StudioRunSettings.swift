@@ -117,6 +117,8 @@ struct StudioRunSettings: Codable, Sendable, Equatable {
     var budget = Budget()
     /// Stores only the sampled cycle. Drafts remain portable if the original replay is moved.
     var referenceStride: ReferenceStride?
+    /// Absent on existing runs. Keep exact timing settings on imported native runs.
+    var gaitClock: BipedEnvironmentConfiguration.GaitClock?
     var seed: UInt64 = 1
 
     /// The samples gathered per update.

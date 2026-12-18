@@ -18,11 +18,20 @@ public struct PolicyManifest: Codable, Sendable, Equatable {
         }
     }
 
+    /// A clocked policy needs its phase timing, control rate and action mapping even after
+    /// it leaves the run directory. The character name on a mesh can differ from its registry key.
+    public struct ClockEvaluation: Codable, Sendable, Equatable {
+        public let builtIn: String?
+        public let simulation: SimulationOptions
+        public let environment: BipedEnvironmentConfiguration
+    }
+
     public var schema: String = PolicyManifest.currentSchema
     public var kitVersion: String
     public var observationCount: Int
     public var actionCount: Int
     public var observationLayout: [ObservationSegment]
+    public internal(set) var clockEvaluation: ClockEvaluation?
     /// One name per action dimension (the joint or actuator it drives).
     public var actionNames: [String]
     public var characterName: String
@@ -53,7 +62,7 @@ public struct PolicyManifest: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case schema, kitVersion, observationCount, actionCount, observationLayout, actionNames, characterName,
-             characterHash, provenance, coreMLPrecision, coreMLBatch, graph
+             characterHash, provenance, coreMLPrecision, coreMLBatch, graph, clockEvaluation
     }
 
     public init(from decoder: any Decoder) throws {
@@ -66,6 +75,7 @@ public struct PolicyManifest: Codable, Sendable, Equatable {
         observationCount = try c.decode(Int.self, forKey: .observationCount)
         actionCount = try c.decode(Int.self, forKey: .actionCount)
         observationLayout = try c.decode([ObservationSegment].self, forKey: .observationLayout)
+        clockEvaluation = try c.decodeIfPresent(ClockEvaluation.self, forKey: .clockEvaluation)
         actionNames = try c.decode([String].self, forKey: .actionNames)
         characterName = try c.decode(String.self, forKey: .characterName)
         characterHash = try c.decode(String.self, forKey: .characterHash)
@@ -87,13 +97,25 @@ public struct PolicyManifest: Codable, Sendable, Equatable {
         }
         var covered = [Bool](repeating: false, count: observationCount)
         for s in observationLayout {
-            guard s.count > 0, s.start >= 0, s.start + s.count <= observationCount else {
-                throw BipedError("Observation segment \"\(s.name)\" [\(s.start), \(s.start + s.count)) lies outside the "
+            guard s.count > 0, s.start >= 0, s.count <= observationCount - s.start else {
+                throw BipedError("Observation segment \"\(s.name)\" at \(s.start) with \(s.count) entries lies outside the "
                                  + "\(observationCount)-value observation.")
             }
             for i in s.start..<(s.start + s.count) {
                 guard !covered[i] else { throw BipedError("Observation segment \"\(s.name)\" overlaps another at index \(i).") }
                 covered[i] = true
+            }
+        }
+        if let clockEvaluation {
+            let environment = clockEvaluation.environment
+            try environment.validate()
+            let contacts = observationLayout.filter { $0.name == ObservationLayout.Field.footContacts.rawValue }
+            let phases = observationLayout.filter { $0.name == ObservationLayout.Field.gaitClock.rawValue }
+            guard environment.gaitClock != nil, environment.assistStrength == 0, environment.referenceStride == nil,
+                  contacts.count == 1, phases.count == 1, phases[0].count == 2 * contacts[0].count,
+                  phases[0].start == contacts[0].start + contacts[0].count,
+                  phases[0].start + phases[0].count == observationCount else {
+                throw BipedError("The gait clock settings and policy observation layout disagree.")
             }
         }
     }

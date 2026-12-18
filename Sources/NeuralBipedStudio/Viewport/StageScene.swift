@@ -46,7 +46,7 @@ final class StageScene {
     /// first frame must already show it.
     var buildsSkinSynchronously = false
     /// Which body a human-shaped character is drawn with. Changing it rebuilds the skin at the next pose.
-    var bodyStyle: StageBodyStyle = .male {
+    var bodyStyle: StageBodyStyle = .mannequin {
         didSet {
             guard bodyStyle != oldValue else { return }
             dropSkin()

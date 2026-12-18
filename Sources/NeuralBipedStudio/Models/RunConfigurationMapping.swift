@@ -37,7 +37,7 @@ enum RunConfigurationMapping {
         var c = try RunConfiguration.defaults(character: .builtIn(name: character, options: [:]),
                                               environmentCount: s.budget.environmentCount,
                                               threadCount: threadCount ?? HardwarePreset.load(from: presetURL)?.threadCount ?? ProcessorInfo.performanceCoreCount,
-                                              seed: s.seed)
+                                              seed: s.seed, gaitClock: s.gaitClock)
         c.budget.maximumSamples = s.budget.totalSteps
         c.budget.maximumMinutes = s.budget.timeLimitHours > 0 ? s.budget.timeLimitHours * 60 : nil
         c.budget.stopOnPass = s.budget.stopOnPass
@@ -148,6 +148,7 @@ enum RunConfigurationMapping {
             s.curriculum.restoreStageBest = true
         }
         s.referenceStride = c.environment.referenceStride
+        s.gaitClock = c.environment.gaitClock
         s.curriculum.promotionScore = c.curriculum.first?.promotion.minimumScore ?? 1
         s.rewards.forwardVelocity = c.environment.rewardWeights[RewardTerm.linearVelocityTracking.rawValue] ?? 0
         s.rewards.upright = c.environment.rewardWeights[RewardTerm.uprightness.rawValue] ?? 0
@@ -230,6 +231,7 @@ enum RunConfigurationMapping {
         add(String(localized: "Terrain")) { $0.task.terrain.title }
         add(String(localized: "Recover previous stage")) { $0.curriculum.restoreStageBest == true ? String(localized: "On") : String(localized: "Off") }
         add(String(localized: "Match reference stride")) { $0.referenceStride == nil ? String(localized: "Off") : String(localized: "On") }
+        add(String(localized: "Gait clock")) { $0.gaitClock == nil ? String(localized: "Off") : String(localized: "On") }
         for field in SettingField.all { add(field.title) { field.format(field.get($0)) + (field.unit.isEmpty ? "" : " \(field.unit)") } }
         add(String(localized: "Adaptive learning rate")) { $0.optimizer.adaptiveLearningRate ? String(localized: "On") : String(localized: "Off") }
         add(String(localized: "Advance on competence")) { $0.curriculum.advanceOnCompetence ? String(localized: "On") : String(localized: "Off") }

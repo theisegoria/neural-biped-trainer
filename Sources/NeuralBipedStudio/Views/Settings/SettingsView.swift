@@ -159,7 +159,7 @@ private struct ViewportSettings: View {
                     ForEach(StageBodyStyle.allCases) { Text($0.title).tag($0) }
                 }
             } footer: {
-                Text("How a human-shaped character is drawn. Male and female are modelled bodies fitted to the character's skeleton; characters of other shapes always get a body generated from their collision shapes.")
+                Text("Studio mannequin marks the left side in orange and the right in blue. A body style changes only the display. Other skeletons use their collision shapes.")
             }
         }
         .formStyle(.grouped)

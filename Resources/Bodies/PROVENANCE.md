@@ -49,3 +49,21 @@ The file layout is described in `Sources/NeuralBipedStudio/Viewport/StageBodyMes
 |---|---|
 | `male.nbsbody` | `0dee9da7075d679a6db3b6eb34a8220e9d4ef54a405fbd26f3d43ec1ef9b8840` |
 | `female.nbsbody` | `81cfc73808afea1e91090865b9146093f43d557a7e7559e99148d19edd8a473e` |
+
+## Articulated studio mannequin
+
+`Scripts/build-mannequin.py` reads the joint endpoints from the CC0 male rig above. It builds
+the shell, visor, collars, pivots, hands and boots from scratch. The 17,370 vertices form
+34,232 triangles on 18 rigid links. The generator checks for open edges, inconsistent winding,
+degenerate triangles and faces crossing link or material boundaries. These meshes affect the
+viewport only. Training and contact tests use the original physics bodies.
+
+Run `python3 Scripts/build-mannequin.py Resources/Bodies` from the repository root to regenerate
+both files. The native app ships with them and requires no Python. The mannequin's
+`NBSCOAT1` file contains a 32-bit little-endian vertex count after the eight-byte magic, followed
+by two bytes per vertex for finish and shading. The human shading bake above does not produce it.
+
+| File | SHA-256 |
+|---|---|
+| `mannequin.nbsbody` | `44a8325d6f379cbe3739179077271f0a44182487b7281aadb2d7463013635d42` |
+| `mannequin.nbsshade` | `3cc047fd90870c8c37039b4d13ca5f5f03e620af4ff3648e124f1ad5946b0e76` |

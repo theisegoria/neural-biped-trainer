@@ -64,13 +64,37 @@ Neural Biped Studio shows projects and their runs in a sidebar, the character on
 the run's setup, training charts and run health, evaluation results and export. Runs can be queued. The app starts
 and controls training through the `neural-biped` helper, so a run keeps going if the app is closed.
 
-The default humanoid uses Blender Studio’s male Human Base Mesh in matte gray on a metered studio floor. Settings also offers the female mesh and a procedural body for other character shapes. The fixed lights cast a body shadow,
-and a soft shadow under each foot follows the height and orientation of its collision shape. Live views and
-recordings use the same simulated joints, Metal skinning shader and camera. The optional overlays show foot
-contacts, center of mass, and commanded and measured movement.
+The default **Studio mannequin** marks the character’s left side in orange and right side in blue.
+**Settings → Viewport → Body** also offers Blender Studio’s male and female meshes and a procedural
+mannequin. Studio remembers your choice. Body styles affect only the display. Other skeletons use their
+collision shapes.
 
-To see the app with data in every state without training anything, write a demo library and open that folder as the
-app's library:
+Fixed lights cast a body shadow on the metered floor. Soft shadows follow the height and orientation
+of each foot collider. Live views and recordings share the Metal skinning shader and camera. The stage
+overlays show foot contacts, center of mass, and commanded and measured movement.
+
+### Review a motion and create a training draft
+
+1. Export **Biped reference motion** in Neural Motion Studio. Choose **File → Import Motion Reference…**
+   (⇧⌘I) in Neural Biped Studio and open the `.nbref` file. Studio copies it into a new project.
+2. In **Setup**, scrub the left and right foot contacts. **Show stride start** jumps to the highlighted
+   cycle. If you see **Replay only**, check for a moving left–right–left contact cycle within one take.
+3. Choose **Create stride draft** to make a separate, editable humanoid run. Its `run.json` stores
+   16 hip and knee samples, so you can move the draft without the recording. Review the settings
+   before choosing **Train**. The original replay stays read-only.
+
+**Replay follows recorded poses.** To check whether the policy can walk or turn on its own, use
+**Evaluate** on a trained checkpoint. Evaluation removes the stride guide and balance assistance.
+See the [unassisted results](docs/BASELINE.md) for the measured limits.
+
+The optional **Gait clock** in **Setup** works with or without a reference stride. It adds two phase
+inputs per foot (130 inputs instead of 126 on the humanoid). The clock follows commanded speed.
+Mirroring exchanges left and right phase inputs along with the foot contacts. Evaluation retains
+the clock, and exported bundles carry its settings for use away from the original run.
+
+### Demo library
+
+To explore the app without training, generate a demo library and open that folder in Studio.
 
 ```bash
 swift run neural-biped demo --out ~/NeuralBipedDemo --library
@@ -118,11 +142,11 @@ A run folder holds `run.json` (settings), `status.json`, `metrics.jsonl`, `inter
 
 ### Replay a Neural Motion take
 
-Export **Biped reference motion** in Neural Motion Studio. The command-line equivalent is
-`neural-motion biped Examples/Sample.nmotionproject --out Switchback.nbref`.
-Use the resulting file with an existing Studio library and a new replay folder.
+For the same [reference workflow](#review-a-motion-and-create-a-training-draft) from the command line,
+export a take and import it into a new replay folder in an existing Studio library.
 
 ```sh
+neural-motion biped Examples/Sample.nmotionproject --out Switchback.nbref
 neural-biped reference Switchback.nbref --out Library/Switchback
 ```
 
@@ -197,6 +221,6 @@ docs/ROADMAP.md             the plan, decisions and measurements
 
 ## Acknowledgements
 
-Physics by [MuJoCo](https://github.com/google-deepmind/mujoco) (Apache License 2.0); see [NOTICE](NOTICE). The
-human bodies on the stage come from the [Blender Studio](https://studio.blender.org)'s Human Base Meshes bundle (CC0).
+Physics by [MuJoCo](https://github.com/google-deepmind/mujoco) (Apache License 2.0). See [NOTICE](NOTICE). The
+optional male and female bodies come from [Blender Studio](https://studio.blender.org)’s Human Base Meshes bundle (CC0).
 The interface sounds were generated with ElevenLabs.

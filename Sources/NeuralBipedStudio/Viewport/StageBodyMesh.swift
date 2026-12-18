@@ -4,6 +4,8 @@ import simd
 
 /// Which body the stage draws for a human-shaped character.
 enum StageBodyStyle: String, CaseIterable, Identifiable, Sendable {
+    /// Rigid, articulated panels on the same 18 links as the modelled bodies.
+    case mannequin
     /// A modelled human body (see `Resources/Bodies/PROVENANCE.md`), fitted to the character's skeleton.
     case male, female
     /// The body the app generates from the character's collision shapes.
@@ -13,6 +15,7 @@ enum StageBodyStyle: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
+        case .mannequin: String(localized: "Studio mannequin")
         case .male: "Blender Studio · Male"
         case .female: "Blender Studio · Female"
         case .generated: "Neutral mannequin"
@@ -86,6 +89,7 @@ struct StageBodyAsset: Sendable {
     /// `prepareShading()`, empty until then.
     var eyes: [Eye] = []
     var openness: [Float] = []
+    var coatings: [SIMD2<Float>] = []
 
     func head(_ b: Bone) -> SIMD3<Float> { heads[b.rawValue] }
     func tail(_ b: Bone) -> SIMD3<Float> { tails[b.rawValue] }
@@ -159,7 +163,13 @@ struct StageBodyAsset: Sendable {
         if let hit = cache.withLock({ $0[style] }) { return hit }
         guard let url = bundledDirectory?.appendingPathComponent("\(style.rawValue).nbsbody"),
               let data = try? Data(contentsOf: url), var asset = StageBodyAsset(data: data) else { return nil }
-        asset.prepareShading(baked: try? Data(contentsOf: url.deletingPathExtension().appendingPathExtension("nbsshade")))
+        let baked = try? Data(contentsOf: url.deletingPathExtension().appendingPathExtension("nbsshade"))
+        if style == .mannequin {
+            guard let baked, let coatings = StageSkinShading.coatings(baked, count: asset.positions.count) else { return nil }
+            asset.coatings = coatings
+        } else {
+            asset.prepareShading(baked: baked)
+        }
         cache.withLock { $0[style] = asset }
         return asset
     }
@@ -433,7 +443,9 @@ enum StageBodyFit {
         // Shading: openness on the body; on an eyeball, the angle from straight ahead, and a normal straight out
         // from its centre.
         var shade = [SIMD2<Float>](repeating: StageSkinShading.open, count: count)
-        if asset.openness.count == count {
+        if asset.coatings.count == count {
+            shade = asset.coatings
+        } else if asset.openness.count == count {
             for i in 0..<count { shade[i] = SIMD2(asset.openness[i] * firmness[i], StageSkinShading.skinRow) }
             for eye in asset.eyes {
                 guard let first = eye.vertices.first, let map = maps[Int(asset.bones[first * slots])] else { continue }

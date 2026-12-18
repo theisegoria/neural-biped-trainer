@@ -40,12 +40,20 @@ import simd
         #expect(StageBodyAsset(data: Data("NBSBODY1".utf8) + Data(count: 16)) == nil)
     }
 
-    @Test(arguments: ["humanoid", "humanoid-realistic", "humanoid-minimal", "humanoid-fingered", "humanoid-heavy"])
-    func fitsTheBuiltInCharacters(name: String) throws {
+    @Test(arguments: ["humanoid", "humanoid-realistic", "humanoid-minimal", "humanoid-fingered", "humanoid-heavy"],
+          [StageBodyStyle.male, .mannequin])
+    func fitsTheBuiltInCharacters(name: String, style: StageBodyStyle) throws {
         let (plan, pose) = try Self.standing(name)
         let skeleton = try #require(StageSkeleton(plan: plan, pose: pose), "\(name): no skeleton")
-        let asset = try #require(StageBodyAsset.bundled(.male))
+        let asset = try #require(StageBodyAsset.bundled(style))
         let skin = try #require(StageBodyFit.skin(asset: asset, plan: plan, skeleton: skeleton), "\(name): no fit")
+        if style == .mannequin {
+            #expect(skin.shade == asset.coatings)
+            #expect(asset.coatings.count == skin.vertexCount)
+            #expect(Set(asset.coatings.map(\.y)).count == 7)
+            #expect(asset.weights.allSatisfy { $0 == 0 || $0 == 1 })
+            #expect(StageSkinShading.coatings(Data(count: 12), count: 2) == nil)
+        }
         // Posed as the character stands, the body is as tall as the character and stands on its soles.
         var buffer = [Float](repeating: 0, count: skin.vertexCount * 6)
         buffer.withUnsafeMutableBytes { skin.write(pose: pose, origin: .zero, into: $0) }

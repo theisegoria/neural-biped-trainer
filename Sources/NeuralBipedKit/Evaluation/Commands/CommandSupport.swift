@@ -146,16 +146,14 @@ enum CommandHelpers {
         let input = try args.value("run") ?? args.required("policy", "checkpoint, bundle or run folder")
         let inputURL = url(input)
         var run: URL?
-        var configuration: RunConfiguration?
         for folder in [inputURL, inputURL.deletingLastPathComponent(), inputURL.deletingLastPathComponent().deletingLastPathComponent()] {
             let config = RunLayout.url(RunLayout.configuration, in: folder)
             if FileManager.default.fileExists(atPath: config.path) {
-                configuration = try RunConfiguration.read(from: config)
                 run = folder
                 break
             }
         }
-        if args.value("run") != nil && configuration == nil {
+        if args.value("run") != nil && run == nil {
             throw BipedError("The run has no run.json configuration: \(inputURL.path).")
         }
         var policyURL = inputURL
@@ -166,8 +164,34 @@ enum CommandHelpers {
             policyURL = try CheckpointStore(run: run, healthyWindow: 0).selectedURL(stem: selection)
         }
         let loaded = try PolicyLoader.load(policyURL, prefix: args.value("prefix"))
-        let environment = try args.value("environment").map { try self.environment($0, policyURL: nil) }
-            ?? configuration?.environment ?? self.environment(nil, policyURL: inputURL)
+        let override = try args.value("environment").map { try self.environment($0, policyURL: nil) }
+        // A copied bundle or .nbpolicy may sit inside a different run. Never take that
+        // run's physics, or publish manual assessments into its evaluations folder.
+        if args.value("run") == nil, loaded.source == .bundle || loaded.source == .policyArchive,
+           let manifest = loaded.manifest, let clock = manifest.clockEvaluation {
+            try manifest.check(against: loaded.policy)
+            let environment = override ?? clock.environment
+            let description: CharacterDescription
+            if let selected = args.value("character") {
+                let chosen = try EvaluationCharacters.resolve(selected, environment: environment)
+                if try NeuralBipedCommands.characterHash(chosen.description) != manifest.characterHash {
+                    return (loaded, chosen, manifest.provenance["evaluationSuite"], nil)
+                }
+                description = chosen.description
+            } else {
+                guard let key = clock.builtIn, let entry = CharacterRegistry.named(key),
+                      let builtIn = try? entry.make([:]),
+                      try NeuralBipedCommands.characterHash(builtIn) == manifest.characterHash else {
+                    throw BipedError("The original character is unavailable.",
+                                     recovery: "Supply the trained character with --character <name or file>.")
+                }
+                description = builtIn
+            }
+            let character = try EvaluationCharacter(description, simulation: clock.simulation, environment: environment)
+            return (loaded, character, manifest.provenance["evaluationSuite"], nil)
+        }
+        let configuration = try run.map { try RunConfiguration.read(from: RunLayout.url(RunLayout.configuration, in: $0)) }
+        let environment = try override ?? configuration?.environment ?? self.environment(nil, policyURL: inputURL)
         let character: EvaluationCharacter
         if let configuration, args.value("character") == nil {
             character = try EvaluationCharacter(configuration.character.load(relativeTo: run),

@@ -66,6 +66,7 @@
 		96672207DBE88261BC1936E3 /* Bodies in Resources */ = {isa = PBXBuildFile; fileRef = 2FF530CF72B5A67E85251336 /* Bodies */; };
 		9990CE5826A089CEAD6599C2 /* StageBodyMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BB99F7F35DA5281582574B0 /* StageBodyMesh.swift */; };
 		A57CD53473F84A5A2FD15FE1 /* StageRealityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C9C41B8ACC205F08DC3928 /* StageRealityView.swift */; };
+		A58856CA126B07CCDF79B06D /* MotionReferencePane.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0D5FA2BA36AB052D1DFB24 /* MotionReferencePane.swift */; };
 		A8FE588518F2C8865490DE78 /* TrainingTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5301947E327442E5BAF3EFB /* TrainingTab.swift */; };
 		A9FA54185D16DD435FED2ECD /* StudioModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AB5E0DCF5D8AC987919A950 /* StudioModel.swift */; };
 		AD82E51D911D630CC6E78141 /* StageSkin.metal in Sources */ = {isa = PBXBuildFile; fileRef = 27B0F2C5141066FC9F6325BD /* StageSkin.metal */; };
@@ -194,6 +195,7 @@
 		A318FE0EC8E64003951DECF2 /* NumericSettingRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NumericSettingRow.swift; sourceTree = "<group>"; };
 		A76C1BF67BC24A8117EF0252 /* SettingField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingField.swift; sourceTree = "<group>"; };
 		A79D7288795438EE77C2E617 /* StudioModel+Exports.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioModel+Exports.swift"; sourceTree = "<group>"; };
+		AA0D5FA2BA36AB052D1DFB24 /* MotionReferencePane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionReferencePane.swift; sourceTree = "<group>"; };
 		AE25E0A919EAABC564472FEA /* AppSounds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSounds.swift; sourceTree = "<group>"; };
 		AE9026700FB09559305F1C92 /* NeuralBipedStudioUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeuralBipedStudioUITests.swift; sourceTree = "<group>"; };
 		B0E9D4AAA23B91136203FA93 /* StudioModel+Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioModel+Settings.swift"; sourceTree = "<group>"; };
@@ -435,6 +437,7 @@
 				C1BB197929436F86C35B2D63 /* EvaluationTab.swift */,
 				1BF4F93A94DE7AD79009B390 /* ExportTab.swift */,
 				F6BA4A04233A876795924869 /* InspectorView.swift */,
+				AA0D5FA2BA36AB052D1DFB24 /* MotionReferencePane.swift */,
 				A318FE0EC8E64003951DECF2 /* NumericSettingRow.swift */,
 				E1FFC7B9B555EDE6E494C55F /* RunHealthSection.swift */,
 				05FC82E2C3ED5AE2A0B7B6B3 /* SetupTab.swift */,
@@ -690,6 +693,7 @@
 				B00A4D23194D277DAC47C2D8 /* InspectorView.swift in Sources */,
 				5F3C390EE657532611B2F56C /* LibraryScanner.swift in Sources */,
 				7C11E4A8C36809004167FA73 /* LineTail.swift in Sources */,
+				A58856CA126B07CCDF79B06D /* MotionReferencePane.swift in Sources */,
 				8EB6ADDAE1B75B9B6AA5DE7D /* NeuralBipedStudioApp.swift in Sources */,
 				F5D7222119727D8D729FC36C /* Notifier.swift in Sources */,
 				4B86A3057A50303C410D142E /* NumericSettingRow.swift in Sources */,

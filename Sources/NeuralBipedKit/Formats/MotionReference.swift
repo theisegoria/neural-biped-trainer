@@ -75,6 +75,8 @@ public enum ReferencePlayback {
         public let cuts: [Int]
         public let distanceMetres: Double
         public let stride: ReferenceStride?
+        /// Zero-based source frames used by the optional training objective.
+        public let strideFrames: Range<Int>?
         public let strideIssue: String?
         public var duration: Double { Double(contacts.count) / Double(fps) }
 
@@ -93,9 +95,11 @@ public enum ReferencePlayback {
             distanceMetres = metres
             do {
                 stride = try ReferenceStride(motion: ref)
+                strideFrames = ReferenceStride.firstCycle(in: ref)
                 strideIssue = nil
             } catch {
                 stride = nil
+                strideFrames = nil
                 strideIssue = error.localizedDescription
             }
         }
@@ -182,23 +186,25 @@ public struct ReferenceStride: Codable, Sendable, Equatable {
         try self.init(motion:ref)
     }
 
-    init(motion ref: MotionReference) throws {
-        try ref.validate()
-        var start = 0, cycle: Range<Int>?
+    fileprivate static func firstCycle(in ref: MotionReference) -> Range<Int>? {
+        var start = 0
         for end in ref.clipEndExclusive {
             var previous: Int?
             for i in (start+1)..<end where ref.contacts[i] & 1 != 0 && ref.contacts[i-1] & 1 == 0 {
                 if let old = previous, (18...150).contains(i-old),
                    ref.contacts[old..<i].contains(where:{ $0 & 2 != 0 }) {
-                    cycle = old..<i
-                    break
+                    return old..<i
                 }
                 previous = i
             }
-            if cycle != nil { break }
             start = end
         }
-        guard let cycle, let left = ref.chains["leftLeg"], let right = ref.chains["rightLeg"] else {
+        return nil
+    }
+
+    init(motion ref: MotionReference) throws {
+        try ref.validate()
+        guard let cycle = Self.firstCycle(in: ref), let left = ref.chains["leftLeg"], let right = ref.chains["rightLeg"] else {
             throw BipedError("Reference needs one complete left–right–left walking cycle within a single take.")
         }
         func angles(at i: Int) -> SIMD4<Double> {

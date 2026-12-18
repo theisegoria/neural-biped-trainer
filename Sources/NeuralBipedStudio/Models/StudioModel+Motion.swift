@@ -38,7 +38,7 @@ enum MotionLibrary {
         let project = replay.deletingLastPathComponent()
         let root = LibraryScanner.canonical(library)
         let owner = LibraryScanner.canonical(project)
-        guard owner == root || LibraryScanner.canonical(owner.deletingLastPathComponent()) == root,
+        guard owner.path == root.path || LibraryScanner.canonical(owner.deletingLastPathComponent()).path == root.path,
               TrainingRun.isReferencePlayback(in: replay),
               try ReferenceStride(from: replay.appendingPathComponent("reference.nbref")) == stride else {
             throw BipedError(String(localized: "Select the reference again before creating a draft."))

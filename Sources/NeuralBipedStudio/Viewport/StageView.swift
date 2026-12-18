@@ -45,7 +45,7 @@ import SwiftUI
     /// Dots along the root's recent path.
     var showsTrail = true
     /// The body a human-shaped character is drawn with.
-    var bodyStyle: StageBodyStyle = .male
+    var bodyStyle: StageBodyStyle = .mannequin
     /// A small key naming the overlays that are on.
     var showsLegend = true
     /// Interpolate between frames to display rate; off shows each frame as it arrives.

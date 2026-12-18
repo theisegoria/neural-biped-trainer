@@ -84,7 +84,7 @@ import Observation
 
     /// The body a human-shaped character is drawn with on the stage.
     var bodyStyle: StageBodyStyle {
-        get { access(keyPath: \.bodyStyle); return defaults.string(forKey: Key.bodyStyle).flatMap(StageBodyStyle.init(rawValue:)) ?? .male }
+        get { access(keyPath: \.bodyStyle); return defaults.string(forKey: Key.bodyStyle).flatMap(StageBodyStyle.init(rawValue:)) ?? .mannequin }
         set { withMutation(keyPath: \.bodyStyle) { defaults.set(newValue.rawValue, forKey: Key.bodyStyle) } }
     }
 

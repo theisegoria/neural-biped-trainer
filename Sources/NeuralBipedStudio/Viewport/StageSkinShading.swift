@@ -42,8 +42,40 @@ enum StageSkinShading {
     /// Angles on the eyeball, in degrees from the line of sight.
     static let pupilAngle: Float = 10, irisAngle: Float = 33
 
+    // Two lookup rows per finish, below the clay and eye bands. No material
+    // boundary crosses a triangle. The other coordinate carries edge shading.
+    private static let finishes: [(color: SIMD3<Float>, roughness: Float, specular: Float)] = [
+        (SIMD3(0.80, 0.83, 0.85), 0.34, 0.40), // satin shell
+        (SIMD3(0.028, 0.038, 0.052), 0.67, 0.22), // flex joints
+        (SIMD3(0.27, 0.33, 0.39), 0.29, 0.56), // bearings
+        (SIMD3(0.008, 0.019, 0.031), 0.16, 0.64), // visor
+        (SIMD3(1, 0.182, 0.025), 0.39, 0.36), // left
+        (SIMD3(0.015, 0.52, 0.81), 0.36, 0.39), // right
+        (SIMD3(0.098, 0.13, 0.165), 0.44, 0.38) // trim
+    ]
+
+    static func coatings(_ data: Data, count: Int) -> [SIMD2<Float>]? {
+        guard (1...65_536).contains(count), data.count == 12 + 2 * count,
+              data.prefix(8).elementsEqual("NBSCOAT1".utf8),
+              data.withUnsafeBytes({ Int(UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: 8, as: UInt32.self))) }) == count
+        else { return nil }
+        var result = [SIMD2<Float>]()
+        result.reserveCapacity(count)
+        for offset in stride(from: data.startIndex + 12, to: data.endIndex, by: 2) {
+            let id = Int(data[offset])
+            guard finishes.indices.contains(id) else { return nil }
+            result.append(SIMD2(Float(data[offset + 1]) / 255, (Float(id) + 0.5) / 32))
+        }
+        return result
+    }
+
     static func sample(u: Float, v: Float) -> Sample {
         func smooth(_ a: Float, _ b: Float, _ x: Float) -> Float { StageGeometry.smoothstep(a, b, x) }
+        if v >= 0 && v < Float(finishes.count) / 32 {
+            let finish = finishes[Int(v * 32)]
+            return Sample(color: finish.color * (0.3 + 0.7 * u), roughness: finish.roughness,
+                          specular: finish.specular * u, occlusion: 0.4 + 0.6 * u)
+        }
         if v < 0.5 {
             // Clay. Creases go darker and a little warmer, and lose their highlight: a vertex normal in a fold can
             // face away from the viewer, where the reflection term would otherwise flare white.
@@ -79,7 +111,7 @@ enum StageSkinShading {
                 for c in 0..<3 { roughness[o + c] = byte(s.roughness); specular[o + c] = byte(s.specular); occlusion[o + c] = byte(s.occlusion) }
             }
         }
-        func texture(_ pixels: [UInt8], _ semantic: TextureResource.Semantic) -> TextureResource? {
+        @MainActor func texture(_ pixels: [UInt8], _ semantic: TextureResource.Semantic) -> TextureResource? {
             guard let image = StageGeometry.image(pixels, width: width, height: height, alpha: false) else { return nil }
             return try? TextureResource(image: image, options: .init(semantic: semantic, mipmapsMode: .none))
         }
@@ -175,7 +207,7 @@ enum StageOcclusion {
                     members.withUnsafeBufferPointer { M in
                         starts.withUnsafeBufferPointer { S in
                             nonisolated(unsafe) let P = P, I = I, M = M, S = S
-                            DispatchQueue.concurrentPerform(iterations: chunks) { k in
+                            DispatchQueue.concurrentPerform(iterations: chunks) { [normals, directions, lo] k in
                                 for i in (k * chunk)..<min(count, (k + 1) * chunk) {
                                     let length = simd_length(normals[i])
                                     guard length > 0 else { continue }

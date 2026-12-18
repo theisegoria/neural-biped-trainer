@@ -64,7 +64,7 @@ extension BipedVectorEnvironment: AssistControllable, FrameProviding, Instabilit
 }
 
 /// Biped locomotion on a character description: MJCF from `MJCFBuilder`, roles and mirror maps from
-/// `CharacterRoles(character:)` and `CharacterDescription.environmentMirror(model:)`, environments from
+/// `CharacterRoles(character:)` and `CharacterDescription.environmentMirror(model:gaitClock:)`, environments from
 /// `BipedVectorEnvironment`.
 public struct BipedTrainingTask: TrainingTask {
     public let character: CharacterDescription
@@ -82,22 +82,25 @@ public struct BipedTrainingTask: TrainingTask {
 
     /// Loads the configuration's character.
     public init(configuration: RunConfiguration, relativeTo folder: URL?) throws {
-        try self.init(character: configuration.character.load(relativeTo: folder), simulation: configuration.environment.world(configuration.simulation))
+        try self.init(character: configuration.character.load(relativeTo: folder),
+                      simulation: configuration.environment.world(configuration.simulation),
+                      environment: configuration.environment)
     }
 
-    public init(character: CharacterDescription, simulation: SimulationOptions) throws {
+    public init(character: CharacterDescription, simulation: SimulationOptions,
+                environment: BipedEnvironmentConfiguration = .init()) throws {
         self.character = character
         self.simulation = simulation
         xml = try MJCFBuilder(options: simulation).build(character)
         roles = try CharacterRoles(character: character)
         let model = try MuJoCoModel(xml: xml)
-        let settings = try EnvironmentSettings(model: model, roles: roles, configuration: BipedEnvironmentConfiguration())
+        let settings = try EnvironmentSettings(model: model, roles: roles, configuration: environment)
         observationCount = settings.layout.count
         actionCount = settings.topology.actuatedJoints.count
         var notes: [String] = []
         var derived: MirrorSymmetry?
         do {
-            if let result = try character.environmentMirror(model: model) {
+            if let result = try character.environmentMirror(model: model, gaitClock: environment.gaitClock != nil) {
                 derived = result.symmetry
                 if !result.approximateJoints.isEmpty {
                     notes.append("Mirrored observations are approximate for \(result.approximateJoints.count) joints whose "

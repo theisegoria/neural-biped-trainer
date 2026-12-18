@@ -6,7 +6,9 @@ struct SetupTab: View {
     @Environment(StudioModel.self) private var studio
 
     var body: some View {
-        if let editable = studio.editable {
+        if let run = studio.currentRun, run.state == .reference {
+            MotionReferencePane(replay: run.url).id(run.id)
+        } else if let editable = studio.editable {
             SetupForm(editable: editable)
         } else {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -41,8 +43,24 @@ private struct SetupForm: View {
                     ForEach(StudioRunSettings.TaskSettings.Terrain.allCases) { Text($0.title).tag($0) }
                 }
                 rows(.task, s, issues, canEdit, hide: hiddenTaskFields(s))
+                Toggle("Gait clock", isOn: Binding(
+                    get: { s.gaitClock != nil },
+                    set: { enabled in studio.updateSettings { $0.gaitClock = enabled ? .init() : nil } }
+                ))
+                .help("Give the policy two phase inputs per foot. The clock follows the commanded speed.")
             }
             .disabled(!canEdit)
+            if s.referenceStride != nil {
+                Section("Reference stride") {
+                    Label("Hip and knee matching active", systemImage: "figure.walk.motion")
+                    Text("The training reward uses 16 poses from one stride. Evaluation always runs without this guide.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if canEdit {
+                        Button("Remove stride matching") { studio.updateSettings { $0.referenceStride = nil } }
+                    }
+                }
+            }
             Section {
                 rows(.rewards, s, issues, canEdit)
             } header: {
@@ -51,10 +69,19 @@ private struct SetupForm: View {
                 Text("Weights multiply each term's value before they are summed into the reward.")
             }
             Section(SettingField.Section.curriculum.title) {
-                Toggle("Advance on competence", isOn: binding(\.curriculum.advanceOnCompetence))
-                    .disabled(!canEdit)
-                    .help(String(localized: "Withdraw the balance assist as evaluation shows the policy can do without it"))
-                rows(.curriculum, s, issues, canEdit, hide: s.curriculum.advanceOnCompetence ? [] : ["curriculum.promotionScore"])
+                if !s.curriculum.advanceOnCompetence {
+                    Button("Enable required competence checks") {
+                        studio.updateSettings { $0.curriculum.advanceOnCompetence = true }
+                    }.disabled(!canEdit)
+                }
+                Toggle("Recover previous stage", isOn: Binding(
+                    get: { s.curriculum.restoreStageBest == true },
+                    set: { enabled in studio.updateSettings { $0.curriculum.restoreStageBest = enabled ? true : nil } }
+                ))
+                .disabled(!canEdit)
+                Text("After a setback, restore the earlier stage’s best evaluated policy if available. Time and samples already spent still count.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                rows(.curriculum, s, issues, canEdit)
             }
             Section(SettingField.Section.randomization.title) { rows(.randomization, s, issues, canEdit) }
             Section(SettingField.Section.optimizer.title) {

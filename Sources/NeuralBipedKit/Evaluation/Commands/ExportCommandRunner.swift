@@ -152,10 +152,21 @@ extension NeuralBipedCommands {
         if let update = loaded.checkpointUpdate { provenance["checkpointUpdate"] = String(update) }
         if let digest = loaded.checkpointSHA256 { provenance["checkpointSHA256"] = digest }
         provenance["evaluationSuite"] = EvaluationSuite.locomotionName
-        return PolicyManifest(observationCount: loaded.policy.observationCount, actionCount: loaded.policy.actionCount,
-                              observationLayout: segments, actionNames: character.description.actuators.map(\.name),
-                              characterName: character.name, characterHash: try characterHash(character.description),
-                              provenance: provenance, coreMLPrecision: precision, coreMLBatch: batch)
+        var manifest = PolicyManifest(observationCount: loaded.policy.observationCount, actionCount: loaded.policy.actionCount,
+                                      observationLayout: segments, actionNames: character.description.actuators.map(\.name),
+                                      characterName: character.name, characterHash: try characterHash(character.description),
+                                      provenance: provenance, coreMLPrecision: precision, coreMLBatch: batch)
+        if character.environment.gaitClock != nil {
+            let builtIn = CharacterRegistry.builtIns.first { (try? $0.make([:])) == character.description }
+            // Keep trained noise levels for robustness scenarios. The evaluator switches them
+            // off for nominal scenarios. Neither the imported stride nor an assist travels.
+            var environment = character.environment
+            environment.referenceStride = nil
+            environment.assistStrength = 0
+            manifest.clockEvaluation = .init(builtIn: builtIn?.name, simulation: character.simulation,
+                                             environment: environment)
+        }
+        return manifest
     }
 
     /// SHA-256 of the character description's sorted-key JSON, hex.

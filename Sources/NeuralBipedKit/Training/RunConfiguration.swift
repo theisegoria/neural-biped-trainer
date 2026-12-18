@@ -181,11 +181,13 @@ public struct RunConfiguration: Codable, Sendable, Equatable {
     /// unassisted walking) whose fallback thresholds are fractions of the episode length.
     public static func defaults(character source: CharacterSource, environmentCount: Int = RunConfiguration.defaultEnvironmentCount,
                                 threadCount: Int = ProcessorInfo.performanceCoreCount, seed: UInt64 = 0,
-                                relativeTo folder: URL? = nil) throws -> RunConfiguration {
+                                relativeTo folder: URL? = nil,
+                                gaitClock: BipedEnvironmentConfiguration.GaitClock? = nil) throws -> RunConfiguration {
         let character = try source.load(relativeTo: folder)
         let summary = character.summary
         var environment = BipedEnvironmentConfiguration()
         environment.actionScale = summary.suggestedActionScale
+        environment.gaitClock = gaitClock
         // A built-in character brings the simulation options it was designed and tested with.
         let simulation: SimulationOptions
         if case let .builtIn(name, _) = source, let builtIn = CharacterRegistry.named(name) {
@@ -193,7 +195,7 @@ public struct RunConfiguration: Codable, Sendable, Equatable {
         } else {
             simulation = SimulationOptions()
         }
-        let task = try BipedTrainingTask(character: character, simulation: simulation)
+        let task = try BipedTrainingTask(character: character, simulation: simulation, environment: environment)
         let width = summary.suggestedHiddenWidth
         let network = ActorCriticConfiguration(observationCount: task.observationCount, actionCount: task.actionCount,
                                                actorHidden: [width, width], criticHidden: [width, width],

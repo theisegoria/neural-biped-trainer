@@ -168,9 +168,12 @@ struct ScenarioRunner {
 
         for step in 0..<steps {
             let time = Double(step) * env.controlTimestep
-            let segmentIndex = scenario.commands.lastIndex { $0.startSeconds <= time } ?? 0
+            let segmentIndex = scenario.commandIndex(at: time)
             let command = scenario.commands[segmentIndex].vector
             for e in 0..<count {
+                // Rewards and the gait clock read the simulator's command, while the
+                // policy reads the current observation. Switch both on the same step.
+                if scenario.commands.count > 1 { env.instance(e).setEvaluationCommand(command) }
                 let row = e * obsCount + commandRange.lowerBound
                 buffers.observations[row] = Float(command.x)
                 buffers.observations[row + 1] = Float(command.y)
@@ -252,7 +255,7 @@ struct ScenarioRunner {
             }
             if !total.commandSegments.isEmpty {
                 let nextTime = Double(step + 1) * env.controlTimestep
-                let nextSegment = scenario.commands.lastIndex { $0.startSeconds <= nextTime } ?? 0
+                let nextSegment = scenario.commandIndex(at: nextTime)
                 if step == steps - 1 || nextSegment != segmentIndex {
                     total.commandSegments[segmentIndex].completedEpisodes = alive.filter { $0 }.count
                 }

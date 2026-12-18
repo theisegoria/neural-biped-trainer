@@ -4,8 +4,9 @@
 
 ### New
 
-- Import Motion Studio references as read-only humanoid replays with `neural-biped reference`. Each take retains its own timing.
-- New humanoid runs can use an optional reference stride to shape the tracking reward. Evaluation always removes this guide. Match its results to the control before drawing conclusions about walking.
+- **File → Import Motion Reference…** and `neural-biped reference` open Motion Studio takes as read-only humanoid replays. Scrub the original foot contacts in Setup and jump to a complete stride within one take.
+- **Create stride draft** saves a 16-sample hip and knee guide in a separate humanoid run that works without the recording. Replay follows recorded poses. Use unassisted evaluation of a trained checkpoint to measure independent walking and turning.
+- The optional **Gait clock** adds two phase inputs per foot. Mirroring exchanges left and right phases along with the foot contacts. Evaluation removes the stride guide and keeps the clock in sync with changes in commanded speed. Exported bundles retain the clock settings.
 - Added a two-seed comparison runner and the Apache 2.0 licence file. Existing third-party notices remain in place.
 
 - Training Settings can run the native quick benchmark and show its measured thread count and date. New Studio drafts use this Mac’s saved preset. Project documents can select a built-in character by name.
@@ -17,7 +18,8 @@
 
 ### Studio rendering
 
-- The figure's eyes are smooth spheres with a painted iris and pupil. They were modelled corneas that rendered as noisy shells with bright flecks at the lids.
+- The new default **Studio mannequin** has articulated panels, orange on the left and blue on the right. Existing body preferences are preserved. The choice of body has no effect on physics or training.
+- The Blender Studio figures’ eyes are smooth spheres with a painted iris and pupil. They were modelled corneas that rendered as noisy shells with bright flecks at the lids.
 - Creases are shaded: each vertex of the bundled bodies carries how open it is to its surroundings, measured once and stored beside the mesh (`Resources/Bodies/*.nbsshade`). Armpits, the neck, ears, nostrils and the gaps between fingers and toes go darker and lose their highlight.
 - Where the mesh folds back on itself (eye and mouth corners, nostrils, between toes) a vertex now takes its normal from its neighbours. These points used to shine white.
 - The front of the pelvis is smoothed into a plain mannequin form.

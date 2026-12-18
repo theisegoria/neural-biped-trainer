@@ -188,6 +188,12 @@ final class EnvironmentInstance {
         commandCountdown = settings.commandResampleSteps
     }
 
+    /// Evaluation supplies a fixed command schedule. Keep the same oscillator phase across
+    /// changes. The next step advances it at the new speed before measuring foot contacts.
+    func setEvaluationCommand(_ value: SIMD3<Double>) {
+        command = value
+    }
+
     var pushesEnabled: Bool { configuration.pushes.forceNewtons.upperBound > 0 }
 
     private func drawPushInterval() -> Int {

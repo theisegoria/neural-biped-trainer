@@ -122,7 +122,13 @@ public struct EvaluationScenario: Codable, Sendable, Equatable {
 
     /// The command in force at `time` seconds.
     public func command(at time: Double) -> CommandSegment {
-        commands.last { $0.startSeconds <= time + 1e-9 } ?? commands[0]
+        commands[commandIndex(at: time)]
+    }
+
+    /// Keep policy inputs, recorded commands and per-segment metrics on the same step
+    /// when a decimal schedule lands just beyond the floating-point control time.
+    func commandIndex(at time: Double) -> Int {
+        commands.lastIndex { $0.startSeconds <= time + 1e-9 } ?? 0
     }
 
     /// True if every command of the schedule is zero: the policy is asked to stand still.
