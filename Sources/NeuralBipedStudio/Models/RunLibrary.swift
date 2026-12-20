@@ -12,6 +12,8 @@ import Observation
 
     private(set) var root: URL
     private(set) var projects: [ProjectGroup] = []
+    /// Walk-trials pair folders, listed beside the runs (see `LibraryScanner.experiments(in:)`).
+    private(set) var experiments: [ExperimentPair] = []
     private(set) var isScanning = false
     /// Whether the first scan has finished (until then the sidebar shows progress, not an empty state).
     private(set) var hasScanned = false
@@ -35,6 +37,29 @@ import Observation
     var runs: [RunSummary] { projects.flatMap(\.runs) }
 
     func run(id: RunSummary.ID) -> RunSummary? { runs.first { $0.id == id } }
+
+    func experiment(id: ExperimentPair.ID) -> ExperimentPair? { experiments.first { $0.id == id } }
+
+    /// The pair whose `seed-N` folder `run` is.
+    func experiment(containing run: RunSummary) -> ExperimentPair? {
+        let folder = run.url.deletingLastPathComponent().standardizedFileURL.path
+        return experiments.first { $0.url.standardizedFileURL.path == folder }
+    }
+
+    /// The control pair the arm's `comparison.json` names, when it is in the library.
+    func control(for arm: ExperimentPair) -> ExperimentPair? {
+        guard let control = arm.comparison?.controlURL.map(LibraryScanner.canonical) else { return nil }
+        return experiments.first { $0.url.standardizedFileURL.path == control.standardizedFileURL.path }
+    }
+
+    /// Experiments matching the search text (name, arm or project), sorted by name.
+    var visibleExperiments: [ExperimentPair] {
+        let query = searchText.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return experiments }
+        return experiments.filter { pair in
+            [pair.name, pair.arm, pair.project].contains { $0?.localizedStandardContains(query) == true }
+        }
+    }
 
     /// Projects with their runs filtered by the search text and sorted by `sortOrder`. A project whose name matches
     /// keeps all its runs; projects with no matching run are dropped while searching.
@@ -67,6 +92,7 @@ import Observation
         watcher = nil
         root = LibraryScanner.canonical(url)
         projects = []
+        experiments = []
         hasScanned = false
         start()
     }
@@ -75,10 +101,11 @@ import Observation
     func rescan() async {
         isScanning = true
         let root = root
-        let scanned = await Task.detached { LibraryScanner.scan(root) }.value
+        let (scanned, pairs) = await Task.detached { (LibraryScanner.scan(root), LibraryScanner.experiments(in: root)) }.value
         isScanning = false
         guard root == self.root else { return }
         projects = scanned
+        if experiments != pairs { experiments = pairs }
         hasScanned = true
         scheduleStaleCheck()
     }

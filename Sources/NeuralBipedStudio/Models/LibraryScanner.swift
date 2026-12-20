@@ -38,6 +38,22 @@ enum LibraryScanner {
         isRunFolder(run) ? summarize(run, project: project, now: now) : nil
     }
 
+    /// Every walk-trials pair folder (`ExperimentPair`) in `root`: directly in the library or inside a project folder.
+    /// A pair directly in the library is also listed by `scan` as a project of its `seed-N` runs; one inside a project
+    /// is listed only here.
+    static func experiments(in root: URL) -> [ExperimentPair] {
+        var found: [ExperimentPair] = []
+        for child in subfolders(of: root) where !isRunFolder(child) {
+            if let pair = ExperimentPair.read(from: child) {
+                found.append(pair)
+                continue
+            }
+            let project = child.lastPathComponent
+            found += subfolders(of: child).filter { !isRunFolder($0) }.compactMap { ExperimentPair.read(from: $0, project: project) }
+        }
+        return found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
     static func hasRuntimeArtifacts(in run: URL) -> Bool {
         [RunLayout.status, RunLayout.metrics, RunLayout.checkpoints].contains {
             FileManager.default.fileExists(atPath: RunLayout.url($0, in: run).path)
