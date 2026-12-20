@@ -33,6 +33,25 @@ import Testing
         #expect(evaluate(&c, 3, of: 4) == .promoted(from: "stand", to: "walk", byFallback: false))
     }
 
+    /// The `holdpromotion` trial arm asks the first locomotion stage for four passes in a row instead of two. A failed
+    /// evaluation starts the count again, and the other stages keep their own rule.
+    @Test func heldPromotionWaitsForFourPassesInARow() throws {
+        var stages = CurriculumStage.locomotionDefaults(environment: BipedEnvironmentConfiguration(), episodeSteps: 1200)
+        #expect(stages.map(\.promotion.consecutivePasses) == [2, 2, 2])
+        stages[0].promotion.consecutivePasses = 4
+        let decoded = try JSONDecoder().decode([CurriculumStage].self, from: JSONEncoder().encode(stages))
+        #expect(decoded.map(\.promotion.consecutivePasses) == [4, 2, 2])
+        var c = Curriculum(stages: decoded)
+        for _ in 0..<3 { #expect(evaluate(&c, 1, of: 1) == nil) }
+        #expect(evaluate(&c, 0, of: 1) == nil)
+        #expect(c.state.consecutivePasses == 0)
+        for _ in 0..<3 { #expect(evaluate(&c, 1, of: 1) == nil) }
+        #expect(c.stage.name == "assisted-standing")
+        #expect(evaluate(&c, 1, of: 1) == .promoted(from: "assisted-standing", to: "assisted-walking", byFallback: false))
+        #expect(evaluate(&c, 2, of: 2) == nil)
+        #expect(evaluate(&c, 2, of: 2) == .promoted(from: "assisted-walking", to: "walking", byFallback: false))
+    }
+
     @Test func promotionNeedsConsecutivePassesAndAssistAnnealsDownOnly() {
         var c = Curriculum(stages: Self.stages)
         #expect(c.assistStrength == 1)

@@ -593,7 +593,15 @@ final class RunLoop {
         }
         let evaluatedStage = curriculum.state
         let previousAssist = curriculum.assistStrength
-        if let event = curriculum.observe(evaluation: report) {
+        let event = curriculum.observe(evaluation: report)
+        // The pass count toward the next stage, while it is building or has just been reset, so a run's log shows how
+        // long a stage was held before it promoted.
+        if event == nil, curriculum.stages.indices.contains(curriculum.state.stageIndex + 1),
+           curriculum.state.consecutivePasses > 0 || evaluatedStage.consecutivePasses > 0 {
+            log.write("Curriculum: \(curriculum.state.consecutivePasses) of \(curriculum.stage.promotion.consecutivePasses) "
+                      + "passes in a row toward leaving \"\(curriculum.stage.name)\".")
+        }
+        if let event {
             if case .promoted(_, _, false) = event, configuration.checkpoints.recoverVerifiedPromotions == true {
                 let index = evaluatedStage.stageIndex, update = progress.updatesPerformed
                 var verified = currentCheckpoint(healthy: progress.healthy)
