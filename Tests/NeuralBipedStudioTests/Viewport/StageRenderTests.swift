@@ -45,6 +45,36 @@ import Testing
         #expect((clip[.size] as? Int ?? 0) > 1000)
     }
 
+    /// NBU-17: a run's rough ground, drawn from its seeded height field, from the default view and three presets.
+    @Test func rendersRoughGround() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("StageTerrain-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        print("Stage terrain renders: \(folder.path)")
+
+        let stage = StageModel()
+        let source = StageSyntheticSource()
+        stage.header = source.header
+        stage.terrain = try BipedEnvironmentConfiguration.Terrain(amplitude: 0.12, seed: 3).field()
+        let capture = try StageCapture(width: 960, height: 540)
+        let mirror = StageCapture.mirror(of: stage)
+        #expect(mirror.terrain == stage.terrain)
+        for step in 0..<20 {
+            mirror.frame = source.frame(time: Double(step) / 30, step: UInt64(step))
+            let image = try await capture.render(mirror, dt: 1.0 / 30)
+            if step == 19 { try StageCapture.writePNG(image, to: folder.appendingPathComponent("rough_default.png")) }
+        }
+        for preset in [StageCameraPreset.side, .front, .top] {
+            mirror.camera.apply(preset, reduceMotion: true)
+            let image = try await capture.render(mirror, dt: 1.0 / 30)
+            try StageCapture.writePNG(image, to: folder.appendingPathComponent("rough_\(preset.rawValue).png"))
+        }
+        // Back to flat ground: the terrain goes.
+        mirror.terrain = nil
+        mirror.camera.apply(.side, reduceMotion: true)
+        let flat = try await capture.render(mirror, dt: 1.0 / 30)
+        try StageCapture.writePNG(flat, to: folder.appendingPathComponent("flat_side.png"))
+    }
+
     /// Measures how open each vertex of the bundled bodies is and writes it beside them (`<style>.nbsshade`), which
     /// the stage then reads instead of measuring at launch. Run after changing a body or `StageOcclusion`:
     /// `NBS_BAKE_BODY_SHADING=1 swift test -c release --filter bakesTheBodyShading`.

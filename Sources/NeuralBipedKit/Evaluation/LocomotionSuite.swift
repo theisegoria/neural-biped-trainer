@@ -36,6 +36,9 @@ extension EvaluationSuite {
         }
     }
 
+    /// The one scenario run on the training environment's seeded height field; every other scenario is on flat ground.
+    public static let roughGroundScenario = "rough"
+
     /// The default suite, scaled to `character`.
     ///
     /// Scales: `S = sqrt(g h)` is the character's natural speed (h its standing root height); commands are fractions
@@ -175,7 +178,7 @@ extension EvaluationSuite {
         }
 
         if training.terrain != nil {
-            add("rough", "robust", .robustness, "Walk forward on the seeded uneven ground.", seconds: 8, commands: walk,
+            add(roughGroundScenario, "robust", .robustness, "Walk forward on the seeded uneven ground.", seconds: 8, commands: walk,
                 thresholds: walking(1.5, 1.5, survival: robustSurvival))
         }
         return EvaluationSuite(

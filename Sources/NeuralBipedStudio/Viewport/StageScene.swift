@@ -15,6 +15,9 @@ final class StageScene {
     private let contactShadows = StageFootShadows()
     private let floorOrder = ModelSortGroup()
     let ground: ModelEntity?
+    /// The run's rough ground, when its physics has a height field; nil on flat ground.
+    private(set) var terrain: StageTerrainMesh?
+    private var terrainEntity: ModelEntity?
     private let figure = Entity()
     let overlays = StageOverlayEntities()
     private let meshes = StageMeshes()
@@ -127,7 +130,7 @@ final class StageScene {
         ground = Self.floorPrototype?.clone(recursive: false)
         if let ground {
             root.addChild(ground)
-            ground.components.set(ModelSortGroupComponent(group: floorOrder, order: 0))
+            ground.components.set(ModelSortGroupComponent(group: floorOrder, order: 1))
             if let imageLight { ground.components.set(ImageBasedLightReceiverComponent(imageBasedLight: imageLight)) }
         }
     }
@@ -139,8 +142,16 @@ final class StageScene {
     private static let floorPrototype = makeGround()
 
     private static func makeGround() -> ModelEntity? {
-        let size = 1024
-        let pixels = StageGeometry.groundPixels(size: size, metres: groundSize, fadeStart: 4, fadeEnd: groundSize / 2 - 1)
+        guard let m = groundMaterial(metres: groundSize, pixels: 1024) else { return nil }
+        let plane = ModelEntity(mesh: .generatePlane(width: groundSize, depth: groundSize), materials: [m])
+        plane.components.set(GroundingShadowComponent(castsShadow: false, receivesShadow: true))
+        return plane
+    }
+
+    /// The floor's material for a square `metres` wide centred on the origin, sampled at `size` pixels: its grid,
+    /// colour and radial fade into the backdrop. The floor and the terrain share it, so they read as one ground.
+    static func groundMaterial(metres: Float, pixels size: Int) -> PhysicallyBasedMaterial? {
+        let pixels = StageGeometry.groundPixels(size: size, metres: metres, fadeStart: 4, fadeEnd: groundSize / 2 - 1)
         var alphaPixels = pixels
         for i in stride(from: 0, to: alphaPixels.count, by: 4) {
             let a = pixels[i + 3]
@@ -159,12 +170,26 @@ final class StageScene {
         m.metallic = 0.0
         m.specular = .init(floatLiteral: 0)
         m.blending = .transparent(opacity: .init(scale: 1 - reflectionOpacity, texture: .init(alpha)))
-        let plane = ModelEntity(mesh: .generatePlane(width: groundSize, depth: groundSize), materials: [m])
-        plane.components.set(GroundingShadowComponent(castsShadow: false, receivesShadow: true))
-        return plane
+        return m
     }
 
     // MARK: Building
+
+    /// Draws rough ground for `field` (the run's seeded height field) on top of the floor, or removes it for nil.
+    /// The terrain draws first in the floor's group and writes depth, so the floor does not add a second layer
+    /// under it; the foot shadows draw last, on its surface.
+    func setTerrain(_ field: SimulationOptions.HeightField?) {
+        let mesh = field.flatMap(StageTerrainMesh.init(field:))
+        guard mesh != terrain else { return }
+        terrainEntity?.removeFromParent()
+        terrainEntity = nil
+        terrain = mesh
+        guard let entity = mesh?.makeEntity() else { return }
+        entity.components.set(ModelSortGroupComponent(group: floorOrder, order: 0))
+        if let imageLight { entity.components.set(ImageBasedLightReceiverComponent(imageBasedLight: imageLight)) }
+        root.addChild(entity)
+        terrainEntity = entity
+    }
 
     /// Builds the figure for a plan, replacing any previous one. Bodies stay hidden until `apply(_:)`.
     func build(_ plan: StageScenePlan) {
@@ -238,7 +263,7 @@ final class StageScene {
                 e.transform = Transform(scale: .one, rotation: pose.orientations[b], translation: pose.positions[b])
             }
             contactShadows.root.isEnabled = true
-            contactShadows.apply(pose)
+            contactShadows.apply(pose, terrain: terrain)
             // Keep independent, reusable storage so the interpolator can fill its output without copy-on-write.
             appliedPose.resize(pose.bodyCount)
             for i in 0..<pose.bodyCount {

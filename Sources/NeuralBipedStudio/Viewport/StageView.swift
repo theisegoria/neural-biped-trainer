@@ -21,6 +21,11 @@ import SwiftUI
             history.removeAll()
         }
     }
+    /// The seeded height field the frames were simulated on (the run's rough terrain), drawn over the floor; nil
+    /// for flat ground. Set it with the header: a recording's flat scenarios have none.
+    var terrain: SimulationOptions.HeightField? {
+        didSet { if terrain != oldValue { terrainRevision &+= 1 } }
+    }
     /// The latest frame. The viewport interpolates between frames to display rate.
     var frame: FramePacket? {
         didSet {
@@ -82,6 +87,8 @@ import SwiftUI
     @ObservationIgnored var history = StageFrameHistory()
     /// Increments when `header` changes.
     @ObservationIgnored private(set) var headerRevision = 0
+    /// Increments when `terrain` changes.
+    @ObservationIgnored private(set) var terrainRevision = 0
     /// Increments on every `frame` assignment.
     @ObservationIgnored private(set) var frameRevision = 0
 

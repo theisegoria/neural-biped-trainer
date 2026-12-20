@@ -60,6 +60,33 @@ public struct SimulationOptions: Codable, Sendable, Equatable {
             self.maxElevation = maxElevation
             self.baseDepth = baseDepth
         }
+
+        /// The surface height of every sample in metres above the field's origin, as MuJoCo compiles the field: row
+        /// by row from the -y edge, so entry `row * columns + column` lies at `samplePosition(row:column:)`.
+        /// MuJoCo reads the `elevation` attribute's first row as the +y edge (it is laid out like an image), and
+        /// rescales the values to span 0 to 1 (less their minimum, over their range) before scaling by
+        /// `maxElevation`. Nil without elevation data or when its count does not match the grid.
+        public var surfaceHeights: [Double]? {
+            guard let elevation, rows > 1, columns > 1, elevation.count == rows * columns,
+                  let low = elevation.min(), let high = elevation.max() else { return nil }
+            let range = high - low
+            var heights = [Double](repeating: 0, count: elevation.count)
+            guard range > 0 else { return heights }
+            for row in 0..<rows {
+                let source = (rows - 1 - row) * columns
+                for column in 0..<columns {
+                    heights[row * columns + column] = (elevation[source + column] - low) / range * maxElevation
+                }
+            }
+            return heights
+        }
+
+        /// Where sample (`row`, `column`) of `surfaceHeights` lies on the field's x and y axes, in metres from its
+        /// origin: columns run along x and rows along y, from minus to plus the half size.
+        public func samplePosition(row: Int, column: Int) -> SIMD2<Double> {
+            SIMD2(Double(column) * 2 * halfSize.x / Double(max(columns - 1, 1)) - halfSize.x,
+                  Double(row) * 2 * halfSize.y / Double(max(rows - 1, 1)) - halfSize.y)
+        }
     }
 
     public var timestep: Double

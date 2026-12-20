@@ -1,0 +1,155 @@
+import NeuralBipedKit
+import RealityKit
+import simd
+
+/// Rough ground as the stage draws it: the training environment's seeded height field
+/// (`BipedEnvironmentConfiguration.Terrain.field()`), one vertex per sample at the height MuJoCo compiles for it
+/// (`SimulationOptions.HeightField.surfaceHeights` at `samplePosition(row:column:)`), in stage axes. Skirts drop from
+/// the field's edges to the floor, as the field's solid base does in the physics. Outside the field the physics and
+/// the stage both have the level floor.
+struct StageTerrainMesh: Equatable, Sendable {
+    let rows: Int
+    let columns: Int
+    /// Half the field's extent along stage x and z, in metres.
+    let halfExtent: SIMD2<Float>
+    /// Surface heights in metres, in `surfaceHeights` order: row by row from the field's -y edge (stage +z).
+    let heights: [Float]
+    private(set) var positions: [SIMD3<Float>] = []
+    private(set) var normals: [SIMD3<Float>] = []
+    /// Texture coordinates over the square `2 * halfExtent.max()` wide, centred on the field.
+    private(set) var uvs: [SIMD2<Float>] = []
+    private(set) var indices: [UInt32] = []
+
+    /// How far the drawn surface sits above the physics surface, so that where the field is level it still covers
+    /// the floor plane instead of fighting it for depth.
+    static let lift: Float = 0.0005
+
+    /// Nil when the field has no usable heights.
+    init?(field: SimulationOptions.HeightField) {
+        guard let surface = field.surfaceHeights, surface.allSatisfy(\.isFinite),
+              field.halfSize.x.isFinite, field.halfSize.y.isFinite, field.halfSize.x > 0, field.halfSize.y > 0
+        else { return nil }
+        rows = field.rows
+        columns = field.columns
+        halfExtent = SIMD2(Float(field.halfSize.x), Float(field.halfSize.y))
+        heights = surface.map { Float($0) }
+        buildSurface(field)
+        buildSkirts()
+    }
+
+    /// Sample spacing along stage x and along the field's rows (stage -z).
+    private var spacing: SIMD2<Float> {
+        SIMD2(2 * halfExtent.x / Float(columns - 1), 2 * halfExtent.y / Float(rows - 1))
+    }
+
+    private func height(_ row: Int, _ column: Int) -> Float { heights[row * columns + column] }
+
+    private func uv(_ p: SIMD3<Float>) -> SIMD2<Float> {
+        let side = 2 * halfExtent.max()
+        // RealityKit's v runs up the image; the floor texture's rows run along +z.
+        return SIMD2((p.x + side / 2) / side, 1 - (p.z + side / 2) / side)
+    }
+
+    private mutating func buildSurface(_ field: SimulationOptions.HeightField) {
+        let count = rows * columns
+        positions.reserveCapacity(count + 4 * (rows + columns))
+        normals.reserveCapacity(count + 4 * (rows + columns))
+        uvs.reserveCapacity(count + 4 * (rows + columns))
+        let step = spacing
+        for row in 0..<rows {
+            for column in 0..<columns {
+                let at = field.samplePosition(row: row, column: column)
+                let p = StageAxes.stage(SIMD3(Float(at.x), Float(at.y), height(row, column)))
+                positions.append(p)
+                uvs.append(uv(p))
+                // Central differences in MuJoCo axes; the normal (-dh/dx, -dh/dy, 1) maps to stage (-dh/dx, 1, dh/dy).
+                let c0 = max(column - 1, 0), c1 = min(column + 1, columns - 1)
+                let r0 = max(row - 1, 0), r1 = min(row + 1, rows - 1)
+                let dx = (height(row, c1) - height(row, c0)) / (Float(c1 - c0) * step.x)
+                let dy = (height(r1, column) - height(r0, column)) / (Float(r1 - r0) * step.y)
+                normals.append(simd_normalize(SIMD3(-dx, 1, dy)))
+            }
+        }
+        // Two triangles a cell, split along the diagonal from (row, column + 1) to (row + 1, column), wound
+        // counter-clockwise seen from above.
+        indices.reserveCapacity(6 * (rows - 1) * (columns - 1) + 24 * (rows + columns))
+        for row in 0..<(rows - 1) {
+            for column in 0..<(columns - 1) {
+                let a = UInt32(row * columns + column), b = a + 1, d = a + UInt32(columns), e = d + 1
+                indices += [a, b, d, b, e, d]
+            }
+        }
+    }
+
+    /// One wall per edge, from the edge's heights down to the floor, facing out.
+    private mutating func buildSkirts() {
+        let last = rows - 1, end = columns - 1
+        let edges: [(samples: [Int], outward: SIMD3<Float>)] = [
+            ((0..<columns).map { $0 }, [0, 0, 1]),
+            ((0..<columns).map { last * columns + $0 }, [0, 0, -1]),
+            ((0..<rows).map { $0 * columns }, [-1, 0, 0]),
+            ((0..<rows).map { $0 * columns + end }, [1, 0, 0]),
+        ]
+        for edge in edges {
+            let first = UInt32(positions.count)
+            for sample in edge.samples {
+                let top = positions[sample]
+                positions += [top, SIMD3(top.x, 0, top.z)]
+                normals += [edge.outward, edge.outward]
+                uvs += [uvs[sample], uvs[sample]]
+            }
+            for i in 0..<UInt32(edge.samples.count - 1) {
+                let t0 = first + 2 * i, b0 = t0 + 1, t1 = t0 + 2, b1 = t0 + 3
+                indices += [t0, b0, t1, t1, b0, b1]
+            }
+        }
+    }
+
+    /// The drawn surface's height (without `lift`) and unit normal under stage point (`x`, `z`), on the same
+    /// triangles the mesh draws; nil outside the field, where the floor is.
+    func surface(x: Float, z: Float) -> (height: Float, normal: SIMD3<Float>)? {
+        let step = spacing
+        let u = (x + halfExtent.x) / step.x, w = (halfExtent.y - z) / step.y
+        guard u.isFinite, w.isFinite, u >= 0, w >= 0, u <= Float(columns - 1), w <= Float(rows - 1) else { return nil }
+        let column = min(Int(u), columns - 2), row = min(Int(w), rows - 2)
+        let fu = u - Float(column), fw = w - Float(row)
+        let ha = height(row, column), hb = height(row, column + 1)
+        let hd = height(row + 1, column), he = height(row + 1, column + 1)
+        let h: Float, dx: Float, dy: Float
+        if fu + fw <= 1 {
+            h = ha + fu * (hb - ha) + fw * (hd - ha)
+            dx = (hb - ha) / step.x
+            dy = (hd - ha) / step.y
+        } else {
+            h = he + (1 - fu) * (hd - he) + (1 - fw) * (hb - he)
+            dx = (he - hd) / step.x
+            dy = (he - hb) / step.y
+        }
+        return (h, simd_normalize(SIMD3(-dx, 1, dy)))
+    }
+}
+
+@MainActor
+extension StageTerrainMesh {
+    /// The terrain entity, drawn with the floor's own grid, colour and fade so the two read as one ground.
+    func makeEntity() -> ModelEntity? {
+        var descriptor = MeshDescriptor(name: "terrain")
+        descriptor.positions = MeshBuffer(positions)
+        descriptor.normals = MeshBuffer(normals)
+        descriptor.textureCoordinates = MeshBuffer(uvs)
+        descriptor.primitives = .triangles(indices)
+        let side = 2 * halfExtent.max()
+        // Match the floor texture's pixel size, in a power of two from 256 to 2048.
+        let wanted = Int((side / StageScene.groundSize * 1024).rounded(.up))
+        let pixels = min(2048, max(256, 1 << (Int.bitWidth - max(wanted - 1, 1).leadingZeroBitCount)))
+        guard let mesh = try? MeshResource.generate(from: [descriptor]),
+              var material = StageScene.groundMaterial(metres: side, pixels: pixels) else { return nil }
+        // The skirts are seen from both sides as the camera orbits.
+        material.faceCulling = .none
+        let entity = ModelEntity(mesh: mesh, materials: [material])
+        entity.name = "terrain"
+        entity.position.y = Self.lift
+        entity.components.set(GroundingShadowComponent(castsShadow: false, receivesShadow: true))
+        return entity
+    }
+}

@@ -15,6 +15,7 @@ final class StageDriver {
     private(set) var pose = StagePose(bodyCount: 0)
     private(set) var trail = StageTrail(capacity: StageOverlayEntities.trailCapacity)
     private var headerRevision = -1
+    private var terrainRevision = -1
     private var frameRevision = -1
     private var sampledFrameRevision = -1
     private var sampledTime: Double?
@@ -34,6 +35,10 @@ final class StageDriver {
         let dt = dt.isFinite ? min(max(dt, 0), 0.25) : 0
         clock += dt
         if stage.headerRevision != headerRevision { rebuild(stage) }
+        if stage.terrainRevision != terrainRevision {
+            terrainRevision = stage.terrainRevision
+            scene.setTerrain(stage.terrain)
+        }
         scene.bodyStyle = stage.bodyStyle
         guard let plan = scene.plan else { return }
 

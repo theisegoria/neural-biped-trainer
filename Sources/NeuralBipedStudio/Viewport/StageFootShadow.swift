@@ -7,8 +7,11 @@ struct StageFootprint {
     var scale: SIMD3<Float>
     var yaw: Float
     var opacity: Float
+    /// Turns the patch from level onto the ground's slope under the foot (the identity on the floor).
+    var tilt = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
 
-    init(shape: StageShapePlan, pose: StagePose) {
+    /// The patch on the floor, or on `terrain`'s surface where the foot is over it.
+    init(shape: StageShapePlan, pose: StagePose, terrain: StageTerrainMesh? = nil) {
         let b = shape.bodyIndex
         let center = pose.positions[b] + pose.orientations[b].act(shape.localPosition)
         let rotation = simd_float3x3(pose.orientations[b] * shape.localOrientation)
@@ -28,7 +31,8 @@ struct StageFootprint {
         let projected = SIMD3(axis.x, 0, axis.z)
         let forward = simd_length_squared(projected) > 1e-6 ? simd_normalize(projected) : SIMD3<Float>(1, 0, 0)
         let side = SIMD3(-forward.z, 0, forward.x)
-        let gap = max(0, center.y - extent([0, 1, 0]))
+        let ground = terrain?.surface(x: center.x, z: center.z)
+        let gap = max(0, center.y - extent([0, 1, 0]) - (ground?.height ?? 0))
         let length = max(0.015, extent(forward))
         let width = max(0.012, extent(side))
         let range = max(0.04, 1.8 * width)
@@ -37,7 +41,12 @@ struct StageFootprint {
         let spread = min(gap, range) * 2.3
         scale = [length * 3.8 + spread, 1, width * 4.4 + spread]
         yaw = -atan2(forward.z, forward.x)
-        position = [center.x, 0.001, center.z]
+        if let ground {
+            position = [center.x, ground.height + StageTerrainMesh.lift + 0.001, center.z]
+            tilt = simd_quatf(from: [0, 1, 0], to: ground.normal)
+        } else {
+            position = [center.x, 0.001, center.z]
+        }
     }
 }
 
@@ -74,20 +83,21 @@ final class StageFootShadows {
             let entity = ModelEntity(mesh: Self.mesh, materials: [material])
             entity.components.set(DynamicLightShadowComponent(castsShadow: false))
             entity.components.set(GroundingShadowComponent(castsShadow: false, receivesShadow: false))
-            entity.components.set(ModelSortGroupComponent(group: group, order: 1))
+            // After the terrain (order 0) and the floor (order 1).
+            entity.components.set(ModelSortGroupComponent(group: group, order: 2))
             entity.isEnabled = false
             root.addChild(entity)
             patches.append((shape, entity))
         }
     }
 
-    func apply(_ pose: StagePose) {
+    func apply(_ pose: StagePose, terrain: StageTerrainMesh? = nil) {
         for (shape, entity) in patches {
             guard shape.bodyIndex < pose.bodyCount else { entity.isEnabled = false; continue }
-            let patch = StageFootprint(shape: shape, pose: pose)
+            let patch = StageFootprint(shape: shape, pose: pose, terrain: terrain)
             entity.isEnabled = patch.opacity > 0.002
             guard entity.isEnabled else { continue }
-            entity.transform = Transform(scale: patch.scale, rotation: simd_quatf(angle: patch.yaw, axis: [0, 1, 0]),
+            entity.transform = Transform(scale: patch.scale, rotation: patch.tilt * simd_quatf(angle: patch.yaw, axis: [0, 1, 0]),
                                          translation: patch.position)
             entity.components.set(OpacityComponent(opacity: patch.opacity))
         }

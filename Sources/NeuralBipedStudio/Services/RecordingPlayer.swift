@@ -79,6 +79,9 @@ struct Recording: Sendable, Equatable {
     @ObservationIgnored private var shownSegment: Int?
 
     @ObservationIgnored private var loadGeneration = 0
+    /// The run's seeded height field, shown under the rough-ground scenario only: every other evaluation scenario is
+    /// simulated on flat ground. `load(run:into:)` reads it from the run.
+    @ObservationIgnored var terrain: SimulationOptions.HeightField?
 
     init() {}
 
@@ -95,6 +98,7 @@ struct Recording: Sendable, Equatable {
         recording = Recording(segments: [])
         position = 0
         shownSegment = nil
+        terrain = nil
         stage = nil
     }
 
@@ -115,9 +119,12 @@ struct Recording: Sendable, Equatable {
         self.stage = stage
         isLoading = true
         loadError = nil
-        let result = await Task.detached { () -> Result<Recording, Error> in Result { try Recording.load(from: run) } }.value
+        let (result, terrain) = await Task.detached { () -> (Result<Recording, Error>, SimulationOptions.HeightField?) in
+            (Result { try Recording.load(from: run) }, RunConfigurationMapping.terrain(in: run))
+        }.value
         guard generation == loadGeneration else { return }
         isLoading = false
+        self.terrain = terrain
         switch result {
         case .success(let recording): show(recording)
         case .failure(let error):
@@ -132,6 +139,7 @@ struct Recording: Sendable, Equatable {
         self.recording = recording
         if recording.isEmpty {
             self.stage?.header = nil
+            self.stage?.terrain = nil
             self.stage?.frame = nil
         }
         shownSegment = nil
@@ -147,6 +155,7 @@ struct Recording: Sendable, Equatable {
             stage.header = recording.segments[s].header
             shownSegment = s
         }
+        stage.terrain = currentScenario?.scenario == EvaluationSuite.roughGroundScenario ? terrain : nil
         stage.frame = recording.segments[s].frames[f]
     }
 

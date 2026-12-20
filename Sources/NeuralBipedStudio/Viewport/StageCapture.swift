@@ -133,6 +133,7 @@ final class StageCapture {
     static func mirror(of stage: StageModel) -> StageModel {
         let m = StageModel()
         m.header = stage.header
+        m.terrain = stage.terrain
         m.showsContacts = stage.showsContacts
         m.showsCenterOfMass = stage.showsCenterOfMass
         m.showsVelocity = stage.showsVelocity

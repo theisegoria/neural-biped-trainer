@@ -232,6 +232,13 @@ enum RunConfigurationMapping {
         return name
     }
 
+    /// The seeded height field `run`'s training environment is simulated on, from its `run.json`; nil for flat
+    /// ground or an unreadable file.
+    static func terrain(in run: URL) -> SimulationOptions.HeightField? {
+        guard let native = try? RunConfiguration.read(from: RunLayout.url(RunLayout.configuration, in: run)) else { return nil }
+        return try? native.environment.terrain?.field()
+    }
+
     /// Reads `run.json` from `run`.
     static func read(from run: URL) -> StudioRunSettings? {
         (try? Data(contentsOf: RunLayout.url(RunLayout.configuration, in: run))).flatMap(decode)

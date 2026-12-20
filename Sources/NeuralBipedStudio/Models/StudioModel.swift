@@ -231,6 +231,7 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
         viewer.stop()
         player.unload()
         stage.header = nil
+        stage.terrain = nil
         stage.frame = nil
         guard let run else { return }
         let helper = self.helper
@@ -248,13 +249,15 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Live runs show the viewer socket; others replay their recording.
+    /// Live runs show the viewer socket; others replay their recording. Live frames come from training, which is
+    /// always on the run's terrain when it has one.
     func connectStage(to session: RunSession) async {
         session.isHelperReachable = await helper.isReachable(session.url)
         guard self.session === session else { return }
         if session.displayState.isLive {
             stageSource = .live
             player.unload()
+            stage.terrain = RunConfigurationMapping.terrain(in: session.url)
             viewer.start(viewerTransport(session.url), stage: stage)
         } else {
             viewer.stop()

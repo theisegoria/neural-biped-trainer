@@ -16,7 +16,8 @@ public struct BipedEnvironmentConfiguration: Codable, Sendable, Equatable {
             self.seed = seed
         }
 
-        func field() throws -> SimulationOptions.HeightField {
+        /// The seeded height field the physics uses. The stage draws the same field, so it is built only here.
+        public func field() throws -> SimulationOptions.HeightField {
             guard amplitude.isFinite, amplitude > 0, amplitude <= 1, cellSize.isFinite, (0.05...2).contains(cellSize) else {
                 throw BipedError("Use a terrain height above zero and at most 1 m, and a cell size between 0.05 and 2 m.")
             }
