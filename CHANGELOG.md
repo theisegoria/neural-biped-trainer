@@ -41,7 +41,8 @@
 
 - The stage still draws a level floor when physics uses a height field. Character selection and per-device timing data are available in the saved project and validation reports. Core ML may execute operations on the CPU for any requested compute policy.
 - The macOS workflow test passed the quit and relaunch and exercised Train, live and checkpoint Resume, queued Export and Evaluate. Across 64 observations, the maximum absolute action error was 0.00111 for float16 Core ML (tolerance 0.02) and 0.000000209 for ONNX Runtime (tolerance 0.00001). It passed standing alone, and the resumed checkpoint passed 0 of 16 unassisted scenarios.
-- The two-seed, 30-minute stage-best comparison and Neural Engine validation remain unverified.
+- Neural Engine validation, 21 December, on an M5: `export --validate-units all` on the December 15 run's best checkpoint (update 75; float32 Core ML; 64 samples). Every requested policy matched the reference within 9.2e-7 (tolerance 1e-4). Warm median and p95 prediction times: CPU only 49.4 and 56.8 µs, CPU and GPU 49.3 and 56.3 µs, CPU and Neural Engine 63.5 and 70.5 µs. The error is identical for all three, so Core ML probably ran the float32 model on the CPU each time; the requested policy does not show where it ran. The Neural Engine tests (`NBS_ANE_TESTS=1`) pass, with a float16 error of 0.0028 on CPU and Neural Engine. The export itself was refused for deployment because the checkpoint passes 2 of 16 scenarios. `validation.json`'s top-level `passed` records the whole export, so it reads false although parity passed.
+- The two-seed, 30-minute stage-best comparison remains unverified.
 
 Newest first. Each entry is also published as a GitHub release. Versions before 1.0 are development snapshots:
 they build and pass their tests, but no training run has yet produced a policy that passes evaluation.
