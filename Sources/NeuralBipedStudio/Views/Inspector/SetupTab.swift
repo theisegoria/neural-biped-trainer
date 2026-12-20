@@ -1,3 +1,4 @@
+import NeuralBipedKit
 import SwiftUI
 
 /// What the next run will do: task, rewards, curriculum, randomisation, optimiser and budget. Editable for a project
@@ -34,6 +35,9 @@ private struct SetupForm: View {
                             .help(String(localized: "Start a new run in this project with these settings, ready to edit"))
                     }
                 }
+            }
+            if let character = editable.shownCharacter {
+                characterSection(character, s, canEdit)
             }
             Section(SettingField.Section.task.title) {
                 Picker("Command", selection: binding(\.task.command)) {
@@ -122,6 +126,46 @@ private struct SetupForm: View {
         if s.task.command == .forward { hidden.insert("task.maxTurnRate") }
         if s.task.terrain == .flat { hidden.insert("task.terrainRoughness") }
         return hidden
+    }
+
+    @ViewBuilder
+    private func characterSection(_ character: String, _ s: StudioRunSettings, _ canEdit: Bool) -> some View {
+        let known = CharacterRegistry.named(character)
+        Section {
+            Picker("Character", selection: Binding(get: { character }, set: { studio.setCharacter($0) })) {
+                ForEach(CharacterRegistry.names, id: \.self) { name in
+                    Text(Self.characterTitle(name))
+                        .tag(name)
+                        .selectionDisabled(s.referenceStride != nil && name != RunConfigurationMapping.strideCharacter)
+                }
+                if known == nil { Text(verbatim: character).tag(character) }
+            }
+            .disabled(!canEdit)
+            .help(String(localized: "The body the policy learns to control"))
+            if let known {
+                Text(verbatim: known.summary)
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        } footer: {
+            if case .project = editable.target {
+                Text("New runs in this project start with this character.")
+            } else if s.referenceStride != nil, canEdit {
+                Text("Stride matching needs the standard humanoid.")
+            }
+        }
+    }
+
+    /// The Setup tab's name for a built-in character; the registry name for any other.
+    static func characterTitle(_ name: String) -> String {
+        switch name {
+        case "humanoid": String(localized: "Humanoid")
+        case "humanoid-realistic": String(localized: "Realistic humanoid")
+        case "humanoid-minimal": String(localized: "Minimal humanoid")
+        case "humanoid-fingered": String(localized: "Humanoid with fingers")
+        case "humanoid-heavy": String(localized: "Heavy humanoid")
+        case "reference-humanoid": String(localized: "Reference humanoid (Python model)")
+        default: name
+        }
     }
 
     @ViewBuilder

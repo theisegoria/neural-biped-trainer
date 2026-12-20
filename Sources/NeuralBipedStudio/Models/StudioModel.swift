@@ -326,7 +326,10 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
         Task {
             let project = run.url.deletingLastPathComponent()
             let result = await Task.detached { () -> Result<URL, Error> in
-                Result { try RunFolders.createRun(in: project, settings: RunConfigurationMapping.read(from: run.url) ?? StudioRunSettings()) }
+                Result {
+                    try RunFolders.createRun(in: project, settings: RunConfigurationMapping.read(from: run.url) ?? StudioRunSettings(),
+                                             character: RunConfigurationMapping.character(in: run.url))
+                }
             }.value
             switch result {
             case .success(let url):

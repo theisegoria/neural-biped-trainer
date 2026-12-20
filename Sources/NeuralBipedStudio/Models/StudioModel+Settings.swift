@@ -39,6 +39,16 @@ struct EditableSettings: Equatable, Sendable {
 
     var target: Target
     var settings: StudioRunSettings
+    /// The built-in character: the run's, or the project's choice for its next runs. Nil for a project means the
+    /// default character, and for a run that its `run.json` names no built-in character.
+    var character: String? = nil
+
+    /// The character Setup shows, if there is one to show.
+    var shownCharacter: String? {
+        if let character { return character }
+        if case .project = target { return RunConfigurationMapping.defaultCharacter }
+        return nil
+    }
 }
 
 /// Settings checked before a run, and what to do once confirmed.
@@ -66,7 +76,8 @@ extension StudioModel {
                     ? (RunConfigurationMapping.isEditableDraft(in: run.url) ? .draftRun(run.url) : .nativeDraft(run.url))
                     : .startedRun(run.url, live: state.isLive)
                 editable = EditableSettings(target: target,
-                                            settings: settings)
+                                            settings: settings,
+                                            character: RunConfigurationMapping.character(in: run.url))
             } else if session?.isLoaded == true {
                 editable = EditableSettings(target: .unreadable(run.url), settings: StudioRunSettings())
             } else {
@@ -78,7 +89,8 @@ extension StudioModel {
             Task {
                 let document = await Task.detached { ProjectDocument.read(from: url) }.value
                 guard self.currentProject?.url == url, self.currentRun == nil else { return }
-                self.setEditable(EditableSettings(target: .project(url), settings: document.settings))
+                self.setEditable(EditableSettings(target: .project(url), settings: document.settings,
+                                                  character: document.character))
             }
         } else {
             editable = nil
@@ -89,22 +101,51 @@ extension StudioModel {
 
     /// Changes the editable settings and saves them shortly after (edits that arrive together save once).
     func updateSettings(_ change: (inout StudioRunSettings) -> Void) {
+        updateEditable { change(&$0.settings) }
+    }
+
+    /// Chooses the built-in character for the selected draft run, or for the selected project's next runs, and saves
+    /// it with the settings. Refused, with the reason, for a name the registry doesn't know or a combination training
+    /// would refuse.
+    func setCharacter(_ name: String) {
+        guard let current = editable, current.target.isEditable, current.character != name else { return }
+        guard CharacterRegistry.named(name) != nil else {
+            report(StudioAlert(message: String(localized: "Unknown built-in character."),
+                               recovery: CharacterRegistry.names.joined(separator: ", ")))
+            return
+        }
+        if current.settings.referenceStride != nil, name != RunConfigurationMapping.strideCharacter {
+            report(StudioAlert(message: String(localized: "Stride matching needs the standard humanoid."),
+                               recovery: String(localized: "Remove stride matching, then choose another character.")))
+            return
+        }
+        updateEditable { $0.character = name }
+    }
+
+    /// Changes what Setup shows and saves it shortly after (edits that arrive together save once).
+    private func updateEditable(_ change: (inout EditableSettings) -> Void) {
         guard var current = editable, current.target.isEditable else { return }
-        change(&current.settings)
+        change(&current)
         guard current != editable else { return }
         editable = current
         settingsSave?.cancel()
-        let target = current.target, settings = current.settings
+        let target = current.target, settings = current.settings, character = current.character
         settingsSave = Task {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
             let result = await Task.detached { () -> Result<Void, Error> in
                 Result {
                     switch target {
-                    case .draftRun(let run): try RunConfigurationMapping.write(settings, to: run)
+                    case .draftRun(let run):
+                        if let character {
+                            try RunConfigurationMapping.write(settings, to: run, replacingCharacterWith: character)
+                        } else {
+                            try RunConfigurationMapping.write(settings, to: run)
+                        }
                     case .project(let project):
                         var document = ProjectDocument.read(from: project)
                         document.settings = settings
+                        try document.setCharacter(character)
                         try document.write(to: project)
                     case .nativeDraft, .startedRun, .unreadable: break
                     }

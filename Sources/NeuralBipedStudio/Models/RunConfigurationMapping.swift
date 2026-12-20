@@ -17,6 +17,8 @@ enum RunConfigurationMapping {
     }
 
     static let defaultCharacter = CharacterRegistry.defaultName
+    /// The one character stride matching supports: the reference stride is recorded on its skeleton.
+    static let strideCharacter = "humanoid"
 
     /// Native helper configuration, with the editor values alongside it for lossless draft editing.
     static func encode(_ settings: StudioRunSettings, character: String = defaultCharacter, threadCount: Int? = nil) throws -> Data {
@@ -86,7 +88,7 @@ enum RunConfigurationMapping {
         c.ppo.network.criticHidden = c.ppo.network.actorHidden
         let episodeSteps = s.task.episodeSeconds / (c.simulation.timestep * Double(c.environment.controlDecimation))
         c.curriculum = CurriculumStage.locomotionDefaults(environment: c.environment, episodeSteps: episodeSteps)
-        if s.referenceStride != nil, character != "humanoid" {
+        if s.referenceStride != nil, character != strideCharacter {
             throw BipedError(String(localized: "Stride matching needs the standard humanoid."))
         }
         c.environment.referenceStride = s.referenceStride
@@ -211,6 +213,23 @@ enum RunConfigurationMapping {
         let name: String
         if case let .builtIn(existing, _) = previous?.character { name = existing } else { name = character }
         try FormatsJSON.writeAtomically(encode(settings, character: name, threadCount: previous?.threadCount), to: file)
+    }
+
+    /// Writes `run.json` into `run` with `character` in place of the one it named.
+    static func write(_ settings: StudioRunSettings, to run: URL, replacingCharacterWith character: String) throws {
+        guard CharacterRegistry.named(character) != nil else {
+            throw BipedError(String(localized: "Unknown built-in character."), recovery: CharacterRegistry.names.joined(separator: ", "))
+        }
+        let file = RunLayout.url(RunLayout.configuration, in: run)
+        let previous = try? RunConfiguration.read(from: file)
+        try FormatsJSON.writeAtomically(encode(settings, character: character, threadCount: previous?.threadCount), to: file)
+    }
+
+    /// The built-in character `run`'s `run.json` names, if it names one.
+    static func character(in run: URL) -> String? {
+        guard let native = try? RunConfiguration.read(from: RunLayout.url(RunLayout.configuration, in: run)),
+              case let .builtIn(name, _) = native.character else { return nil }
+        return name
     }
 
     /// Reads `run.json` from `run`.
