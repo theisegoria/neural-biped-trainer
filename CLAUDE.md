@@ -1,5 +1,25 @@
 # Neural Biped Studio — project instructions
 
+## Hard rules: code graph and Serena (owner, 2026-12-21)
+
+Owner, 2026-12-21: "codebase memory and serena should be hard rules"; "they should be global and per-project rules,
+also. they're universal". These repeat the global `~/.claude/CLAUDE.md` rules and bind every session and agent here.
+
+1. **Find code with the codebase memory graph first** (`search_graph`, `search_code`, `trace_path`,
+   `get_architecture`). Never `grep`, `rg`, `find` or Glob over source files to locate a symbol, its definition, its
+   callers or its readers.
+2. **Read code with `get_code_snippet` or Serena `find_symbol` (`include_body`).** Never `cat`, `sed -n`, `head`,
+   `tail` or a whole-file Read of a source file to read a function.
+3. **Before changing a symbol,** list its users with Serena `find_referencing_symbols` and the graph's `trace_path`,
+   both. Symbol edits and renames go through Serena where it can do them.
+4. **Start each coding session** with Serena's `initial_instructions` and a check that this project's graph exists and
+   is current (`index_status`; `index_repository` if it is missing or stale).
+5. **The only exceptions,** each stated in one line when used: text that is not code (docs, logs, build output,
+   configuration); a ranged Read of lines the graph or Serena already located, in order to edit them; a question the
+   graph and Serena were both asked and could not answer (say what they returned, then fall back).
+6. **Every subagent and workflow brief carries these rules in full.** If either tool is down, say so and fix or report
+   it; do not fall back silently.
+
 ## Subagents (owner, 2026-12-07; models revised 2026-12-14)
 
 - **Subagents use Anthropic's defaults: no `model` and no `effort` on any Agent call or workflow agent, so each one
