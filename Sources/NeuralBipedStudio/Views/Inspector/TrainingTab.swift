@@ -10,9 +10,10 @@ struct TrainingTab: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Space.large) {
                     ProgressSection(session: session)
+                    if let warning = session.snapshot.retention.warning { RetentionWarningCard(warning: warning) }
                     MotionChecks(entries: session.snapshot.evaluations)
                     RunHealthSection(session: session)
-                    ChartsSection(charts: session.snapshot.charts)
+                    ChartsSection(charts: session.snapshot.charts, retention: session.snapshot.retention)
                     if !session.snapshot.problems.isEmpty { ProblemsSection(problems: session.snapshot.problems) }
                 }
                 .padding(Theme.Space.regular)
@@ -157,15 +158,31 @@ private struct MotionChecks: View {
 /// Every chart of the Training tab.
 private struct ChartsSection: View {
     let charts: TrainingChartData
+    let retention: RetentionSignals
 
     var body: some View {
+        let markers = ChartMarker.markers(for: retention)
         VStack(alignment: .leading, spacing: Theme.Space.large) {
             MetricChart(title: "Mean return", lines: [
                 ChartLine(name: String(localized: "Mean return"), color: Theme.Chart.meanReturn, points: charts.meanReturn),
             ])
-            MetricChart(title: "Episode length", lines: [
-                ChartLine(name: String(localized: "Mean episode length"), color: Theme.Chart.episodeLength, points: charts.episodeLength),
-            ], height: Theme.Size.compactChartHeight)
+            // The three signals that move first when a stage change costs the policy what it had learned (H3), on the
+            // same x axis, with the stage changes marked.
+            VStack(alignment: .leading, spacing: Theme.Space.medium) {
+                MetricChart(title: "Episode length", lines: [
+                    ChartLine(name: String(localized: "Mean episode length"), color: Theme.Chart.episodeLength, points: charts.episodeLength),
+                ], height: Theme.Size.compactChartHeight, markers: markers)
+                if !charts.meanLogStd.isEmpty {
+                    MetricChart(title: "Policy noise (mean log-std)", lines: [
+                        ChartLine(name: String(localized: "Mean log-std"), color: Theme.Chart.entropy, points: charts.meanLogStd),
+                    ], height: Theme.Size.compactChartHeight, markers: markers)
+                }
+                MetricChart(title: "Learning rate", lines: [
+                    ChartLine(name: String(localized: "Learning rate"), color: Theme.Chart.learningRate, points: charts.learningRate),
+                ], logScale: true, height: Theme.Size.compactChartHeight, markers: markers)
+                ChartMarkerLegend(markers: markers)
+                if !retention.stageMarkers.isEmpty { StageChangeList(markers: retention.stageMarkers) }
+            }
             MetricChart(title: "Losses", lines: [
                 ChartLine(name: String(localized: "Policy loss"), color: Theme.Chart.policyLoss, points: charts.policyLoss),
                 ChartLine(name: String(localized: "Value loss"), color: Theme.Chart.valueLoss, points: charts.valueLoss),
@@ -173,9 +190,6 @@ private struct ChartsSection: View {
             MetricChart(title: "KL divergence", lines: [
                 ChartLine(name: String(localized: "Approximate KL"), color: Theme.Chart.kl, points: charts.kl),
             ], height: Theme.Size.compactChartHeight)
-            MetricChart(title: "Learning rate", lines: [
-                ChartLine(name: String(localized: "Learning rate"), color: Theme.Chart.learningRate, points: charts.learningRate),
-            ], logScale: true, height: Theme.Size.compactChartHeight)
             RewardTermsChart(series: charts.rewardTerms)
             MetricChart(title: "Samples per second", lines: [
                 ChartLine(name: String(localized: "Collection"), color: Theme.Chart.samplesPerSecond, points: charts.samplesPerSecond),
@@ -185,6 +199,67 @@ private struct ChartsSection: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+/// The curriculum's stage changes in words, newest first: the charts mark them, and this says which is which.
+private struct StageChangeList: View {
+    let markers: [TrainingMarker]
+    @State private var showAll = false
+
+    static let collapsedCount = 4
+
+    var body: some View {
+        let newest = Array(markers.reversed())
+        VStack(alignment: .leading, spacing: Theme.Space.tight) {
+            Text("Stage changes").font(.subheadline.weight(.semibold))
+            ForEach(newest.prefix(showAll ? newest.count : Self.collapsedCount)) { marker in
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.small) {
+                    Text(marker.exact ? String(localized: "Update \(marker.update)") : String(localized: "About update \(marker.update)"))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(minWidth: 96, alignment: .leading)
+                    Text(verbatim: marker.title).fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.caption)
+                .accessibilityElement(children: .combine)
+            }
+            if newest.count > Self.collapsedCount {
+                Button(showAll ? String(localized: "Show Fewer") : String(localized: "Show All \(newest.count)")) {
+                    withThemeAnimation { showAll.toggle() }
+                }
+                .buttonStyle(.link)
+                .font(.caption)
+            }
+        }
+    }
+}
+
+/// Standing survival in the latest training evaluation fell below half its best in this stage: the sign that a stage
+/// change cost the policy what it had learned. Shown above the charts, with the recovery setting when it is off.
+private struct RetentionWarningCard: View {
+    let warning: RetentionWarning
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Theme.Space.medium) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.title3)
+                .foregroundStyle(Theme.caution)
+                .frame(width: Theme.Size.rowIcon)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Theme.Space.hairline) {
+                Text(verbatim: warning.text).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                Text("\(Formatting.plainWords(warning.stage)): evaluated at update \(warning.update), best at update \(warning.bestUpdate).")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if let hint = warning.hint {
+                    Text(verbatim: hint).font(.callout).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(Theme.Space.medium)
+        .background(Theme.caution.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 

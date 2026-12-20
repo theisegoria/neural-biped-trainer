@@ -16,12 +16,19 @@ struct MetricChart: View {
     var logScale = false
     var height: CGFloat = Theme.Size.chartHeight
     var xLabel: String = String(localized: "Steps")
+    /// Vertical lines at stage changes and saturation events, drawn behind the series.
+    var markers: [ChartMarker] = []
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.tight) {
             Text(title).font(.subheadline.weight(.semibold))
             Chart {
+                ForEach(markers) { marker in
+                    RuleMark(x: .value(xLabel, marker.x))
+                        .foregroundStyle(marker.style.color.opacity(contrast == .increased ? 1 : 0.75))
+                        .lineStyle(marker.style.stroke(increasedContrast: contrast == .increased))
+                }
                 ForEach(lines) { line in
                     ForEach(line.points) { point in
                         LineMark(x: .value(xLabel, point.x), y: .value(line.name, point.y), series: .value("Series", line.name))
@@ -56,12 +63,101 @@ struct MetricChart: View {
     }
 
     private var summary: String {
-        let parts = lines.compactMap { line -> String? in
+        var parts = lines.compactMap { line -> String? in
             guard let last = line.points.last, let first = line.points.first else { return nil }
             let trend = last.y > first.y ? String(localized: "up from") : (last.y < first.y ? String(localized: "down from") : String(localized: "unchanged at"))
             return String(localized: "\(line.name) \(Formatting.number(last.y)), \(trend) \(Formatting.number(first.y))")
         }
-        return parts.isEmpty ? String(localized: "No data yet") : parts.joined(separator: "; ")
+        if parts.isEmpty { return String(localized: "No data yet") }
+        let stageChanges = markers.filter { $0.style != .saturation }.count
+        if stageChanges > 0 { parts.append(String(localized: "\(stageChanges) stage changes marked")) }
+        return parts.joined(separator: "; ")
+    }
+}
+
+/// A vertical line on a training chart: a stage change, or actions pinned at their limits. Each kind has its own dash
+/// pattern as well as its own colour.
+struct ChartMarker: Identifiable, Equatable {
+    enum Style: Equatable, CaseIterable {
+        /// Promoted to the next curriculum stage.
+        case promotion
+        /// Stepped back, or rolled back into an earlier stage.
+        case stepBack
+        /// The supervisor saw actions pinned at their limits.
+        case saturation
+
+        var color: Color {
+            switch self {
+            case .promotion: Theme.good
+            case .stepBack: Theme.caution
+            case .saturation: Theme.bad
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .promotion: String(localized: "Promotion")
+            case .stepBack: String(localized: "Step back or rollback")
+            case .saturation: String(localized: "Actions at limits")
+            }
+        }
+
+        func stroke(increasedContrast: Bool = false) -> StrokeStyle {
+            let width: CGFloat = increasedContrast ? 1.5 : 1
+            return switch self {
+            case .promotion: StrokeStyle(lineWidth: width)
+            case .stepBack: StrokeStyle(lineWidth: width, dash: [4, 3])
+            case .saturation: StrokeStyle(lineWidth: width, dash: [1, 3])
+            }
+        }
+    }
+
+    let id: String
+    let x: Double
+    let style: Style
+
+    /// The chart markers for a run's retention signals: every stage change, and each action-saturation intervention.
+    /// Markers whose update the metrics do not cover are left out.
+    static func markers(for retention: RetentionSignals) -> [ChartMarker] {
+        retention.markers.compactMap { marker in
+            guard let x = marker.step else { return nil }
+            let style: Style
+            switch marker.kind {
+            case .promoted: style = .promotion
+            case .steppedBack, .rolledBack: style = .stepBack
+            case .intervention:
+                guard marker.isActionSaturation else { return nil }
+                style = .saturation
+            }
+            return ChartMarker(id: marker.id, x: x, style: style)
+        }
+    }
+}
+
+/// The key to the marker lines on the charts above it: only the kinds present.
+struct ChartMarkerLegend: View {
+    let markers: [ChartMarker]
+
+    var body: some View {
+        let styles = ChartMarker.Style.allCases.filter { style in markers.contains { $0.style == style } }
+        if !styles.isEmpty {
+            HStack(spacing: Theme.Space.medium) {
+                ForEach(styles, id: \.self) { style in
+                    HStack(spacing: Theme.Space.tight) {
+                        Path { path in
+                            path.move(to: CGPoint(x: 0, y: 6))
+                            path.addLine(to: CGPoint(x: 18, y: 6))
+                        }
+                        .stroke(style.color, style: style.stroke(increasedContrast: true))
+                        .frame(width: 18, height: 12)
+                        Text(verbatim: style.title)
+                    }
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .accessibilityElement(children: .combine)
+        }
     }
 }
 
