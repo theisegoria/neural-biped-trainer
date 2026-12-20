@@ -76,6 +76,8 @@ struct TrainingChartData: Sendable, Equatable {
     var kl: [ChartPoint] = []
     var learningRate: [ChartPoint] = []
     var entropy: [ChartPoint] = []
+    /// Mean policy log-std derived from `entropy` (`PolicyNoise.meanLogStd`); empty when the action count is unknown.
+    var meanLogStd: [ChartPoint] = []
     var samplesPerSecond: [ChartPoint] = []
     /// Reward terms on shared x values, in first-seen order, for stacking.
     var rewardTerms: [ChartSeries] = []
@@ -89,6 +91,8 @@ struct TrainingChartData: Sendable, Equatable {
 
 /// Every `MetricsRecord` of a run as columns, appended to as the log grows. Not thread-safe: owned by one actor.
 struct MetricsColumns: Sendable {
+    /// Update indices, ascending (a resume truncates what it repeats).
+    private(set) var updates: [Int] = []
     private(set) var steps: [Double] = []
     private(set) var meanReturn: [Double] = []
     private(set) var episodeLength: [Double] = []
@@ -110,6 +114,7 @@ struct MetricsColumns: Sendable {
         if let lastStep = steps.last, Double(r.totalSteps) < lastStep, let cut = steps.firstIndex(where: { $0 >= Double(r.totalSteps) }) {
             truncate(to: cut)
         }
+        updates.append(r.updateIndex)
         steps.append(Double(r.totalSteps))
         meanReturn.append(r.meanReturn)
         episodeLength.append(r.meanEpisodeLength)
@@ -128,18 +133,33 @@ struct MetricsColumns: Sendable {
     }
 
     private mutating func truncate(to n: Int) {
+        updates.removeSubrange(n...)
         steps.removeSubrange(n...); meanReturn.removeSubrange(n...); episodeLength.removeSubrange(n...)
         policyLoss.removeSubrange(n...); valueLoss.removeSubrange(n...); kl.removeSubrange(n...)
         learningRate.removeSubrange(n...); entropy.removeSubrange(n...); samplesPerSecond.removeSubrange(n...)
         for i in terms.indices { terms[i].removeSubrange(n...) }
     }
 
-    /// The charts' data with every series decimated to about `buckets` buckets.
-    func chartData(buckets: Int = 240) -> TrainingChartData {
+    /// Total environment steps at the end of `update` (or of the last update before it that has a record); nil outside
+    /// the updates recorded.
+    func step(atUpdate update: Int) -> Double? {
+        guard let lastUpdate = updates.last, update <= lastUpdate else { return nil }
+        var low = 0, high = updates.count
+        while low < high {
+            let mid = (low + high) / 2
+            if updates[mid] <= update { low = mid + 1 } else { high = mid }
+        }
+        return low > 0 ? steps[low - 1] : nil
+    }
+
+    /// The charts' data with every series decimated to about `buckets` buckets. `actionCount`
+    /// (`ppo.network.actionCount`) adds the mean log-std derived from the entropy.
+    func chartData(buckets: Int = 240, actionCount: Int? = nil) -> TrainingChartData {
         func mm(_ y: [Double]) -> [ChartPoint] { Decimation.minMax(x: steps, y: y, buckets: buckets) }
         return TrainingChartData(
             meanReturn: mm(meanReturn), episodeLength: mm(episodeLength), policyLoss: mm(policyLoss),
             valueLoss: mm(valueLoss), kl: mm(kl), learningRate: mm(learningRate), entropy: mm(entropy),
+            meanLogStd: actionCount.map { a in mm(entropy.map { PolicyNoise.meanLogStd(entropy: $0, actionCount: a) }) } ?? [],
             samplesPerSecond: mm(samplesPerSecond),
             rewardTerms: zip(termNames, terms).map { ChartSeries(name: $0.0, points: Decimation.mean(x: steps, y: $0.1, buckets: buckets / 2)) },
             updateCount: steps.count, lastStep: steps.last ?? 0)

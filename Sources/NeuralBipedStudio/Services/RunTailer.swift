@@ -39,6 +39,9 @@ struct RunSnapshot: Sendable, Equatable {
     /// The run has a recording of evaluation rollouts to replay.
     var hasRecording = false
     var isReferencePlayback = false
+    /// Stage changes and interventions to mark on the charts, the stage of each update, and the standing-survival
+    /// warning.
+    var retention = RetentionSignals()
 
     var displayState: RunDisplayState {
         if isReferencePlayback { return .reference }
@@ -52,10 +55,18 @@ actor RunTailer {
     let run: URL
     private var metricsTail = LineTail()
     private var interventionsTail = LineTail()
+    private var logTail = LineTail()
     private var columns = MetricsColumns()
     private var interventions: [InterventionRecord] = []
     private var statusStamp: FileStamp?
     private var status: RunStatus?
+    private var configurationStamp: FileStamp?
+    private var configuration: RetentionConfiguration?
+    /// The lines of `log.txt` about the curriculum, and the timeline built from them (rebuilt when they, the rollback
+    /// records or the configuration change).
+    private var logEntries: [CurriculumLogEntry] = []
+    private var timeline = StageTimeline()
+    private var timelineIsStale = true
     private var evaluationStamps: [String: FileStamp] = [:]
     private var evaluations: [String: EvaluationEntry] = [:]
     private var problems: [String] = []
@@ -70,16 +81,30 @@ actor RunTailer {
     /// Reads what changed and returns the run as it now stands.
     func poll(now: Date = Date()) -> RunSnapshot {
         readStatus()
+        readConfiguration()
+        // The log before the interventions: a rollback's record is written before its log line, so every rollback
+        // line read here has its record read below.
+        readLog()
         readMetrics()
         readInterventions()
         readEvaluations()
+        let sorted = sortedEvaluations()
+        if timelineIsStale {
+            timeline = StageTimeline(entries: logEntries, finalStage: configuration?.finalStage,
+                                     rollbackUpdates: StageTimeline.rollbackUpdates(in: interventions))
+            timelineIsStale = false
+        }
+        let columns = columns
+        let retention = RetentionSignals(configuration: configuration, timeline: timeline, interventions: interventions,
+                                         evaluations: sorted, step: { columns.step(atUpdate: $0) })
         return RunSnapshot(status: status, statusAge: statusStamp.map { now.timeIntervalSince($0.modified) },
-                           charts: columns.chartData(buckets: chartBuckets), latestMetrics: columns.last,
-                           interventions: interventions, evaluations: sortedEvaluations(), problems: problems,
+                           charts: columns.chartData(buckets: chartBuckets, actionCount: configuration?.actionCount),
+                           latestMetrics: columns.last,
+                           interventions: interventions, evaluations: sorted, problems: problems,
                            hasRuntimeArtifacts: statusStamp != nil || LibraryScanner.hasRuntimeArtifacts(in: run),
                            hasCheckpoint: hasCheckpoint(), hasExport: exists(RunLayout.url(RunLayout.export, in: run)),
                            hasRecording: exists(RunLayout.url(RunLayout.recording, in: run)),
-                           isReferencePlayback: TrainingRun.isReferencePlayback(in: run))
+                           isReferencePlayback: TrainingRun.isReferencePlayback(in: run), retention: retention)
     }
 
     private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
@@ -101,6 +126,34 @@ actor RunTailer {
         }
     }
 
+    /// `run.json` is written once at the start; read it again only if it changes. One that cannot be read gives no
+    /// configuration (the session's settings report it).
+    private func readConfiguration() {
+        let stamp = FileStamp(RunLayout.url(RunLayout.configuration, in: run))
+        guard stamp != configurationStamp else { return }
+        configurationStamp = stamp
+        let next = stamp == nil ? nil : RetentionConfiguration.read(from: run)
+        if next != configuration {
+            configuration = next
+            timelineIsStale = true
+        }
+    }
+
+    /// Keeps the log lines about the curriculum; the rest of the log is not needed here.
+    private func readLog() {
+        let (lines, reset) = logTail.read(RunLayout.url(RunLayout.log, in: run))
+        if reset {
+            logEntries.removeAll()
+            timelineIsStale = true
+        }
+        for line in lines {
+            if let entry = CurriculumLogEntry(line: String(decoding: line, as: UTF8.self)) {
+                logEntries.append(entry)
+                timelineIsStale = true
+            }
+        }
+    }
+
     private func readMetrics() {
         let (lines, reset) = metricsTail.read(RunLayout.url(RunLayout.metrics, in: run))
         if reset { columns = MetricsColumns() }
@@ -113,10 +166,18 @@ actor RunTailer {
 
     private func readInterventions() {
         let (lines, reset) = interventionsTail.read(RunLayout.url(RunLayout.interventions, in: run))
-        if reset { interventions.removeAll() }
+        if reset {
+            interventions.removeAll()
+            timelineIsStale = true
+        }
         var bad = 0
         for line in lines {
-            if let record = try? decoder.decode(InterventionRecord.self, from: line) { interventions.append(record) } else { bad += 1 }
+            if let record = try? decoder.decode(InterventionRecord.self, from: line) {
+                interventions.append(record)
+                if record.action == "rollback" { timelineIsStale = true }
+            } else {
+                bad += 1
+            }
         }
         if bad > 0 { note(String(localized: "\(bad) lines of \(RunLayout.interventions) could not be read and were skipped.")) }
     }
