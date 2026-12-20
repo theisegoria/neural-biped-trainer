@@ -109,6 +109,8 @@ final class EnvironmentInstance {
         if let state {
             for i in qpos.indices { qpos[i] = state.qpos[i] }
             for i in qvel.indices { qvel[i] = state.qvel[i] }
+        } else if let start = settings.referenceStart, Double.random(in: 0..<1, using: &generator) < start.probability {
+            start.apply(qpos: qpos, qvel: qvel, topology: topology, yawNoise: configuration.resetNoise.yaw, using: &generator)
         } else {
             applyResetNoise(qpos: qpos, qvel: qvel)
         }

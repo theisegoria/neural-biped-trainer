@@ -162,6 +162,7 @@ extension NeuralBipedCommands {
             // off for nominal scenarios. Neither the imported stride nor an assist travels.
             var environment = character.environment
             environment.referenceStride = nil
+            environment.referenceInitialisation = nil
             environment.assistStrength = 0
             manifest.clockEvaluation = .init(builtIn: builtIn?.name, simulation: character.simulation,
                                              environment: environment)

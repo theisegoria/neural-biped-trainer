@@ -114,6 +114,9 @@ func trainCommand(arguments: [String]) throws -> Int32 {
             throw BipedError("--reference is available only for a new bundled humanoid run.")
         }
         configuration.environment.referenceStride = try ReferenceStride(from: URL(fileURLWithPath:reference))
+        if let start = configuration.environment.referenceInitialisation, start.needsFrames {
+            configuration.environment.referenceInitialisation = try start.filled(from: URL(fileURLWithPath:reference))
+        }
     }
     // Built before anything is written, so an unknown suite or an unjudgeable curriculum stage stops here.
     let evaluator = evaluate ? try configuration.makeEvaluator(relativeTo: run) : nil

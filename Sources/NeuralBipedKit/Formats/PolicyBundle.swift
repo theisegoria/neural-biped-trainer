@@ -112,6 +112,7 @@ public struct PolicyManifest: Codable, Sendable, Equatable {
             let contacts = observationLayout.filter { $0.name == ObservationLayout.Field.footContacts.rawValue }
             let phases = observationLayout.filter { $0.name == ObservationLayout.Field.gaitClock.rawValue }
             guard environment.gaitClock != nil, environment.assistStrength == 0, environment.referenceStride == nil,
+                  environment.referenceInitialisation == nil,
                   contacts.count == 1, phases.count == 1, phases[0].count == 2 * contacts[0].count,
                   phases[0].start == contacts[0].start + contacts[0].count,
                   phases[0].start + phases[0].count == observationCount else {

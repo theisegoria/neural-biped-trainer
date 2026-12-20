@@ -6,6 +6,8 @@ struct EnvironmentSettings: Sendable {
     let configuration: BipedEnvironmentConfiguration
     let topology: CharacterTopology
     let reference: StrideTracking?
+    /// Starts from reference poses; nil unless the probability is above 0.
+    let referenceStart: ReferenceStart?
     let lockedActuators: [Int]
     let layout: ObservationLayout
     let randomizer: DomainRandomizer?
@@ -32,6 +34,7 @@ struct EnvironmentSettings: Sendable {
         try configuration.validate()
         self.configuration = configuration
         reference = try configuration.referenceStride.map { try StrideTracking(stride:$0,model:model) }
+        referenceStart = try configuration.referenceInitialisation.flatMap { try ReferenceStart($0, model: model) }
         topology = try CharacterTopology(model: model, roles: roles)
         let names = (0..<model.actuatorCount).map { index in
             model.name(of: .joint, id: Int(model.pointer.pointee.actuator_trnid[2 * index])) ?? ""

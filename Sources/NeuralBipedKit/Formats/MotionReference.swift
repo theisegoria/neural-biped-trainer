@@ -117,23 +117,7 @@ public enum ReferencePlayback {
         let instance = env.instance(0)
         let recorder = EvaluationRecorder(url:RunLayout.url(RunLayout.recording,in:folder))
         try recorder.prepare(model:model)
-        let m = model.pointer.pointee
-        var bindings = [(joint:Int, source:Int)]()
-        for side in ["left","right"] {
-            for (role, joints) in [("Leg",[["hip_flexion","hip_abduction","hip_internal_rotation"],["knee_flexion"],["ankle_dorsiflexion","ankle_inversion"]]),
-                                   ("Arm",[["shoulder_flexion","shoulder_abduction","shoulder_internal_rotation"],["elbow_flexion","forearm_pronation"],["wrist_flexion","wrist_radial_deviation"]])] {
-                for (source, names) in zip(ref.chains[side+role] ?? [],joints) {
-                    for name in names { bindings.append((try model.requireID(of:.joint,named:side+"_"+name),source)) }
-                }
-            }
-        }
-        for (role,prefixes) in [("spine",["lumbar","thoracic"]), ("neck",["neck"])] {
-            for (source,prefix) in zip(ref.chains[role] ?? [],prefixes) {
-                for suffix in ["_flexion","_lateral_bend","_rotation"] {
-                    bindings.append((try model.requireID(of:.joint,named:prefix+suffix),source))
-                }
-            }
-        }
+        let mapping = try ReferencePoseMapping(model: model, chains: ref.chains)
         let root = instance.topology.freeQposAddress
         var start = 0
         for (segment,end) in ref.clipEndExclusive.enumerated() {
@@ -147,15 +131,7 @@ public enum ReferencePlayback {
                 values[root+2] = character.nominalHeight + Double(row[1]-first[1])
                 values[root+3] = q[0].real
                 for k in 0..<3 { values[root+4+k] = q[0].imag[k] }
-                var remaining = q
-                for (joint,source) in bindings {
-                    let axis = SIMD3(m.jnt_axis[3*joint],m.jnt_axis[3*joint+1],m.jnt_axis[3*joint+2])
-                    let r = remaining[source]
-                    let twist = 2 * atan2(simd_dot(r.imag,axis),r.real)
-                    let angle = min(m.jnt_range[2*joint+1],max(m.jnt_range[2*joint],atan2(sin(twist),cos(twist))))
-                    values[Int(m.jnt_qposadr[joint])] = angle
-                    remaining[source] = simd_quatd(angle:-angle,axis:axis) * r
-                }
+                for (address,angle) in zip(mapping.positionAddresses,mapping.angles(q)) { values[address] = angle }
                 instance.data.time = Double(i-start)/Double(ref.fps)
                 instance.data.forward()
                 try recorder.record(env,index:0,command:.zero)
@@ -168,6 +144,58 @@ public enum ReferencePlayback {
         _ = try recorder.finish()
         try config.write(to:RunLayout.url(RunLayout.configuration,in:folder))
         return ref.poses.count
+    }
+}
+
+/// Reads a reference pose onto the bundled humanoid's joints: each reference bone's rotation is split, in order,
+/// into twists about the axes of the joints it drives, each clamped to its joint's range. The replay importer and
+/// reference-state initialisation both use it, so a pose means the same thing to both.
+struct ReferencePoseMapping {
+    /// Model joint ids and the reference bone each one reads, in the order the twists are taken.
+    let bindings: [(joint: Int, source: Int)]
+    let positionAddresses: [Int]
+    let velocityAddresses: [Int]
+    private let axes: [SIMD3<Double>]
+    private let lower: [Double], upper: [Double]
+
+    init(model: MuJoCoModel, chains: [String: [Int]]) throws {
+        let m = model.pointer.pointee
+        var bindings = [(joint:Int, source:Int)]()
+        for side in ["left","right"] {
+            for (role, joints) in [("Leg",[["hip_flexion","hip_abduction","hip_internal_rotation"],["knee_flexion"],["ankle_dorsiflexion","ankle_inversion"]]),
+                                   ("Arm",[["shoulder_flexion","shoulder_abduction","shoulder_internal_rotation"],["elbow_flexion","forearm_pronation"],["wrist_flexion","wrist_radial_deviation"]])] {
+                for (source, names) in zip(chains[side+role] ?? [],joints) {
+                    for name in names { bindings.append((try model.requireID(of:.joint,named:side+"_"+name),source)) }
+                }
+            }
+        }
+        for (role,prefixes) in [("spine",["lumbar","thoracic"]), ("neck",["neck"])] {
+            for (source,prefix) in zip(chains[role] ?? [],prefixes) {
+                for suffix in ["_flexion","_lateral_bend","_rotation"] {
+                    bindings.append((try model.requireID(of:.joint,named:prefix+suffix),source))
+                }
+            }
+        }
+        self.bindings = bindings
+        positionAddresses = bindings.map { Int(m.jnt_qposadr[$0.joint]) }
+        velocityAddresses = bindings.map { Int(m.jnt_dofadr[$0.joint]) }
+        axes = bindings.map { SIMD3(m.jnt_axis[3*$0.joint],m.jnt_axis[3*$0.joint+1],m.jnt_axis[3*$0.joint+2]) }
+        lower = bindings.map { m.jnt_range[2*$0.joint] }
+        upper = bindings.map { m.jnt_range[2*$0.joint+1] }
+    }
+
+    /// Joint angles for one pose (`MotionReference.rotations`), in `bindings` order.
+    func angles(_ rotations: [simd_quatd]) -> [Double] {
+        var remaining = rotations, result = [Double]()
+        result.reserveCapacity(bindings.count)
+        for (k,(_,source)) in bindings.enumerated() {
+            let axis = axes[k], r = remaining[source]
+            let twist = 2 * atan2(simd_dot(r.imag,axis),r.real)
+            let angle = min(upper[k],max(lower[k],atan2(sin(twist),cos(twist))))
+            result.append(angle)
+            remaining[source] = simd_quatd(angle:-angle,axis:axis) * r
+        }
+        return result
     }
 }
 
@@ -186,7 +214,7 @@ public struct ReferenceStride: Codable, Sendable, Equatable {
         try self.init(motion:ref)
     }
 
-    fileprivate static func firstCycle(in ref: MotionReference) -> Range<Int>? {
+    static func firstCycle(in ref: MotionReference) -> Range<Int>? {
         var start = 0
         for end in ref.clipEndExclusive {
             var previous: Int?

@@ -59,6 +59,8 @@ public struct BipedEnvironmentConfiguration: Codable, Sendable, Equatable {
     public var actionScale = 0.5
     /// Optional training-only hip and knee matching for forward commands.
     public var referenceStride: ReferenceStride?
+    /// Optional training-only starts from reference poses (reference-state initialisation). Needs `referenceStride`.
+    public var referenceInitialisation: ReferenceInitialisation?
     /// Weight of each reward term by `RewardTerm` name. Missing terms weigh zero. An unknown name is an error.
     public var rewardWeights: [String: Double] = RewardTerm.defaultWeights
     public var rewardShaping = RewardShaping()
@@ -195,6 +197,7 @@ public struct BipedEnvironmentConfiguration: Codable, Sendable, Equatable {
         copy.actionDelaySteps = 0...0
         copy.assistStrength = 0
         copy.referenceStride = nil
+        copy.referenceInitialisation = nil
         return copy
     }
 
@@ -202,6 +205,7 @@ public struct BipedEnvironmentConfiguration: Codable, Sendable, Equatable {
     public func validate() throws {
         func fail(_ message: String) -> BipedError { BipedError("Invalid environment configuration: \(message)") }
         try referenceStride?.validate()
+        try referenceInitialisation?.validate(hasStride: referenceStride != nil)
         let unknown = rewardWeights.keys.filter { RewardTerm(rawValue: $0) == nil }.sorted()
         if !unknown.isEmpty {
             throw BipedError("Unknown reward term\(unknown.count == 1 ? "" : "s"): \(unknown.joined(separator: ", ")).",
