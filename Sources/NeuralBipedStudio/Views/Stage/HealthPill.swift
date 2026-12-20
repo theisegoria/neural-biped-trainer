@@ -4,6 +4,7 @@ import SwiftUI
 /// progress with time remaining. Clicking it opens the Training tab's health section.
 struct HealthPill: View {
     @Environment(StudioModel.self) private var studio
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let session: RunSession
 
     var body: some View {
@@ -15,7 +16,7 @@ struct HealthPill: View {
             HStack(spacing: Theme.Space.small) {
                 Image(systemName: summary.symbol)
                     .foregroundStyle(tint(summary.condition))
-                    .symbolEffect(.pulse, isActive: session.displayState == .training && summary.condition == .healthy)
+                    .symbolEffect(.pulse, isActive: !reduceMotion && session.displayState == .training && summary.condition == .healthy)
                     .accessibilityHidden(true)
                 Text(summary.title).font(.callout.weight(.semibold))
                 if let line = progressLine {

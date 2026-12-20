@@ -148,6 +148,10 @@ struct StageRealityView: View {
         case .rightArrow: stage.orbit(.right)
         case .upArrow: stage.orbit(.up)
         case .downArrow: stage.orbit(.down)
+        case .escape:
+            // Escape clears a body selection; with nothing selected it passes on (closing sheets, full screen).
+            guard stage.selectedBodyName != nil else { return .ignored }
+            stage.clearSelection()
         default:
             switch press.characters {
             case "+", "=": stage.zoomIn()

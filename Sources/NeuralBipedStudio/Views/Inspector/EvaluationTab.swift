@@ -111,7 +111,7 @@ private struct ScenarioRow: View {
             }
             .padding(.vertical, Theme.Space.small)
             .contentShape(.rect)
-            .onTapGesture { withAnimation(.snappy(duration: 0.2)) { expanded.toggle() } }
+            .onTapGesture { withThemeAnimation(.snappy(duration: 0.2)) { expanded.toggle() } }
         }
     }
 }
