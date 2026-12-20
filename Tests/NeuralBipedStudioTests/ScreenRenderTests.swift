@@ -123,4 +123,35 @@ struct ScreenRenderTests {
         let runs = studio.library.runs.filter { $0.project == "Walking" && $0.state != .draft }
         _ = try render("compare", size: CGSize(width: 1100, height: 1000)) { CompareView(runs: runs) }
     }
+
+    @Test("Experiment pair against its control")
+    func experiment() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let studio = try await studio(selecting: nil, in: folder)
+        let control = folder.url.appendingPathComponent("trials/control", isDirectory: true)
+        let arm = folder.url.appendingPathComponent("trials/recovery", isDirectory: true)
+        try TrialFixtures.writePair(at: control, summaries: [0: TrialFixtures.controlSummary,
+                                                             1: TrialFixtures.summary(TrialFixtures.controlSummary, seed: 1)])
+        try TrialFixtures.writePair(at: arm, summaries: [0: TrialFixtures.recoverySummary])
+        let comparison = TrialFixtures.comparison.replacingOccurrences(of: "/trials/control", with: control.path)
+            .replacingOccurrences(of: "/trials/recovery", with: arm.path)
+        try Data(comparison.utf8).write(to: arm.appendingPathComponent("comparison.json"))
+        await studio.library.rescan()
+        let pair = try #require(studio.library.experiments.first { $0.name == "recovery" })
+        studio.selection = [.experiment(pair.id)]
+        #expect(studio.currentExperiment == pair)
+        #expect(studio.currentRun == nil && studio.currentProject == nil)
+        _ = try render("experiment", size: CGSize(width: 1100, height: 900)) { ExperimentView(pair: pair) }
+        // A List does not draw into an offscreen bitmap, so the sidebar rows are rendered on their own.
+        #expect(studio.library.visibleExperiments.map(\.name) == ["control", "recovery"])
+        _ = try render("sidebar-experiments", size: CGSize(width: 280, height: 120)) {
+            VStack(alignment: .leading, spacing: Theme.Space.medium) {
+                ForEach(studio.library.visibleExperiments) { ExperimentRow(pair: $0) }
+            }
+            .padding(Theme.Space.medium)
+        }
+        let solo = try #require(studio.library.experiments.first { $0.name == "control" })
+        _ = try render("experiment-solo", size: CGSize(width: 1100, height: 700)) { ExperimentView(pair: solo) }
+    }
 }

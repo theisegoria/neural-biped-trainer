@@ -49,7 +49,9 @@ struct DetailView: View {
     var body: some View {
         @Bindable var studio = studio
         Group {
-            if studio.isComparing {
+            if let experiment = studio.currentExperiment {
+                ExperimentView(pair: experiment)
+            } else if studio.isComparing {
                 CompareView(runs: studio.selectedRuns)
             } else if studio.currentRun != nil || studio.currentProject != nil {
                 StageWorkspace()

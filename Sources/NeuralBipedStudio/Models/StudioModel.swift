@@ -30,6 +30,8 @@ final class HardwarePresetModel {
 enum SidebarItem: Hashable, Sendable {
     case project(String)
     case run(String)
+    /// A walk-trials pair folder (`ExperimentPair.id`).
+    case experiment(String)
 }
 
 /// An error kept on screen until it is dismissed.
@@ -184,6 +186,12 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
 
     /// Two to four runs selected: the detail shows the comparison.
     var isComparing: Bool { (2...4).contains(selectedRuns.count) && selection.allSatisfy { if case .run = $0 { true } else { false } } }
+
+    /// The experiment selected on its own, if any.
+    var currentExperiment: ExperimentPair? {
+        guard selection.count == 1, case .experiment(let id)? = selection.first else { return nil }
+        return library.experiment(id: id)
+    }
 
     var commandContext: RunCommandContext {
         let selectionKind: RunCommandContext.Selection

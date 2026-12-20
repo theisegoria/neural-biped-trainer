@@ -9,6 +9,7 @@ struct SidebarView: View {
         @Bindable var studio = studio
         @Bindable var library = studio.library
         let projects = library.visibleProjects
+        let experiments = library.visibleExperiments
         List(selection: $studio.selection) {
             ForEach(projects) { project in
                 // The project's own row is its heading: a section header above it would say the name twice.
@@ -22,10 +23,21 @@ struct SidebarView: View {
                     }
                 }
             }
+            if !experiments.isEmpty {
+                Section("Experiments") {
+                    ForEach(experiments) { pair in
+                        ExperimentRow(pair: pair)
+                            .tag(SidebarItem.experiment(pair.id))
+                            .contextMenu {
+                                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([pair.url]) }
+                            }
+                    }
+                }
+            }
         }
         .listStyle(.sidebar)
         .searchable(text: $library.searchText, placement: .sidebar, prompt: Text("Search Runs"))
-        .overlay { emptyState(projects) }
+        .overlay { emptyState(projects, experiments) }
         .toolbar {
             ToolbarItem {
                 Menu {
@@ -53,10 +65,10 @@ struct SidebarView: View {
         }
     }
 
-    @ViewBuilder private func emptyState(_ projects: [ProjectGroup]) -> some View {
+    @ViewBuilder private func emptyState(_ projects: [ProjectGroup], _ experiments: [ExperimentPair]) -> some View {
         if !studio.library.hasScanned {
             ProgressView().controlSize(.small)
-        } else if projects.isEmpty {
+        } else if projects.isEmpty && experiments.isEmpty {
             if studio.library.searchText.isEmpty {
                 ContentUnavailableView {
                     Label("No Projects", systemImage: "figure.walk")
