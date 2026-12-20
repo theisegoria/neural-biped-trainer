@@ -204,6 +204,27 @@ hardware preset, which new runs then use (`--threads` overrides it). On the M5 i
 experience is fastest on the CPU with all cores; the GPU is used for the learning update. The numbers are in the
 roadmap.
 
+### Matched trials and run timelines
+
+Three standard-library Python scripts in `Scripts/` compare training configurations. The method and the results
+are in [the baseline report](docs/BASELINE.md).
+
+```bash
+python3 Scripts/walk-trials.py runs/flat-1024/control-0/run.json runs/trials/rsi --arm rsi --reference build/Switchback.nbref
+python3 Scripts/compare-trials.py runs/trials/control runs/trials/rsi
+python3 Scripts/run-timeline.py runs/flat-1024/control-0 --out runs/timelines/flat-1024-control-0
+```
+
+- `walk-trials.py` writes one arm's seed-0 and seed-1 configurations from a baseline `run.json` and, with `--run`,
+  trains and reviews them one at a time with a single helper (`--helper`, by default `.build/release/neural-biped`).
+  The arms are `control`, `recovery`, `tracking`, `exploration`, `imitation`, `narrowtracking`, `holdpromotion`,
+  `natural` and `rsi`; `imitation` and `rsi` need `--reference`. It never overwrites a run folder, resumes a pair
+  with `--resume-pair`, and refuses to start while another helper or Studio is running.
+- `compare-trials.py` compares an arm's pair with the control's seed by seed. An arm wins only if it is better on
+  both seeds on the first rule metric that differs.
+- `run-timeline.py` writes `timeline.csv` and `timeline.md` for a finished run from its own logs: the stage, learning
+  rate, KL, log-std, episode length, reward terms, evaluations and interventions around each promotion and step back.
+
 ## Layout
 
 ```text

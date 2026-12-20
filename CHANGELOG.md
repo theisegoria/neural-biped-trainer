@@ -15,6 +15,9 @@
 - Optional seeded height fields add physical uneven ground and a dedicated walking evaluation. A positive Studio entropy override uses the existing diagonal-Gaussian bonus. Zero retains the native network setting, historically 0.001.
 - A demotion rule can recover the destination stage’s best independently evaluated parameters and normalisers with fresh Adam moments. The run keeps its elapsed time, sample budget and effective assistance. The [matched experiment instructions](docs/BASELINE.md#restore-on-demotion-ab) cover seeds 0 and 1.
 - Evaluate and Export accept saved updates such as `update-000150`. Export can record parity and warm median and p95 prediction time for three requested Core ML compute policies with `--validate-units all`.
+- Setup has a character picker above Task, with each body's summary. It sets a project's character for its next runs, or rewrites a draft run's `run.json`; started runs show theirs read-only. Stride matching keeps the standard humanoid, so the other bodies are disabled there, with the reason.
+- `Scripts/walk-trials.py` reviews supervisor stops as well as finished runs and can resume a pair (`--resume-pair`). It writes provenance into each seed's summary (helper SHA-256, git HEAD, free disk) and refuses to start while another helper or Studio runs. It adds the arms `narrowtracking`, `holdpromotion`, `natural` and `rsi`. `Scripts/compare-trials.py` compares a pair's summaries, and `Scripts/run-timeline.py` rebuilds a per-update timeline from a finished run's logs. See the README.
+- Optional reference-state initialisation (`environment.referenceInitialisation`): with a set probability, a training episode starts from a frame of the stride reference's first walking cycle. It needs the stride guide, and evaluation and export remove it. Off by default.
 
 ### Studio rendering
 
@@ -25,21 +28,29 @@
 - The front of the pelvis is smoothed into a plain mannequin form.
 - The key light is a cluster of four lights a few degrees apart, so the cast shadow is sharp at the feet and soft farther away. The floor shows a faint reflection of the figure. The backdrop is lighter behind the figure and darker in the corners.
 - These were checked in offscreen renders (stills from four sides and close views of head, torso and feet, both bodies). The live window was not looked at after the change, and its frame rate with four shadow maps was not measured; offscreen, four cost about 5 ms a frame more than one on an M5.
+- The stage draws a run's seeded height field from the same heights the physics uses, with the floor's grid and fade, and foot shadows sit on it. Live runs show it whenever the run has terrain; recordings show it only during the rough-ground scenario, the one evaluation scenario simulated on it. MuJoCo reads a height field's first row as its far (+y) edge and rescales the heights to their range. A test compares the drawn heights with MuJoCo's compiled data and with downward ray casts. Checked in offscreen renders only.
 
 ### Training
 
 - New runs step 1,024 environments (24,576 samples an update) instead of 64. In four-minute runs from seed 0, 64 environments let the learning rate fall to 2e-5 and stayed in the standing stage; 1,024 held 9e-5, collected 2.2 times the samples and reached the walking stage. Details and what was not compared are in the [baseline report](docs/BASELINE.md#batch-size-14-december-2026). Saved runs and projects keep their own count.
 - The dry run's memory estimate counts the arena a biped uses, not the address space MuJoCo reserves. It gave 16.7 GB for 1,024 humanoid environments and refused them; the process used under 1 GB.
 - A [30-minute run at the new default](docs/BASELINE.md#december-15-control) passed 2 of 16 unassisted scenarios at best and none at the end. Walking and both signed turns failed.
+- After each evaluation that changes it, the run log gives the count of passes in a row toward leaving the stage. Promotion already needed two in a row by default.
+- The [retention timeline](docs/BASELINE.md#retention-timeline-december-2026) of the December 13 and 15 runs found the same order before all 33 step backs. The stand evaluation declined first, while training episode length held or rose. Learning rate and log-std showed no change at the events. Action saturation came 1,000 or more updates later, or never. At the default tracking width, standing still earns 53 to 100% of a perfect step's tracking and posture reward, depending on the command.
 
 ### Fixed
 
 - Train starts a draft, Resume continues a checkpoint, and Start Over moves an interrupted checkpoint-free run’s runtime files to the Trash. New Run remains available from a finished run. Setup preserves the draft’s saved thread count and built-in character.
 - Studio distinguishes supervisor stops from dry-run failures. Reachability polls share results briefly and perform socket probes off the helper actor. Failed recording replacements invalidate the previous scenario index before publication.
+- Debug builds no longer overflow a thread's stack with the natural-motion terms on. Ten per-step functions copied MuJoCo's 162 KB data struct onto the stack, and `swift test` stopped with SIGBUS before the kit tests finished.
+- Duplicate Settings keeps the source run's character instead of the project's.
+- The run health glyph stops pulsing, and evaluation rows open without animating, when Reduce Motion is on. Escape on the stage clears a body selection.
 
 ### Known limits
 
-- The stage still draws a level floor when physics uses a height field. Character selection and per-device timing data are available in the saved project and validation reports. Core ML may execute operations on the CPU for any requested compute policy.
+- On rough ground the trail and velocity arrows stay at floor height, so they can dip under bumps. Per-device timing data are in the validation reports. Core ML may execute operations on the CPU for any requested compute policy.
+- Reference-state initialisation has been trained only in a 32-sample GPU check. The new trial arms have not been run.
+- The accessibility review was a code read, not a session with VoiceOver or the Accessibility Inspector. Body selection and the Option-drag push need a pointer. The stage shows no focus ring when it has keyboard focus. Charts are read as one summary each, without per-point navigation.
 - The macOS workflow test passed the quit and relaunch and exercised Train, live and checkpoint Resume, queued Export and Evaluate. Across 64 observations, the maximum absolute action error was 0.00111 for float16 Core ML (tolerance 0.02) and 0.000000209 for ONNX Runtime (tolerance 0.00001). It passed standing alone, and the resumed checkpoint passed 0 of 16 unassisted scenarios.
 - Neural Engine validation, 21 December, on an M5: `export --validate-units all` on the December 15 run's best checkpoint (update 75; float32 Core ML; 64 samples). Every requested policy matched the reference within 9.2e-7 (tolerance 1e-4). Warm median and p95 prediction times: CPU only 49.4 and 56.8 µs, CPU and GPU 49.3 and 56.3 µs, CPU and Neural Engine 63.5 and 70.5 µs. The error is identical for all three, so Core ML probably ran the float32 model on the CPU each time; the requested policy does not show where it ran. The Neural Engine tests (`NBS_ANE_TESTS=1`) pass, with a float16 error of 0.0028 on CPU and Neural Engine. The export itself was refused for deployment because the checkpoint passes 2 of 16 scenarios. `validation.json`'s top-level `passed` records the whole export, so it reads false although parity passed.
 - The two-seed, 30-minute stage-best comparison remains unverified.

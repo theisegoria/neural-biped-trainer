@@ -190,7 +190,11 @@ runs; the ordering did not change between three runs.
   size. The default batch is 1,024 environments (24,576 samples an update) since 14 December 2026; the comparison
   with 64 is in the [baseline report](BASELINE.md#batch-size-14-december-2026). No preset has been saved on the development Mac yet: it should come from a benchmark on a quiet machine.
 
-**Current priorities.** See the [baseline report](BASELINE.md) for policy recovery, command tracking and the next controlled experiments. Other open work includes joint locking and push controls, benchmarking and selecting hardware presets in Settings, keyboard and accessibility review, and evaluation of the natural-gait preset on the realistic humanoid.
+**Current priorities** (December 2026). The [baseline report](BASELINE.md) holds the evidence, including the retention timeline. The tools for the trials are ready (`Scripts/walk-trials.py`, `compare-trials.py`, `run-timeline.py`). Training runs wait for the owner's go-ahead. In order:
+1. Matched control and recovery pairs, seeds 0 and 1, all from one helper build.
+2. One-variable arms against that control, each on both seeds: narrower tracking, a held promotion, exploration, the natural-gait preset (still to be evaluated on the realistic humanoid too) and imitation.
+3. Structural changes only if no arm reaches the walking gate. Reference-state initialisation is in the code and off by default. A configuration becomes the default only after it wins on both seeds and is confirmed on a third.
+4. In the app: experiment results in the library, retention signals in the Training inspector, and queuing a matched pair from Studio. The open points of the December keyboard and accessibility review are in the changelog's known limits.
 
 ## What it becomes
 
