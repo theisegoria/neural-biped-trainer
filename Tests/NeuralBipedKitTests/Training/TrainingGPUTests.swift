@@ -301,6 +301,24 @@ struct TrainingGPUTests {
         #expect(try Self.latest(folder).trainer.environmentSteps == 32)
     }
 
+    /// NBU-13: a tiny run where every episode starts from a reference frame completes its update.
+    @Test func referenceStartsCompleteATinyUpdate() throws {
+        let folder = F.folder("rsi-humanoid")
+        let reference = try ReferenceInitialisationTests.walkingReference()
+        var config = try RunConfiguration.defaults(character: .builtIn(name: "humanoid-heavy", options: [:]), environmentCount: 4, threadCount: 2)
+        config.environment.referenceStride = try ReferenceStride(motion: reference)
+        config.environment.referenceInitialisation = try ReferenceInitialisation(probability: 1).filled(motion: reference, frameCount: 4)
+        config.ppo.network.actorHidden = [16]
+        config.ppo.network.criticHidden = [16]
+        config.ppo.stepsPerRollout = 8
+        config.ppo.epochs = 1
+        config.budget.maximumSamples = 32
+        let run = try TrainingRun(creating: folder, configuration: config)
+        try run.start(serve: false)
+        #expect(Self.isFinished(run.wait()))
+        #expect(try Self.latest(folder).trainer.environmentSteps == 32)
+    }
+
     @Test func referenceHumanoidSmoke() throws {
         let folder = F.folder("humanoid")
         var configuration = try RunConfiguration.defaults(character: .builtIn(name: "reference-humanoid", options: [:]),
