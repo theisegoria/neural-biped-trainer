@@ -123,16 +123,16 @@ struct NaturalMotionSettings: Sendable {
         let data = try MuJoCoData(model: model)
         data.reset()
         data.forward()
-        let m = model.pointer.pointee, d = data.pointer.pointee
+        let m = model.pointer.pointee, d = data.pointer
         var lowest = Double.infinity
         for geom in topology.characterCollisionGeoms {
-            let box = m.geom_aabb + 6 * geom, r = d.geom_xmat + 9 * geom
-            let center = d.geom_xpos[3 * geom + 2] + r[6] * box[0] + r[7] * box[1] + r[8] * box[2]
+            let box = m.geom_aabb + 6 * geom, r = d.pointee.geom_xmat + 9 * geom
+            let center = d.pointee.geom_xpos[3 * geom + 2] + r[6] * box[0] + r[7] * box[1] + r[8] * box[2]
             let extent = abs(r[6]) * box[3] + abs(r[7]) * box[4] + abs(r[8]) * box[5]
             lowest = min(lowest, center - extent)
         }
         if !lowest.isFinite { lowest = 0 }
-        return topology.footBodies.map { max(d.xpos[3 * $0 + 2] - lowest, 0) }
+        return topology.footBodies.map { max(d.pointee.xpos[3 * $0 + 2] - lowest, 0) }
     }
 }
 

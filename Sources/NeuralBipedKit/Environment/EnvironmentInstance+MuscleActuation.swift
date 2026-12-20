@@ -39,15 +39,15 @@ extension EnvironmentInstance {
     func applyMuscleControl() {
         let natural = settings.natural
         guard let muscle = natural.muscle, muscle.torqueSpeedLimit else { return }
-        let m = model.pointer.pointee, d = data.pointer.pointee
+        let m = model.pointer.pointee, d = data.pointer
         for (i, joint) in topology.actuatedJoints.enumerated() {
             let kp = m.actuator_gainprm[Int(mjNGAIN) * i]
             let kv = -m.actuator_biasprm[Int(mjNBIAS) * i + 2]
-            let bounds = MotionMath.torqueBounds(speed: d.qvel[joint.dofAddress], maximumSpeed: natural.maximumSpeed[i],
+            let bounds = MotionMath.torqueBounds(speed: d.pointee.qvel[joint.dofAddress], maximumSpeed: natural.maximumSpeed[i],
                                                  peakPositive: natural.peakPositive[i],
                                                  peakNegative: natural.peakNegative[i])
-            d.ctrl[i] = MotionMath.boundedControl(target: motion.targets[i], position: d.actuator_length[i],
-                                                  velocity: d.actuator_velocity[i], kp: kp, kv: kv, bounds: bounds)
+            d.pointee.ctrl[i] = MotionMath.boundedControl(target: motion.targets[i], position: d.pointee.actuator_length[i],
+                                                  velocity: d.pointee.actuator_velocity[i], kp: kp, kv: kv, bounds: bounds)
         }
     }
 }

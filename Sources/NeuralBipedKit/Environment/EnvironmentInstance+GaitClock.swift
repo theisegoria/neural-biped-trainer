@@ -9,11 +9,11 @@ extension EnvironmentInstance {
             motion.phase = clock.randomizePhaseAtReset ? Double.random(in: 0..<1, using: &generator) : 0
             updateGaitTiming()
         }
-        let d = data.pointer.pointee
+        let d = data.pointer
         for (i, joint) in topology.actuatedJoints.enumerated() {
             motion.filteredActions[i] = 0
             motion.targets[i] = joint.defaultPosition
-            motion.previousJointVelocity[i] = d.qvel[joint.dofAddress]
+            motion.previousJointVelocity[i] = d.pointee.qvel[joint.dofAddress]
         }
         data.bodyVelocity(natural.upBody, local: false, into: velocity)
         motion.previousUpVelocity = SIMD3(velocity[3], velocity[4], velocity[5])

@@ -216,11 +216,11 @@ struct ScenarioRunner {
                     total.commandSegments[segmentIndex].absoluteError += SIMD3(abs(ex), abs(ey), abs(yawRate - command.z))
                 }
 
-                let d = instance.data.pointer.pointee
+                let d = instance.data.pointer
                 var power = 0.0, torque = 0.0
                 for joint in topology.actuatedJoints {
-                    let tau = d.actuator_force[joint.forceAddress]
-                    power += abs(tau * d.qvel[joint.dofAddress])
+                    let tau = d.pointee.actuator_force[joint.forceAddress]
+                    power += abs(tau * d.pointee.qvel[joint.dofAddress])
                     torque += abs(tau)
                 }
                 total.power += power
@@ -243,7 +243,7 @@ struct ScenarioRunner {
                 }
 
                 for joint in limited {
-                    let normalized = 2 * (d.qpos[joint.qposAddress] - 0.5 * (joint.lower + joint.upper)) / (joint.upper - joint.lower)
+                    let normalized = 2 * (d.pointee.qpos[joint.qposAddress] - 0.5 * (joint.lower + joint.upper)) / (joint.upper - joint.lower)
                     if abs(normalized) >= 1 - 2 * jointLimitBand { total.limitHits += 1 }
                 }
                 total.limitSamples += limited.count

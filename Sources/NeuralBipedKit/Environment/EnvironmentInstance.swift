@@ -165,11 +165,11 @@ final class EnvironmentInstance {
     /// Height of the character's lowest collision point above the ground plane (z = 0), from the geoms' bounding
     /// boxes in the current pose.
     private func lowestCharacterPoint() -> Double {
-        let m = model.pointer.pointee, d = data.pointer.pointee
+        let m = model.pointer.pointee, d = data.pointer
         var lowest = Double.infinity
         for geom in topology.characterCollisionGeoms {
-            let box = m.geom_aabb + 6 * geom, r = d.geom_xmat + 9 * geom
-            let center = d.geom_xpos[3 * geom + 2] + r[6] * box[0] + r[7] * box[1] + r[8] * box[2]
+            let box = m.geom_aabb + 6 * geom, r = d.pointee.geom_xmat + 9 * geom
+            let center = d.pointee.geom_xpos[3 * geom + 2] + r[6] * box[0] + r[7] * box[1] + r[8] * box[2]
             let extent = abs(r[6]) * box[3] + abs(r[7]) * box[4] + abs(r[8]) * box[5]
             lowest = min(lowest, center - extent)
         }
@@ -298,11 +298,11 @@ final class EnvironmentInstance {
     /// (roll and pitch only) and `a_z` one of its height (upward only, at most g). Scaling by each body's own mass
     /// keeps the explicit spring stable however light the root body is.
     private func applyExternalForces(push: SIMD3<Double>, assistStrength: Double) {
-        let d = data.pointer.pointee
-        let xfrc: UnsafeMutablePointer<Double> = d.xfrc_applied
+        let d = data.pointer
+        let xfrc: UnsafeMutablePointer<Double> = d.pointee.xfrc_applied
         if assistStrength > 0 {
             let omega = 2 * Double.pi
-            let r = d.xmat + 9 * topology.rootBody
+            let r = d.pointee.xmat + 9 * topology.rootBody
             let up = topology.upAxis
             let upWorld = SIMD3(r[0] * up.x + r[1] * up.y + r[2] * up.z, r[3] * up.x + r[4] * up.y + r[5] * up.z,
                                 r[6] * up.x + r[7] * up.y + r[8] * up.z)
@@ -310,14 +310,14 @@ final class EnvironmentInstance {
             data.bodyVelocity(topology.rootBody, local: false, into: velocity)
             let spin = SIMD3(velocity[0], velocity[1], 0) // yaw is left to the policy
             let alpha = assistStrength * (omega * omega * tilt - 2 * omega * spin)
-            let height = d.xpos[3 * topology.rootBody + 2]
+            let height = d.pointee.xpos[3 * topology.rootBody + 2]
             let rise = omega * omega * (topology.nominalHeight - height) - 2 * omega * velocity[5]
             let lift = assistStrength * min(max(rise, 0), settings.gravity)
-            let com = d.subtree_com + 3 * topology.freeBody
+            let com = d.pointee.subtree_com + 3 * topology.freeBody
             let center = SIMD3(com[0], com[1], com[2])
             let mass: UnsafeMutablePointer<Double> = model.pointer.pointee.body_mass
             for body in topology.characterBodies {
-                let p = d.xipos + 3 * body
+                let p = d.pointee.xipos + 3 * body
                 let offset = SIMD3(p[0], p[1], p[2]) - center
                 let acceleration = SIMD3(alpha.y * offset.z - alpha.z * offset.y,
                                          alpha.z * offset.x - alpha.x * offset.z,
@@ -346,8 +346,8 @@ final class EnvironmentInstance {
     }
 
     func rootKinematics() -> RootKinematics {
-        let d = data.pointer.pointee, body = topology.rootBody
-        let r = d.xmat + 9 * body, p = d.xpos + 3 * body
+        let d = data.pointer, body = topology.rootBody
+        let r = d.pointee.xmat + 9 * body, p = d.pointee.xpos + 3 * body
         data.bodyVelocity(body, local: true, into: velocity)
         return RootKinematics(row0: SIMD3(r[0], r[1], r[2]), row1: SIMD3(r[3], r[4], r[5]), row2: SIMD3(r[6], r[7], r[8]),
                               position: SIMD3(p[0], p[1], p[2]),
@@ -369,7 +369,7 @@ final class EnvironmentInstance {
 
     private func computeReward(root: RootKinematics, fell: Bool) -> Float {
         let shaping = configuration.rewardShaping
-        let d = data.pointer.pointee
+        let d = data.pointer
         let sigma2 = shaping.trackingSigma * shaping.trackingSigma
 
         let velocityWorld = root.toWorld(root.linearVelocityLocal)
@@ -406,7 +406,7 @@ final class EnvironmentInstance {
         var limit = 0.0, limited = 0
         let soft = shaping.softJointLimit
         for joint in topology.observedJoints where joint.limited {
-            let normalized = normalizedPosition(joint, d.qpos[joint.qposAddress])
+            let normalized = normalizedPosition(joint, d.pointee.qpos[joint.qposAddress])
             limit += max(0, abs(normalized) - soft) / (1 - soft)
             limited += 1
         }
@@ -414,7 +414,7 @@ final class EnvironmentInstance {
 
         var power = 0.0
         for joint in topology.actuatedJoints {
-            power += abs(d.actuator_force[joint.forceAddress] * d.qvel[joint.dofAddress])
+            power += abs(d.pointee.actuator_force[joint.forceAddress] * d.pointee.qvel[joint.dofAddress])
         }
         values.energy = -power / (topology.totalMass * settings.gravity)
 
@@ -463,7 +463,7 @@ final class EnvironmentInstance {
 
     func writeObservation(_ o: UnsafeMutablePointer<Float>, root: RootKinematics) {
         let noise = configuration.observation
-        let d = data.pointer.pointee
+        let d = data.pointer
         var index = 0
         func put(_ value: Double, _ sigma: Double) {
             o[index] = Float(sigma > 0 ? value + sigma * Double(generator.nextGaussian()) : value)
@@ -475,11 +475,11 @@ final class EnvironmentInstance {
         for k in 0..<3 { put(root.angularVelocityLocal[k], noise.angularVelocityNoise) }
         put(root.position.z - topology.nominalHeight, noise.heightNoise)
         for joint in topology.observedJoints {
-            put(normalizedPosition(joint, d.qpos[joint.qposAddress]), noise.jointPositionNoise)
+            put(normalizedPosition(joint, d.pointee.qpos[joint.qposAddress]), noise.jointPositionNoise)
         }
         let velocityScale = noise.jointVelocityScale
         for joint in topology.observedJoints {
-            put(velocityScale * d.qvel[joint.dofAddress], noise.jointVelocityNoise)
+            put(velocityScale * d.pointee.qvel[joint.dofAddress], noise.jointVelocityNoise)
         }
         for i in 0..<actionCount { put(Double(actionHistory[i]), 0) }
         for k in 0..<3 { put(command[k], 0) }

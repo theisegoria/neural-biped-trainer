@@ -7,7 +7,7 @@ extension EnvironmentInstance {
     /// terms, so the foot contacts and air times are current.
     func computeMotionTerms(root: RootKinematics, velocityWorld: SIMD3<Double>) {
         let natural = settings.natural, on = natural.on, shaping = natural.shaping
-        let d = data.pointer.pointee
+        let d = data.pointer
         let g = settings.gravity, dt = settings.controlTimestep
         let legLength = natural.legLength, speedScale = natural.speedScale
         var cot = 0.0, actionAcceleration = 0.0, jointAcceleration = 0.0, clearance = 0.0, scuff = 0.0
@@ -17,7 +17,7 @@ extension EnvironmentInstance {
         if on.costOfTransport {
             var power = 0.0
             for joint in topology.actuatedJoints {
-                power += max(0, d.actuator_force[joint.forceAddress] * d.qvel[joint.dofAddress])
+                power += max(0, d.pointee.actuator_force[joint.forceAddress] * d.pointee.qvel[joint.dofAddress])
             }
             let speed = (velocityWorld.x * velocityWorld.x + velocityWorld.y * velocityWorld.y).squareRoot()
             cot = -MotionMath.costOfTransport(positivePower: power, weight: natural.weight, speed: speed,
@@ -38,7 +38,7 @@ extension EnvironmentInstance {
             var sum = 0.0
             let scale = legLength / (g * dt)
             for (i, joint) in topology.actuatedJoints.enumerated() {
-                let qdot = d.qvel[joint.dofAddress]
+                let qdot = d.pointee.qvel[joint.dofAddress]
                 let normalized = (qdot - motion.previousJointVelocity[i]) * scale
                 sum += normalized * normalized
                 motion.previousJointVelocity[i] = qdot
@@ -65,7 +65,7 @@ extension EnvironmentInstance {
                 data.bodyVelocity(foot, local: false, into: velocity)
                 let planar = (velocity[3] * velocity[3] + velocity[4] * velocity[4]).squareRoot() / speedScale
                 let verticalSpeed = velocity[5]
-                let height = d.xpos[3 * foot + 2] - natural.footRestHeight[f]
+                let height = d.pointee.xpos[3 * foot + 2] - natural.footRestHeight[f]
                 let contact = footInContact[f]
                 if contact {
                     anyContact = true
@@ -118,7 +118,7 @@ extension EnvironmentInstance {
 
         if on.angularMomentum {
             mj_subtreeVel(model.pointer, data.pointer)
-            let h = d.subtree_angmom + 3 * topology.freeBody
+            let h = d.pointee.subtree_angmom + 3 * topology.freeBody
             let scale = natural.weight / g * legLength * speedScale
             angularMomentum = -(h[0] * h[0] + h[1] * h[1] + shaping.verticalAngularMomentumWeight * h[2] * h[2])
                 / (scale * scale)
@@ -129,7 +129,7 @@ extension EnvironmentInstance {
             let v = SIMD3(velocity[3], velocity[4], velocity[5])
             let a = (v - motion.previousUpVelocity) / dt
             motion.previousUpVelocity = v
-            let r = d.xmat + 9 * natural.upBody, axis = natural.upAxis
+            let r = d.pointee.xmat + 9 * natural.upBody, axis = natural.upAxis
             let upZ = r[6] * axis.x + r[7] * axis.y + r[8] * axis.z
             stability = -(a * a).sum() / (g * g) - shaping.stabilityTiltWeight * (1 - upZ)
         }
