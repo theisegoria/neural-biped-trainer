@@ -174,6 +174,8 @@ struct RewardTermsChart: View {
     var height: CGFloat = Theme.Size.chartHeight
 
     var body: some View {
+        let names = series.map { Formatting.plainWords($0.name) }
+        let colors = series.indices.map(Theme.Chart.rewardTerm(at:))
         VStack(alignment: .leading, spacing: Theme.Space.tight) {
             Text("Reward terms").font(.subheadline.weight(.semibold))
             Chart {
@@ -185,15 +187,27 @@ struct RewardTermsChart: View {
                     }
                 }
             }
-            .chartForegroundStyleScale(domain: series.map { Formatting.plainWords($0.name) },
-                                       range: series.indices.map(Theme.Chart.rewardTerm(at:)))
-            .chartLegend(position: .bottom, spacing: Theme.Space.tight)
+            .chartForegroundStyleScale(domain: names, range: colors)
+            // The legend is drawn below, outside the chart: a run with twenty-odd terms gave the chart's own legend
+            // the whole frame, flattened the plot and overflowed into the next chart.
+            .chartLegend(.hidden)
             .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { value in
                 AxisGridLine()
                 AxisValueLabel { if let x = value.as(Double.self) { Text(verbatim: Formatting.count(Int(x))) } }
             } }
-            .frame(height: height + 40)
+            .frame(height: height)
             .overlay { if series.isEmpty { Text("No reward terms yet").font(.callout).foregroundStyle(.secondary) } }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: Theme.Space.small, alignment: .leading)],
+                      alignment: .leading, spacing: Theme.Space.hairline) {
+                ForEach(Array(zip(names, colors).enumerated()), id: \.offset) { _, term in
+                    HStack(spacing: Theme.Space.tight) {
+                        Circle().fill(term.1).frame(width: 8, height: 8)
+                        Text(verbatim: term.0).lineLimit(1).truncationMode(.tail)
+                    }
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Reward terms"))
