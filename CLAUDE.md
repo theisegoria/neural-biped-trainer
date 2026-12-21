@@ -1,28 +1,11 @@
 # Neural Biped Studio — project instructions
 
-## Hard rules: the code graph (owner, 2026-12-21)
+## Code tools (owner, 2026-12-22)
 
-Owner, 2026-12-21: "codebase memory and serena should be hard rules"; "they should be global and per-project rules,
-also. they're universal". Later that day the owner dropped Serena and Context7: "change global and per project
-Claude.md to just use codebase memory, and we can remove Serena from the system"; "No Serena or context 7". These repeat
-the global `~/.claude/CLAUDE.md` rules and bind every session and agent here.
-
-1. **Find code with the codebase memory graph first** (`search_graph`, `search_code`, `trace_path`,
-   `get_architecture`). Never `grep`, `rg`, `find` or Glob over source files to locate a symbol, its definition, its
-   callers or its readers.
-2. **Read code with the graph's `get_code_snippet`.** Never `cat`, `sed -n`, `head`, `tail` or a whole-file Read of a
-   source file to read a function.
-3. **Before changing a symbol,** list its users with the graph (`trace_path` for callers, `search_code` for readers).
-   The indexer skips files it crashed on (skip report under `~/.cache/codebase-memory-mcp/logs/`), so when it finds no
-   users and a miss would matter, confirm with a text search under exception 3.
-4. **Start each coding session** with a check that this project's graph exists and is current (`index_status`;
-   `index_repository` if it is missing or stale), and after any re-index query a known symbol to confirm it is not empty.
-5. **The only exceptions,** each stated in one line when used: text that is not code (docs, logs, build output,
-   configuration); a ranged Read of lines the graph already located, in order to edit them; a question the graph was
-   asked and could not answer, or a check after it found nothing where a miss would matter (say what it returned, then
-   fall back). A shell hook enforces rules 1 and 2; its escape is a comment `# graph: <what it returned>`.
-6. **Every subagent and workflow brief carries these rules in full.** If the graph is down, say so and fix or report
-   it; do not fall back silently. Serena and Context7 are not used; do not name them in briefs.
+Owner, 2026-12-22: "just the xcode plugin. update global and per project rules. no more codebase memory, serena, and context7". As in the global `~/.claude/CLAUDE.md`: the Xcode MCP is the only code tool (Apple
+documentation, diagnostics, builds and tests where a workspace covers the file). Everything else is plain search and
+reading: find code with `rg`, read the range you need, and search for a symbol's users before changing it. Every agent
+brief says so.
 
 ## Subagents (owner, 2026-12-07; models revised 2026-12-14)
 
@@ -38,8 +21,8 @@ the global `~/.claude/CLAUDE.md` rules and bind every session and agent here.
   views, layout, theme and interaction in `Sources/NeuralBipedStudio`, and to the stage in
   `Sources/NeuralBipedStudio/Viewport` (scene, materials, lighting, camera, overlays, capture), are not delegated.
   Agents may still write the non-visual code behind the app: models, clients, parsing and tests.
-- Every agent prompt carries the usage rules: use the codebase-memory-mcp tools (`search_graph`, `get_code_snippet`,
-  `trace_path`) for code discovery before grep/Read; read only targeted ranges; be economical.
+- Every agent prompt carries the usage rules: find code with `rg`, read only targeted ranges, use the
+  Xcode `DocumentationSearch` for Apple APIs, and be economical.
 - Only the agent named as the GPU user may run tests gated by `NBS_GPU_TESTS=1`, offscreen rendering included. Say
   so in every agent prompt.
 
@@ -76,9 +59,7 @@ the global `~/.claude/CLAUDE.md` rules and bind every session and agent here.
 
 ## Code discovery
 
-- Index the repository root as project **`neural-biped-studio`** (`index_repository`, mode `fast`). Re-index after
-  merges. The Python reference is under `Reference/tools/evo_motion_trainer`; the indexer skips a folder named
-  `tools`, so index that folder separately as **`neural-biped-reference`** when reading the reference.
+- The Python reference is under `Reference/tools/evo_motion_trainer`.
 
 ## Layout and setup
 
