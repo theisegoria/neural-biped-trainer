@@ -1,24 +1,28 @@
 # Neural Biped Studio — project instructions
 
-## Hard rules: code graph and Serena (owner, 2026-12-21)
+## Hard rules: the code graph (owner, 2026-12-21)
 
 Owner, 2026-12-21: "codebase memory and serena should be hard rules"; "they should be global and per-project rules,
-also. they're universal". These repeat the global `~/.claude/CLAUDE.md` rules and bind every session and agent here.
+also. they're universal". Later that day the owner dropped Serena and Context7: "change global and per project
+Claude.md to just use codebase memory, and we can remove Serena from the system"; "No Serena or context 7". These repeat
+the global `~/.claude/CLAUDE.md` rules and bind every session and agent here.
 
 1. **Find code with the codebase memory graph first** (`search_graph`, `search_code`, `trace_path`,
    `get_architecture`). Never `grep`, `rg`, `find` or Glob over source files to locate a symbol, its definition, its
    callers or its readers.
-2. **Read code with `get_code_snippet` or Serena `find_symbol` (`include_body`).** Never `cat`, `sed -n`, `head`,
-   `tail` or a whole-file Read of a source file to read a function.
-3. **Before changing a symbol,** list its users with Serena `find_referencing_symbols` and the graph's `trace_path`,
-   both. Symbol edits and renames go through Serena where it can do them.
-4. **Start each coding session** with Serena's `initial_instructions` and a check that this project's graph exists and
-   is current (`index_status`; `index_repository` if it is missing or stale).
+2. **Read code with the graph's `get_code_snippet`.** Never `cat`, `sed -n`, `head`, `tail` or a whole-file Read of a
+   source file to read a function.
+3. **Before changing a symbol,** list its users with the graph (`trace_path` for callers, `search_code` for readers).
+   The indexer skips files it crashed on (skip report under `~/.cache/codebase-memory-mcp/logs/`), so when it finds no
+   users and a miss would matter, confirm with a text search under exception 3.
+4. **Start each coding session** with a check that this project's graph exists and is current (`index_status`;
+   `index_repository` if it is missing or stale), and after any re-index query a known symbol to confirm it is not empty.
 5. **The only exceptions,** each stated in one line when used: text that is not code (docs, logs, build output,
-   configuration); a ranged Read of lines the graph or Serena already located, in order to edit them; a question the
-   graph and Serena were both asked and could not answer (say what they returned, then fall back).
-6. **Every subagent and workflow brief carries these rules in full.** If either tool is down, say so and fix or report
-   it; do not fall back silently.
+   configuration); a ranged Read of lines the graph already located, in order to edit them; a question the graph was
+   asked and could not answer, or a check after it found nothing where a miss would matter (say what it returned, then
+   fall back). A shell hook enforces rules 1 and 2; its escape is a comment `# graph: <what it returned>`.
+6. **Every subagent and workflow brief carries these rules in full.** If the graph is down, say so and fix or report
+   it; do not fall back silently. Serena and Context7 are not used; do not name them in briefs.
 
 ## Subagents (owner, 2026-12-07; models revised 2026-12-14)
 
