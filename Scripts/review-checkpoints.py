@@ -19,6 +19,7 @@ LOCOMOTION = frozenset("""
     low-friction high-friction added-mass observation-noise action-delay-1 action-delay-2
     weak-actuators strong-actuators
 """.split())
+COURSES = frozenset(("rough", "ramp-up", "ramp-down", "stairs-up", "stairs-down"))
 
 
 def check_report(suite, report, environment):
@@ -27,7 +28,7 @@ def check_report(suite, report, environment):
             raise ValueError("Invalid evaluation measurement")
     expected = {"turn-left", "turn-right"} if suite == "signed-turns" else set(LOCOMOTION)
     if suite != "signed-turns" and environment.get("terrainSensing") is not None:
-        expected.update(("rough", "ramp-up", "ramp-down", "stairs-up", "stairs-down"))
+        expected.update(COURSES)
         for row in report["scenarios"]:
             if row["name"] in expected - LOCOMOTION:
                 m = row["metrics"]
@@ -58,10 +59,26 @@ def check_report(suite, report, environment):
     return expected
 
 
-def check_suite(suite, report, segments, environment):
+def check_suite(suite, report, segments, environment, *, evaluation_seed=None, layout_seed=None):
     expected = check_report(suite, report, environment)
     if len(segments) != len(expected) or {row["scenario"] for row in segments if row["packetCount"] > 0} != expected:
         raise ValueError(f"Incomplete {suite} recording")
+    for name, seed in (("evaluation", evaluation_seed), ("layout", layout_seed)):
+        if seed is not None and (type(seed) is not int or not 0 <= seed < 2**64):
+            raise ValueError(f"Invalid {name} seed")
+    if evaluation_seed is not None:
+        # EvaluationSuite.selectSeeds increments UInt64 with wraparound, except for matched turns.
+        for i, (row, segment) in enumerate(zip(report["scenarios"], segments)):
+            actual = segment.get("evaluationSeed")
+            wanted = evaluation_seed if suite == "signed-turns" else (evaluation_seed + i) % 2**64
+            if segment["scenario"] != row["name"] or type(actual) is not int or actual != wanted:
+                raise ValueError(f"Unexpected evaluation seed or scenario order for {suite} {row['name']}")
+    if layout_seed is not None and suite != "signed-turns":
+        if layout_seed in (environment.get("trainingCourseSeed"), (environment.get("terrain") or {}).get("seed")):
+            raise ValueError("The held-out layout overlaps training")
+        courses = {row["scenario"]: row["terrain"].get("seed") for row in segments if row.get("terrain")}
+        if courses.keys() != COURSES or any(type(seed) is not int or seed != layout_seed for seed in courses.values()):
+            raise ValueError("Recorded layout differs from the assessment request")
 
 
 def review(helper, source, output, selection, evaluation_seed=None, layout_seed=None):
@@ -123,13 +140,7 @@ def review(helper, source, output, selection, evaluation_seed=None, layout_seed=
         if effective.get("assistStrength") != 0 or any(effective.get(k) is not None
                 for k in ("referenceStride", "referenceInitialisation")):
             raise ValueError("Assistance in evaluation configuration")
-        check_suite(suite, report, segments, effective)
-        if layout_seed is not None and suite != "signed-turns":
-            courses = [row for row in segments if row.get("terrain")]
-            if len(courses) != 5 or any(row["terrain"].get("seed") != layout_seed for row in courses):
-                raise ValueError("Recorded layout differs from the assessment request")
-        if evaluation_seed is not None and segments[0].get("evaluationSeed") != evaluation_seed:
-            raise ValueError("The helper did not use the requested evaluation seed")
+        check_suite(suite, report, segments, effective, evaluation_seed=evaluation_seed, layout_seed=layout_seed)
         files = (report_file, recording, recording.with_suffix(".nbframes.index.json"))
         result["evidence"][suite] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
         result["suites"][suite] = {"passed": report["passed"],

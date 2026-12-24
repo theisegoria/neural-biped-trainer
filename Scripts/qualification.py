@@ -178,14 +178,12 @@ def assessment(folder, seed, body):
         index = recording.with_suffix(".nbframes.index.json")
         report, segments = read(path), read(index)["segments"]
         require(recording.stat().st_size > 0, "Empty recording")
-        review.check_suite(suite, report, segments, unsigned)
+        review.check_suite(suite, report, segments, unsigned, evaluation_seed=result.get("evaluationSeed"),
+                           layout_seed=result.get("layoutSeed"))
         require(report["scenarios"] == result["suites"][suite]["scenarios"], "Changed evaluation")
         if "evidence" in result:
             for file in (recording, path, index):
                 require(result["evidence"][suite][file.name] == digest(file), "Changed report or recording")
-        if result.get("layoutSeed") is not None and suite != "signed-turns":
-            require(all(s.get("terrain", {}).get("seed") == result["layoutSeed"] for s in segments
-                        if s["scenario"] in CONDITIONS[1:]), "Unexpected recorded layout")
         reports[suite] = {s["name"]: s for s in report["scenarios"]}
     independent = (result.get("helperSHA256") == summary["provenance"]["helperSHA256"]
                    and result.get("evaluationSeed") is not None and result.get("evaluationSeed") != seed
@@ -226,12 +224,16 @@ def scorecard(comparisons, seed, frozen=None, evidence=None):
         body = b[present[0]]["run"]["body"]
         require(body in walk.BODIES and body not in bodies, "Duplicate or unknown body")
         records = {}
+        controls_independent = True
         for s in present:
             baseline = assessment(control, s, body)
+            controls_independent = controls_independent and baseline["independent"]
             records[s] = assessment(arm, s, body)
             require(all(baseline[k] == records[s][k] for k in ("layoutSeed", "evaluationSeed")), "Unmatched assessments")
+            require(all(records[s][k] not in present for k in ("layoutSeed", "evaluationSeed")),
+                    "Assessment seed overlaps paired training")
         outcome = pairs.decide({s: a[s]["final"] for s in present}, {s: b[s]["final"] for s in present}, present)
-        confirmed = (present == seeds and outcome["verdict"] == "beats control"
+        confirmed = (present == seeds and controls_independent and outcome["verdict"] == "beats control"
                      and all(r["flat"] and r["independent"] for r in records.values()))
         bodies[body] = (confirmed, records)
     rows = []

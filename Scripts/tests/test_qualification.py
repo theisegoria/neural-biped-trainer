@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from support import load
 
 q = load("qualification")
@@ -20,6 +21,56 @@ class QualificationTests(unittest.TestCase):
         self.assertEqual(q.merge([q.PASS, q.OPEN, q.FAIL]), q.FAIL)
         self.assertEqual(q.merge([q.PASS, q.PASS, q.OPEN]), q.OPEN)
         self.assertEqual(q.merge([]), q.OPEN)
+
+    def test_control_also_requires_independent_evidence_on_every_seed(self):
+        control, arm = Path("control").resolve(), Path("recovery").resolve()
+        def load_pair(folder, seeds):
+            return {s: dict(run={"body": "humanoid"}, final={"flatPass": folder == arm}) for s in seeds}
+
+        suites = {"locomotion": {name: {"passed": True} for name in q.review.LOCOMOTION},
+                  "signed-turns": {name: {"passed": True} for name in ("turn-left", "turn-right")},
+                  "natural-locomotion": {}}
+        for missing, reuse in [(None, False), (0, False), (1, False), (2, False), (None, True)]:
+            def assess(folder, seed, body):
+                return dict(sha256="a" * 64, flat=folder == arm, reports=suites,
+                            independent=folder != control or seed != missing,
+                            evaluationSeed=(seed + 1) % 3 if reuse else 103, layoutSeed=203)
+
+            with self.subTest(missing=missing, reuse=reuse), patch.object(q.pairs, "load_pair", load_pair), \
+                    patch.object(q.pairs, "ineligible", return_value=None), patch.object(q, "assessment", assess):
+                if reuse:
+                    with self.assertRaisesRegex(ValueError, "overlaps paired"):
+                        q.scorecard([(control, arm)], 2)
+                    continue
+                result = q.scorecard([(control, arm)], 2)
+                rows = [r for r in result["rows"] if r["body"] == "humanoid"]
+                self.assertEqual([r["pairedWin"] for r in rows], [missing is None] * len(q.CONDITIONS))
+                self.assertEqual(rows[0]["checks"]["physics"], q.PASS)
+
+    def test_recording_seeds_are_checked_beyond_the_first_scenario(self):
+        # Locomotion increments UInt64 with wraparound. Both turns use identical starts.
+        for suite, start, second in [("locomotion", 2**64 - 1, 0), ("signed-turns", 55, 55)]:
+            names = sorted(q.review.LOCOMOTION) if suite == "locomotion" else ["turn-left", "turn-right"]
+            rows = [dict(name=name, metrics={}, passed=True) for name in names]
+            report = dict(suite=suite, passed=True, scenarios=rows)
+            segments = [dict(scenario=name, packetCount=1, evaluationSeed=(start + i) % 2**64)
+                        for i, name in enumerate(names)]
+            segments[1]["evaluationSeed"] = second
+            def check():
+                q.review.check_suite(suite, report, segments, {}, evaluation_seed=start)
+            check()
+            for wrong in (None, second + 1, False):
+                segments[1]["evaluationSeed"] = wrong
+                with self.assertRaisesRegex(ValueError, "evaluation seed"):
+                    check()
+            segments[1]["evaluationSeed"] = second
+            segments.reverse()
+            with self.assertRaisesRegex(ValueError, "scenario order"):
+                check()
+
+            if suite == "locomotion":
+                with self.assertRaisesRegex(ValueError, "layout"):
+                    q.review.check_suite(suite, report, segments, {}, layout_seed=203)
 
     def test_flat_fails_without_strides_and_unrun_stairs_are_unknown(self):
         suites = {"locomotion": {name: {"passed": True} for name in q.review.LOCOMOTION},
@@ -69,6 +120,21 @@ class QualificationTests(unittest.TestCase):
         def check():
             q.review.check_suite("locomotion", report, segments, {"terrainSensing": {"version": 1}})
         check()
+        for segment in segments:
+            if segment["scenario"] in q.CONDITIONS[1:]:
+                segment["terrain"] = {"seed": 203}
+        def check_layout(**environment):
+            q.review.check_suite("locomotion", report, segments, {"terrainSensing": {"version": 1}, **environment},
+                                 layout_seed=203)
+        check_layout()
+        with self.assertRaisesRegex(ValueError, "overlaps training"):
+            check_layout(terrain={"seed": 203})
+        segments[-1]["terrain"]["seed"] = 204
+        with self.assertRaisesRegex(ValueError, "layout"):
+            check_layout()
+        segments[-1].pop("terrain")
+        with self.assertRaisesRegex(ValueError, "layout"):
+            check_layout()
         for key, value in [("startHeading", 1.2), ("forwardMetres", 0.05), ("leftCourse", 1),
                            ("stableExitSeconds", float("nan")), ("failedOrReset", 1)]:
             damaged = scenarios[-1]["metrics"]
