@@ -75,6 +75,9 @@ enum StageGeometry {
     static func groundPixels(size: Int, metres: Float, fadeStart: Float, fadeEnd: Float) -> [UInt8] {
         var pixels = [UInt8](repeating: 0, count: size * size * 4)
         let metresPerPixel = metres / Float(size)
+        let majorWidth = max(1, 0.009 / metresPerPixel)
+        let minorWidth = max(0.8, 0.004 / metresPerPixel)
+        let markWidth = max(2.4, 0.027 / metresPerPixel)
         func coverage(_ coordinate: Float, spacing: Float, widthPixels: Float) -> Float {
             let d = abs(coordinate / spacing - (coordinate / spacing).rounded()) * spacing / metresPerPixel
             return min(max(widthPixels / 2 + 0.5 - d, 0), 1)
@@ -84,13 +87,17 @@ enum StageGeometry {
             for px in 0..<size {
                 let x = (Float(px) + 0.5) * metresPerPixel - metres / 2
                 let r = (x * x + z * z).squareRoot()
-                let major = max(coverage(x, spacing: 1, widthPixels: 1.0), coverage(z, spacing: 1, widthPixels: 1.0))
+                let major = max(coverage(x, spacing: 1, widthPixels: majorWidth), coverage(z, spacing: 1, widthPixels: majorWidth))
                 // Minor lines fade out early: they help scale near the figure but turn to noise in the distance.
                 let minorFade = 1 - smoothstep(1.4, 4.5, r)
-                let minor = max(coverage(x, spacing: 0.25, widthPixels: 0.8), coverage(z, spacing: 0.25, widthPixels: 0.8)) * minorFade
-                var c = StagePalette.ground
-                c = simd_mix(c, StagePalette.gridMinor, SIMD3(repeating: minor * 0.38))
-                c = simd_mix(c, StagePalette.gridMajor, SIMD3(repeating: major * (0.52 - 0.38 * smoothstep(2.5, fadeEnd, r))))
+                let minor = max(coverage(x, spacing: 0.25, widthPixels: minorWidth), coverage(z, spacing: 0.25, widthPixels: minorWidth)) * minorFade
+                // A metre mark at every intersection. Keep the centre of the stage brighter
+                // without drawing a hard boundary that could be mistaken for a step.
+                let tick = min(coverage(x, spacing: 1, widthPixels: markWidth), coverage(z, spacing: 1, widthPixels: markWidth))
+                let wash = 1 - smoothstep(0.3, 4.7, r)
+                var c = StagePalette.ground * (0.81 + 0.22 * wash)
+                c = simd_mix(c, StagePalette.gridMinor, SIMD3(repeating: minor * 0.32))
+                c = simd_mix(c, StagePalette.gridMajor, SIMD3(repeating: max(tick * wash * 0.63, major * (0.42 - 0.30 * smoothstep(2.5, fadeEnd, r)))))
                 // Zero slope and curvature at both ends keep the studio floor from forming a visible ring.
                 let t = min(max((r - fadeStart) / (fadeEnd - fadeStart), 0), 1)
                 let alpha = 1 - t * t * t * (t * (6 * t - 15) + 10)
@@ -134,8 +141,13 @@ enum StageGeometry {
                 let surround = 0.13 + 0.24 * smoothstep(-0.2, 0.75, ray.y)
                 let softbox = 4.2 * pow(max(simd_dot(ray, key), 0), 18)
                 let strip = 2.8 * pow(max(simd_dot(ray, rim), 0), 32)
-                let value = surround + softbox + strip
-                pixels.append(SIMD4(value, value, value, 1))
+                // A tall strip in the visor, with a cooler fill reflected by the bearings.
+                let panel = 2.6 * smoothstep(0.82, 0.9, abs(ray.z))
+                    * (1 - smoothstep(0.035, 0.085, abs(ray.x - 0.15)))
+                    * (1 - smoothstep(0.22, 0.41, abs(ray.y - 0.1)))
+                let fill = SIMD3<Float>(0.68, 0.84, 1) * (strip + panel)
+                let light = SIMD3<Float>(0.84, 0.92, 1) * surround + SIMD3<Float>(1, 0.955, 0.89) * softbox
+                pixels.append(SIMD4(light + fill, 1))
             }
         }
         let data = pixels.withUnsafeBytes { Data($0) }

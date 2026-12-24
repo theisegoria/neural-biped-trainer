@@ -6,8 +6,9 @@ import Foundation
 ///
 /// Input `observation`: Float32 `[batch, observationCount]`. Output `action`: Float32 `[batch, actionCount]`, in
 /// [-1, 1]. With a fixed batch both shapes are stated in the model description; with an enumerated or flexible batch
-/// the input lists its allowed shapes and the output's shape is left to the program, as Core ML requires. With `.float16` precision the input is cast to Float16 inside the graph, every weight is stored and
-/// computed in Float16, and the result is cast back, so callers always exchange Float32.
+/// the input lists its allowed shapes and the output's shape is left to the program, as Core ML requires. The normalizer runs in Float32
+/// so small height differences survive centering. Half-precision exports retain all actor weights
+/// in Float16. Wide observations accumulate the first projection in Float32 before the Float16 trunk.
 public enum CoreMLPolicyExporter {
     /// Core ML specification version 8 (macOS 14 / iOS 17), with MIL opset `CoreML7`.
     static let specificationVersion = 8
@@ -102,10 +103,11 @@ public enum CoreMLPolicyExporter {
         func tensor(_ dataType: CoreMLSpec.DataType, _ width: Int) -> ProtobufWriter {
             CoreMLSpec.tensorType(dataType, [batch, .fixed(width)])
         }
-        func const(_ name: String, _ values: [Float], shape: [Int]) {
-            let type = CoreMLSpec.tensorType(dt, shape.map { .fixed($0) })
+        func const(_ name: String, _ values: [Float], shape: [Int], dataType: CoreMLSpec.DataType? = nil) {
+            let storage = dataType ?? dt
+            let type = CoreMLSpec.tensorType(storage, shape.map { .fixed($0) })
             ops.append(CoreMLSpec.operation("const", name: name, inputs: [], outputs: [CoreMLSpec.namedValueType(name, type)],
-                                            attributes: [("val", CoreMLSpec.floatValue(values, shape: shape, dt))]))
+                                            attributes: [("val", CoreMLSpec.floatValue(values, shape: shape, storage))]))
         }
         func stringConst(_ name: String, _ value: String) {
             ops.append(CoreMLSpec.operation("const", name: name, inputs: [],
@@ -120,27 +122,59 @@ public enum CoreMLPolicyExporter {
         let norm = policy.observationNormalizer
         let obs = policy.observationCount
         var current = inputName
-        if dt == .float16 {
-            stringConst("cast_in_dtype", "fp16")
-            op("cast", "observation_fp16", [("x", current), ("dtype", "cast_in_dtype")], width: obs)
-            current = "observation_fp16"
-        }
-        const("norm_mean", norm.mean, shape: [obs])
-        const("norm_inv_std", norm.variance.map { 1 / ($0 + NormalizerState.epsilon).squareRoot() }, shape: [obs])
-        const("norm_clip_low", [-norm.clip], shape: [])
-        const("norm_clip_high", [norm.clip], shape: [])
-        op("sub", "norm_centered", [("x", current), ("y", "norm_mean")], width: obs)
-        op("mul", "norm_scaled", [("x", "norm_centered"), ("y", "norm_inv_std")], width: obs)
-        op("clip", "norm_clipped", [("x", "norm_scaled"), ("alpha", "norm_clip_low"), ("beta", "norm_clip_high")], width: obs)
+        const("norm_mean", norm.mean, shape: [obs], dataType: .float32)
+        const("norm_inv_std", norm.variance.map { 1 / ($0 + NormalizerState.epsilon).squareRoot() }, shape: [obs], dataType: .float32)
+        const("norm_clip_low", [-norm.clip], shape: [], dataType: .float32)
+        const("norm_clip_high", [norm.clip], shape: [], dataType: .float32)
+        op("sub", "norm_centered", [("x", current), ("y", "norm_mean")], width: obs, dataType: .float32)
+        op("mul", "norm_scaled", [("x", "norm_centered"), ("y", "norm_inv_std")], width: obs, dataType: .float32)
+        op("clip", "norm_clipped", [("x", "norm_scaled"), ("alpha", "norm_clip_low"), ("beta", "norm_clip_high")], width: obs, dataType: .float32)
         current = "norm_clipped"
 
+        // The 285-input Fingered fixture exceeds 0.02 in a half-precision
+        // reduction. Widen only the long input projection, not the hidden layers.
+        let wide = dt == .float16 && obs > 256
+        if dt == .float16 {
+            stringConst("cast_in_dtype", "fp16")
+            stringConst("cast_out_dtype", "fp32")
+            if !wide {
+                op("cast", "observation_fp16", [("x", current), ("dtype", "cast_in_dtype")], width: obs)
+                current = "observation_fp16"
+            }
+        }
         let layers = policy.actor.layers
         for (i, layer) in layers.enumerated() {
-            const("layer\(i)_weight", layer.weights, shape: [layer.outputCount, layer.inputCount])
-            const("layer\(i)_bias", layer.biases, shape: [layer.outputCount])
-            op("linear", "layer\(i)_linear", [("x", current), ("weight", "layer\(i)_weight"), ("bias", "layer\(i)_bias")],
-               width: layer.outputCount)
-            current = "layer\(i)_linear"
+            if wide && i == 0 {
+                // MIL linear requires literal weights. A matmul with cast
+                // operands permits a full-precision reduction of half weights.
+                let m = layer.inputCount, n = layer.outputCount
+                for (name, flag) in [("no_transpose", false), ("transpose", true)] {
+                    let value = CoreMLSpec.namedValueType(name, CoreMLSpec.tensorType(.bool, []))
+                    ops.append(CoreMLSpec.operation("const", name: name, inputs: [], outputs: [value],
+                                                    attributes: [("val", CoreMLSpec.boolValue(flag))]))
+                }
+                func widened(_ name: String, _ values: [Float], _ dims: [Int]) {
+                    const(name, values, shape: dims)
+                    let shape = CoreMLSpec.tensorType(.float32, dims.map { .fixed($0) })
+                    ops.append(CoreMLSpec.operation("cast", name: name + "_fp32",
+                        inputs: [("x", name), ("dtype", "cast_out_dtype")],
+                        outputs: [CoreMLSpec.namedValueType(name + "_fp32", shape)]))
+                }
+                widened("projection_weights", layer.weights, [n,m])
+                widened("projection_bias", layer.biases, [n])
+                op("matmul", "projected", [("x", current), ("y", "projection_weights_fp32"),
+                                            ("transpose_x", "no_transpose"), ("transpose_y", "transpose")],
+                   width: n, dataType: .float32)
+                op("add", "biased", [("x", "projected"), ("y", "projection_bias_fp32")], width: n, dataType: .float32)
+                op("cast", "projection_fp16", [("x", "biased"), ("dtype", "cast_in_dtype")], width: n)
+                current = "projection_fp16"
+            } else {
+                const("layer\(i)_weight", layer.weights, shape: [layer.outputCount, layer.inputCount])
+                const("layer\(i)_bias", layer.biases, shape: [layer.outputCount])
+                op("linear", "layer\(i)_linear", [("x", current), ("weight", "layer\(i)_weight"), ("bias", "layer\(i)_bias")],
+                   width: layer.outputCount)
+                current = "layer\(i)_linear"
+            }
             let activation = i == layers.count - 1 ? policy.actor.outputActivation : policy.actor.hiddenActivation
             switch activation {
             case .identity: break
@@ -159,7 +193,6 @@ public enum CoreMLPolicyExporter {
         let actions = policy.actionCount
         if dt == .float16 {
             op("tanh", "action_fp16", [("x", current)], width: actions)
-            stringConst("cast_out_dtype", "fp32")
             op("cast", outputName, [("x", "action_fp16"), ("dtype", "cast_out_dtype")], width: actions, dataType: .float32)
         } else {
             op("tanh", outputName, [("x", current)], width: actions)

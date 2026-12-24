@@ -23,11 +23,16 @@ public struct ComputeBenchmark: Sendable {
         public var hiddenWidths: [Int]?
         /// Control steps per rollout: one rebuild is charged per rollout. Default 24, the PPO default.
         public var rolloutSteps: Int
+        public var threadCounts: [Int]?
+        public var minibatchRows: Int?
 
         public init(quick: Bool = false, environmentCounts: [Int]? = nil, secondsPerMeasurement: Double? = nil,
                     measureGPU: Bool = ProcessInfo.processInfo.environment["NBS_GPU_TESTS"] == "1",
                     measureNeuralEngine: Bool = ProcessInfo.processInfo.environment["NBS_ANE_TESTS"] == "1",
-                    hiddenWidths: [Int]? = nil, rolloutSteps: Int = 24) {
+                    hiddenWidths: [Int]? = nil, rolloutSteps: Int = 24,
+                    threadCounts: [Int]? = nil, minibatchRows: Int? = nil) {
+            self.threadCounts = threadCounts
+            self.minibatchRows = minibatchRows
             self.quick = quick
             self.environmentCounts = environmentCounts ?? (quick ? [16, 64] : [16, 32, 64, 128])
             self.secondsPerMeasurement = secondsPerMeasurement ?? (quick ? 0.2 : 0.6)
@@ -50,7 +55,10 @@ public struct ComputeBenchmark: Sendable {
         let machine = MachineInfo.current()
         let counts = Array(Set(options.environmentCounts.filter { $0 > 0 })).sorted()
         guard !counts.isEmpty else { throw BipedError("The benchmark needs at least one environment count.") }
-        let threadCounts = Array(Set([1, machine.performanceCores, machine.totalCores].map { max(1, $0) })).sorted()
+        let threadCounts = Array(Set(options.threadCounts ?? [1, machine.performanceCores, machine.totalCores])).sorted()
+        guard !threadCounts.isEmpty, threadCounts.allSatisfy({ (1...256).contains($0) }),
+              (1...65536).contains(options.minibatchRows ?? 384),
+              counts.allSatisfy({ $0 <= 4096 }) else { throw BipedError("Unsupported benchmark dimensions.") }
         var configuration = character.environment
         configuration.assistStrength = 0
 
@@ -101,15 +109,28 @@ public struct ComputeBenchmark: Sendable {
             }
             do {
                 let (runner, rebuild) = try await coreMLRunner(policy, backend: backend, counts: counts)
-                runners[backend] = (runner, rebuild)
+                let plan = try? await runner.devicePlan()
+                var measured = [InferenceMeasurement]()
                 for count in counts {
                     var observations = [Float](repeating: 0, count: count * policy.observationCount)
                     var generator = SeededGenerator(seed: 7)
                     for i in observations.indices { observations[i] = generator.nextGaussian() }
                     let perSecond = try timed { _ = try runner.actions(observations: observations, rows: count); return 1 }
-                    inference.append(InferenceMeasurement(backend: backend, environments: count, status: .measured,
-                                                          secondsPerBatch: 1 / perSecond, rebuildSeconds: rebuild))
+                    let predicted = try runner.actions(observations: observations, rows: count)
+                    var expected = [Float](repeating: 0, count: count * policy.actionCount)
+                    cpu.deterministicActions(observations: observations, count: count, into: &expected)
+                    guard predicted.count == expected.count, predicted.allSatisfy(\.isFinite),
+                          expected.allSatisfy(\.isFinite) else { throw BipedError("Invalid predicted actions.") }
+                    let error = zip(predicted, expected).reduce(0.0) { max($0, Double(abs($1.0 - $1.1))) }
+                    guard error <= (backend == .coreMLNeuralEngine ? 0.02 : 0.0001) else {
+                        throw BipedError("Action tolerance exceeded (\(error)) at batch \(count).")
+                    }
+                    measured.append(InferenceMeasurement(backend: backend, environments: count, status: .measured,
+                                                         secondsPerBatch: 1 / perSecond, rebuildSeconds: rebuild,
+                                                         plannedOperations: plan, maxActionError: error))
                 }
+                runners[backend] = (runner, rebuild)
+                inference.append(contentsOf: measured)
             } catch {
                 let reason = "Core ML failed: \(error)"
                 for count in counts {
@@ -121,7 +142,7 @@ public struct ComputeBenchmark: Sendable {
 
         // (c) The whole collection loop, per backend, at performance-core and all-core thread counts.
         var loops: [LoopMeasurement] = []
-        let loopThreads = Array(Set([machine.performanceCores, machine.totalCores].map { max(1, $0) })).sorted()
+        let loopThreads = options.threadCounts == nil ? Array(Set([machine.performanceCores, machine.totalCores])).sorted() : threadCounts
         for backend in InferenceBackend.allCases {
             let rebuild: Double
             let source: LoopInference
@@ -153,7 +174,7 @@ public struct ComputeBenchmark: Sendable {
         }
 
         // (d) The update.
-        let rows = 64 * options.rolloutSteps / 4
+        let rows = options.minibatchRows ?? (64 * options.rolloutSteps / 4)
         let update: UpdateMeasurement
         if options.measureGPU {
             update = measureUpdate(observationCount: policy.observationCount, actionCount: policy.actionCount, widths: widths, rows: rows)

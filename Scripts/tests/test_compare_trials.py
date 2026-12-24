@@ -1,5 +1,6 @@
 """Tests for Scripts/compare-trials.py on synthetic walk-trials summaries."""
 import contextlib
+import hashlib
 import io
 import json
 import shutil
@@ -7,19 +8,23 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from support import load
+from support import base_run, load
 
 compare = load("compare-trials")
 
 
 def checkpoint(passed=3, flat=False, survival=5.0, slow=0.2, strides=(0.0, 0.0), update=100):
+    if flat and strides == (0.0, 0.0):
+        strides = (1.0, 1.0)
     return {"update": update, "checkpoint": "0" * 64, "passed": passed, "flatPass": flat, "survival": survival,
             "forward": [slow, 0.1], "strides": list(strides), "heading": [0.4, -0.4]}
 
 
 def summary(seed, arm, final, best=None, **run):
     value = {"seed": seed, "arm": arm, "seconds": 1800.0, "samplesPerSecond": 20000.0, "latest": final,
-             "best": best or final}
+             "best": best or final, "runState": "finished", "progress": 1, "stopReason": "Time budget reached",
+             "body": "humanoid", "provenance": {key: "a" * 64 for key in
+                    ("helperSHA256", "baselineSHA256", "effectiveSHA256")}}
     value.update(run)
     return value
 
@@ -33,6 +38,17 @@ class CompareTests(unittest.TestCase):
         self.arm.mkdir()
 
     def write(self, folder, seed, value):
+        if "effectiveSHA256" in value.get("provenance", {}):
+            directory = folder / f"seed-{seed}"
+            (directory / "checkpoints").mkdir(parents=True, exist_ok=True)
+            cfg = compare.walk.configuration(base_run(), value["arm"], seed)
+            data = json.dumps(cfg).encode()
+            (directory / "run.json").write_bytes(data)
+            value["provenance"]["effectiveSHA256"] = hashlib.sha256(data).hexdigest()
+            for key in ("best", "latest"):
+                payload = key.encode()
+                (directory / "checkpoints" / f"{key}.nbcheckpoint").write_bytes(payload)
+                value[key] = dict(value[key], checkpoint=hashlib.sha256(payload).hexdigest())
         (folder / f"summary-{seed}.json").write_text(json.dumps(value))
 
     def compare(self, *extra):
@@ -43,11 +59,11 @@ class CompareTests(unittest.TestCase):
     def pairs(self, control_finals, arm_finals, arm_name="natural"):
         for seed, final in enumerate(control_finals):
             if final is not None:
-                self.write(self.control, seed, summary(seed, "control", final, trainExitStatus=0, updates=1600,
+                self.write(self.control, seed, summary(seed, "control", final, trainExitStatus=0, updates=100,
                                                        samples=39_000_000))
         for seed, final in enumerate(arm_finals):
             if final is not None:
-                self.write(self.arm, seed, summary(seed, arm_name, final, trainExitStatus=2))
+                self.write(self.arm, seed, summary(seed, arm_name, final, trainExitStatus=0, updates=100, samples=39000000))
 
     def test_better_on_both_seeds_on_the_first_differing_metric_beats_control(self):
         self.pairs([checkpoint(passed=3), checkpoint(passed=4)], [checkpoint(passed=5), checkpoint(passed=6)])
@@ -85,7 +101,7 @@ class CompareTests(unittest.TestCase):
         self.pairs([checkpoint(survival=9.0), checkpoint(survival=9.0)], [checkpoint(survival=4.0), checkpoint(survival=4.0)])
         decision, _ = self.compare()
         self.assertEqual(decision["verdict"], "no result")
-        self.assertTrue(any("better on both seeds" in text for text in decision["observations"]))
+        self.assertTrue(any("better on all paired seeds" in text for text in decision["observations"]))
 
     def test_equal_pairs_are_no_result(self):
         self.pairs([checkpoint(), checkpoint()], [checkpoint(), checkpoint()])
@@ -111,10 +127,43 @@ class CompareTests(unittest.TestCase):
 
     def test_old_summaries_take_samples_and_updates_from_status(self):
         self.pairs([checkpoint(), checkpoint()], [checkpoint(), checkpoint()])
-        (self.arm / "seed-0").mkdir()
+        self.write(self.arm, 0, summary(0, "natural", checkpoint(), trainExitStatus=2))
         (self.arm / "seed-0" / "status.json").write_text(json.dumps({"updateIndex": 77, "totalSteps": 1234}))
         _, printed = self.compare()
         self.assertIn("| arm | 0 | 2 | 77 | 1,234 |", printed)
+
+    def test_failed_stale_or_mismatched_runs_cannot_win(self):
+        self.pairs([checkpoint()]*2, [checkpoint(passed=5)]*2)
+        for change in (dict(trainExitStatus=2), dict(runState="stopped"), dict(progress=0.4),
+                       dict(updates=101), dict(body="humanoid-heavy"), dict(unappliedSettings=["x"]),
+                       dict(changedSettings=["threadCount"]), dict(provenance={}), dict(seed=4)):
+            row = summary(1, "natural", checkpoint(passed=5), trainExitStatus=0, updates=100, samples=200)
+            row.update(change)
+            self.write(self.arm, 1, row)
+            self.assertEqual(self.compare()[0]["verdict"], "no result", change)
+
+    def test_confirmation_needs_unused_matched_seed(self):
+        self.pairs([checkpoint()]*3, [checkpoint(flat=True)]*3)
+        self.assertFalse(self.compare()[0]["confirmed"])
+        self.assertTrue(self.compare("--confirmation-seed", "2")[0]["confirmed"])
+        self.write(self.arm, 2, summary(2, "natural", checkpoint(), trainExitStatus=2))
+        self.assertFalse(self.compare("--confirmation-seed", "2")[0]["confirmed"])
+
+    def test_rehashed_effective_configuration_still_has_to_match_the_experiment(self):
+        self.pairs([checkpoint()]*2, [checkpoint(passed=5)]*2, arm_name="recovery")
+        self.assertEqual(self.compare()[0]["verdict"], "beats control")
+        path, report = self.arm / "seed-1/run.json", self.arm / "summary-1.json"
+        changed, row = json.loads(path.read_bytes()), json.loads(report.read_bytes())
+        changed["environment"]["rewardWeights"]["alive"] += 0.5
+        path.write_text(json.dumps(changed))
+        row["provenance"]["effectiveSHA256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        report.write_text(json.dumps(row))
+        decision, _ = self.compare()
+        self.assertEqual(decision["verdict"], "no result")
+        self.assertIn("rewardWeights.alive", decision["reason"])
+        row["arm"] = "unknown"
+        report.write_text(json.dumps(row))
+        self.assertEqual(self.compare()[0]["verdict"], "no result")
 
     def test_out_folder(self):
         self.pairs([checkpoint(), checkpoint()], [checkpoint(), checkpoint()])

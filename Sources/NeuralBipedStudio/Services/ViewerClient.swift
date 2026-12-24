@@ -67,10 +67,18 @@ private final class ViewerMailbox: Sendable {
     private(set) var framesReceived = 0
     private(set) var lastError: String?
 
+    @ObservationIgnored var layoutSeed: UInt64?
     @ObservationIgnored private var reader: ViewerReader?
     @ObservationIgnored private var consumer: Task<Void, Never>?
 
     init() {}
+
+    /// Close the preview socket while it is unused. The helper checks its
+    /// subscriber count before it allocates or encodes a live physics frame.
+    func follow(_ transport: @autoclosure () -> any ViewerTransport, stage: StageModel, visible: Bool) {
+        guard visible, !stage.isPaused else { stop(); return }
+        if reader == nil { start(transport(), stage: stage) }
+    }
 
     /// Starts feeding `stage` from `transport`. Replaces any previous connection.
     func start(_ transport: any ViewerTransport, stage: StageModel, retryDelay: TimeInterval = 0.5) {
@@ -83,7 +91,7 @@ private final class ViewerMailbox: Sendable {
         var generation = 0
         consumer = Task { [weak self] in
             for await _ in mailbox.wake {
-                guard let self else { return }
+                guard let self, !Task.isCancelled, self.reader === reader else { return }
                 let snapshot = mailbox.contents.withLock { contents in
                     defer { contents.frame = nil }
                     return contents
@@ -92,7 +100,7 @@ private final class ViewerMailbox: Sendable {
                     generation = snapshot.headerGeneration
                     stage.header = snapshot.header
                 }
-                if let frame = snapshot.frame, !stage.isPaused { stage.frame = frame }
+                if let frame = snapshot.frame, !stage.isPaused { stage.showLive(frame, layoutSeed: self.layoutSeed) }
                 self.status = snapshot.connected ? .connected : .connecting
                 self.framesReceived = snapshot.framesReceived
                 self.lastError = snapshot.lastError

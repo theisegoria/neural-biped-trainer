@@ -1,3 +1,4 @@
+import Metal
 import NeuralBipedKit
 import RealityKit
 import simd
@@ -8,6 +9,9 @@ import simd
 /// the field's edges to the floor, as the field's solid base does in the physics. Outside the field the physics and
 /// the stage both have the level floor.
 struct StageTerrainMesh: Equatable, Sendable {
+    private var boxes: [SimulationOptions.TerrainBox] = []
+    enum Finish: UInt32 { case surface, wall, edge }
+    private(set) var finishes: [Finish] = []
     let rows: Int
     let columns: Int
     /// Half the field's extent along stage x and z, in metres.
@@ -16,13 +20,54 @@ struct StageTerrainMesh: Equatable, Sendable {
     let heights: [Float]
     private(set) var positions: [SIMD3<Float>] = []
     private(set) var normals: [SIMD3<Float>] = []
-    /// Texture coordinates over the square `2 * halfExtent.max()` wide, centred on the field.
+    /// World-locked texture coordinates, repeated once per metre.
     private(set) var uvs: [SIMD2<Float>] = []
     private(set) var indices: [UInt32] = []
 
     /// How far the drawn surface sits above the physics surface, so that where the field is level it still covers
     /// the floor plane instead of fighting it for depth.
     static let lift: Float = 0.0005
+
+    /// A stepped course uses the exact collision boxes and flat normals on risers and treads.
+    init?(boxes: [SimulationOptions.TerrainBox]) {
+        guard !boxes.isEmpty else { return nil }
+        self.boxes = boxes
+        rows = 0
+        columns = 0
+        heights = []
+        halfExtent = .init(Float(boxes.map { abs($0.center.x) + $0.halfExtents.x }.max() ?? 1),
+                           Float(boxes.map { abs($0.center.y) + $0.halfExtents.y }.max() ?? 1))
+        // Each step is a full-width layer. Split its top face into coplanar strips so
+        // the nosing stays sharp, even when the entire course spans many metres.
+        let frontSign: Float = (boxes.last?.center.x ?? 0) >= 0 ? -1 : 1
+        for box in boxes {
+            let center = StageAxes.stage(SIMD3<Float>(box.center))
+            let r = SIMD3<Float>(Float(box.halfExtents.x), Float(box.halfExtents.z), Float(box.halfExtents.y))
+            let x = SIMD3<Float>(r.x,0,0), y = SIMD3<Float>(0,r.y,0), z = SIMD3<Float>(0,0,r.z)
+            let front = center.x + frontSign * r.x
+            let inset = min(0.010, r.x * 0.1), band = min(0.019, r.x * 0.2)
+            for (start, end, material) in [(0, inset, Finish.surface), (inset, inset + band, .edge),
+                                             (inset + band, 2 * r.x, .surface)] {
+                let mid = SIMD3(front - frontSign * (start + end) * 0.5, center.y + r.y, center.z)
+                quad(mid, z, [(end - start) * 0.5, 0, 0], [0,1,0], material)
+            }
+            for (side,u,v) in [(x,y,z), (-x,z,y), (z,x,y), (-z,y,x)] {
+                quad(center + side, u, v, simd_normalize(side), .wall)
+            }
+        }
+    }
+
+    private mutating func quad(_ face: SIMD3<Float>, _ u: SIMD3<Float>, _ v: SIMD3<Float>,
+                               _ normal: SIMD3<Float>, _ finish: Finish) {
+        let begin = UInt32(positions.count)
+        for point in [face-u-v, face+u-v, face+u+v, face-u+v] {
+            positions.append(point)
+            normals.append(normal)
+            uvs.append(uv(point))
+        }
+        indices += [begin, begin+1, begin+2, begin, begin+2, begin+3]
+        finishes += [finish, finish]
+    }
 
     /// Nil when the field has no usable heights.
     init?(field: SimulationOptions.HeightField) {
@@ -34,7 +79,10 @@ struct StageTerrainMesh: Equatable, Sendable {
         halfExtent = SIMD2(Float(field.halfSize.x), Float(field.halfSize.y))
         heights = surface.map { Float($0) }
         buildSurface(field)
+        let faceCount = indices.count / 3
         buildSkirts()
+        finishes = Array(repeating: .surface, count: faceCount)
+        finishes += Array(repeating: .wall, count: indices.count / 3 - faceCount)
     }
 
     /// Sample spacing along stage x and along the field's rows (stage -z).
@@ -45,9 +93,7 @@ struct StageTerrainMesh: Equatable, Sendable {
     private func height(_ row: Int, _ column: Int) -> Float { heights[row * columns + column] }
 
     private func uv(_ p: SIMD3<Float>) -> SIMD2<Float> {
-        let side = 2 * halfExtent.max()
-        // RealityKit's v runs up the image; the floor texture's rows run along +z.
-        return SIMD2((p.x + side / 2) / side, 1 - (p.z + side / 2) / side)
+        SIMD2(p.x + 0.5, 0.5 - p.z)
     }
 
     private mutating func buildSurface(_ field: SimulationOptions.HeightField) {
@@ -70,13 +116,13 @@ struct StageTerrainMesh: Equatable, Sendable {
                 normals.append(simd_normalize(SIMD3(-dx, 1, dy)))
             }
         }
-        // Two triangles a cell, split along the diagonal from (row, column + 1) to (row + 1, column), wound
+        // Two triangles a cell, split along the diagonal from (row, column) to (row + 1, column + 1), wound
         // counter-clockwise seen from above.
         indices.reserveCapacity(6 * (rows - 1) * (columns - 1) + 24 * (rows + columns))
         for row in 0..<(rows - 1) {
             for column in 0..<(columns - 1) {
                 let a = UInt32(row * columns + column), b = a + 1, d = a + UInt32(columns), e = d + 1
-                indices += [a, b, d, b, e, d]
+                indices += [a, b, e, a, e, d]
             }
         }
     }
@@ -108,6 +154,13 @@ struct StageTerrainMesh: Equatable, Sendable {
     /// The drawn surface's height (without `lift`) and unit normal under stage point (`x`, `z`), on the same
     /// triangles the mesh draws; nil outside the field, where the floor is.
     func surface(x: Float, z: Float) -> (height: Float, normal: SIMD3<Float>)? {
+        if !boxes.isEmpty {
+            for box in boxes.reversed() where abs(Double(x) - box.center.x) <= box.halfExtents.x &&
+                abs(-Double(z) - box.center.y) <= box.halfExtents.y {
+                return (Float(box.center.z + box.halfExtents.z), [0, 1, 0])
+            }
+            return nil
+        }
         let step = spacing
         let u = (x + halfExtent.x) / step.x, w = (halfExtent.y - z) / step.y
         guard u.isFinite, w.isFinite, u >= 0, w >= 0, u <= Float(columns - 1), w <= Float(rows - 1) else { return nil }
@@ -116,14 +169,14 @@ struct StageTerrainMesh: Equatable, Sendable {
         let ha = height(row, column), hb = height(row, column + 1)
         let hd = height(row + 1, column), he = height(row + 1, column + 1)
         let h: Float, dx: Float, dy: Float
-        if fu + fw <= 1 {
-            h = ha + fu * (hb - ha) + fw * (hd - ha)
+        if fu >= fw {
+            h = ha + fu * (hb - ha) + fw * (he - hb)
             dx = (hb - ha) / step.x
-            dy = (hd - ha) / step.y
-        } else {
-            h = he + (1 - fu) * (hd - he) + (1 - fw) * (hb - he)
-            dx = (he - hd) / step.x
             dy = (he - hb) / step.y
+        } else {
+            h = ha + fu * (he - hd) + fw * (hd - ha)
+            dx = (he - hd) / step.x
+            dy = (hd - ha) / step.y
         }
         return (h, simd_normalize(SIMD3(-dx, 1, dy)))
     }
@@ -131,22 +184,53 @@ struct StageTerrainMesh: Equatable, Sendable {
 
 @MainActor
 extension StageTerrainMesh {
-    /// The terrain entity, drawn with the floor's own grid, colour and fade so the two read as one ground.
+    // A single one-metre texture for every layout. Slopes and stairs keep the same
+    // plan-view scale as the floor. No new textures are generated when seeking.
+    private static let surfaceMaterial: PhysicallyBasedMaterial? = {
+        let size = 256
+        let pixels = StageGeometry.groundPixels(size: size, metres: 1, fadeStart: 4, fadeEnd: 5)
+        guard let image = StageGeometry.image(pixels, width: size, height: size, alpha: false),
+              let texture = try? TextureResource(image: image, options: .init(semantic: .color,
+                                                                               mipmapsMode: .allocateAndGenerateAll))
+        else { return nil }
+        let sampling = MTLSamplerDescriptor()
+        sampling.sAddressMode = .repeat
+        sampling.tAddressMode = .repeat
+        sampling.minFilter = .linear
+        sampling.magFilter = .linear
+        sampling.mipFilter = .linear
+        sampling.maxAnisotropy = 8
+        var material = PhysicallyBasedMaterial()
+        material.baseColor = .init(tint: .white, texture: .init(texture, sampler: .init(sampling)))
+        material.roughness = 0.93
+        material.specular = .init(floatLiteral: 0.075)
+        return material
+    }()
+
+    /// Opaque treads hide the layers below them. Vertical faces use a dedicated
+    /// material to avoid stretching a single row of grid pixels across each riser.
     func makeEntity() -> ModelEntity? {
         var descriptor = MeshDescriptor(name: "terrain")
         descriptor.positions = MeshBuffer(positions)
         descriptor.normals = MeshBuffer(normals)
         descriptor.textureCoordinates = MeshBuffer(uvs)
         descriptor.primitives = .triangles(indices)
-        let side = 2 * halfExtent.max()
-        // Match the floor texture's pixel size, in a power of two from 256 to 2048.
-        let wanted = Int((side / StageScene.groundSize * 1024).rounded(.up))
-        let pixels = min(2048, max(256, 1 << (Int.bitWidth - max(wanted - 1, 1).leadingZeroBitCount)))
-        guard let mesh = try? MeshResource.generate(from: [descriptor]),
-              var material = StageScene.groundMaterial(metres: side, pixels: pixels) else { return nil }
-        // The skirts are seen from both sides as the camera orbits.
-        material.faceCulling = .none
-        let entity = ModelEntity(mesh: mesh, materials: [material])
+        descriptor.materials = .perFace(finishes.map(\.rawValue))
+        guard let mesh = try? MeshResource.generate(from: [descriptor]) else { return nil }
+        var surface = Self.surfaceMaterial ?? PhysicallyBasedMaterial()
+        if Self.surfaceMaterial == nil { surface.baseColor = .init(tint: StagePalette.nsColor(StagePalette.ground)) }
+        var wall = PhysicallyBasedMaterial()
+        wall.baseColor = .init(tint: StagePalette.nsColor([0.16, 0.204, 0.255]))
+        wall.roughness = 0.84
+        wall.faceCulling = .none
+        var materials = [surface, wall]
+        if !boxes.isEmpty {
+            var edge = PhysicallyBasedMaterial()
+            edge.baseColor = .init(tint: StagePalette.nsColor([0.89, 0.685, 0.39]))
+            edge.roughness = 0.61
+            materials.append(edge)
+        }
+        let entity = ModelEntity(mesh: mesh, materials: materials)
         entity.name = "terrain"
         entity.position.y = Self.lift
         entity.components.set(GroundingShadowComponent(castsShadow: false, receivesShadow: true))

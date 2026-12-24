@@ -71,6 +71,7 @@ struct CommandSegmentAccumulator {
 
 /// Running sums for one scenario, across its episodes.
 struct MetricAccumulator {
+    var courseMetrics: [String: Double] = [:]
     var commandSegments: [CommandSegmentAccumulator] = []
     var signedForwardMetres = 0.0
     var signedHeadingRadians = 0.0
@@ -93,6 +94,7 @@ struct MetricAccumulator {
     var gaitTraces: [GaitTrace] = []
     /// The scales the gait is normalised by, when recorded.
     var gaitScales: GaitScales?
+    var ankleToHip: Double?
 
     mutating func merge(_ other: MetricAccumulator) {
         if commandSegments.count < other.commandSegments.count {

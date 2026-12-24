@@ -18,6 +18,7 @@ struct ScenarioRunner {
     func configuration(for scenario: EvaluationScenario, push: PushLevel?) -> BipedEnvironmentConfiguration {
         var c = character.environment.withoutPerturbations()
         c.assistStrength = 0
+        c.terrain = scenario.course ?? (scenario.name == EvaluationSuite.roughGroundScenario ? character.environment.terrain : nil)
         c.episodeSeconds = scenario.durationSeconds + 1
         let first = scenario.commands[0]
         c.commands.forwardVelocity = first.forward...first.forward
@@ -48,9 +49,14 @@ struct ScenarioRunner {
     /// A compiled model with the scenario's model edits (added mass, actuator strength) applied.
     func model(for scenario: EvaluationScenario) throws -> MuJoCoModel {
         let model: MuJoCoModel
-        if scenario.name == EvaluationSuite.roughGroundScenario, let terrain = character.terrainMJCF {
+        if let course = scenario.course {
+            var setup = character.environment
+            setup.terrain = course
+            setup.trainingCourseSeed = nil
+            model = try MuJoCoModel(xml: MJCFBuilder(options: setup.world(character.simulation)).build(character.description))
+        } else if scenario.name == EvaluationSuite.roughGroundScenario, let terrain = character.terrainMJCF {
             model = try MuJoCoModel(xml: terrain)
-        } else { model = try character.makeModel() }
+        } else { model = try MuJoCoModel(xml: character.mjcf) }
         let o = scenario.overrides
         guard o.addedMass != nil || o.actuatorStrengthScale != nil else { return model }
         let m = model.pointer
@@ -91,7 +97,13 @@ struct ScenarioRunner {
                                         captureGait: gait != nil)
             var metrics = total.metrics(duration: scenario.durationSeconds, standing: scenario.isStanding,
                                         scales: scenario.scoreScales)
+            metrics.merge(total.courseMetrics) { _, value in value }
             if let gait, let scales = total.gaitScales {
+                if let length = total.ankleToHip, length > 0.05 {
+                    var comparable = ComparableGait(length: length, gravity: scales.gravity)
+                    for trace in total.gaitTraces { comparable.append(trace, scales: scales) }
+                    metrics.merge(comparable.metrics) { _, new in new }
+                }
                 metrics.merge(GaitAnalyzer(scales: scales, options: gait).metrics(total.gaitTraces)) { _, new in new }
             }
             let notes: [String] = scenario.commands.count > 1 ? scenario.commands.enumerated().map { i, command in
@@ -125,6 +137,10 @@ struct ScenarioRunner {
     func runEpisodes(_ scenario: EvaluationScenario, push: PushLevel?, seed: UInt64, policy: some EvaluationPolicy,
                      recorder: EvaluationRecorder?, captureGait: Bool = false) throws -> MetricAccumulator {
         let env = try makeEnvironment(scenario, push: push)
+        guard env.assistStrength == 0, env.configuration.assistStrength == 0,
+              env.configuration.referenceStride == nil, env.configuration.referenceInitialisation == nil else {
+            throw BipedError("Independent evaluation must run without training assistance.")
+        }
         guard policy.observationCount == env.observationCount, policy.actionCount == env.actionCount else {
             throw BipedError("The policy takes \(policy.observationCount) observations and gives \(policy.actionCount) actions; "
                              + "\(character.name) in this environment has \(env.observationCount) and \(env.actionCount).",
@@ -136,6 +152,8 @@ struct ScenarioRunner {
         let contactRange = env.layout.range(of: .footContacts)
         let buffers = StepBuffers(environmentCount: count, observationCount: obsCount)
         env.reset(seed: seed, into: buffers)
+        let audit = policy as? AuditedPolicy
+        audit?.begin(scenario, seed: seed)
 
         let topology = env.instance(0).settings.topology
         let limited = topology.observedJoints.filter { $0.limited && $0.upper > $0.lower }
@@ -149,6 +167,9 @@ struct ScenarioRunner {
         }
         var previousHeading = initialHeading
         var last = start
+        var stableExitSteps = [Int](repeating: 0, count: count)
+        var missedRoute = [Bool](repeating: false, count: count)
+        var riserContacts = [Int](repeating: 0, count: count)
         var total = MetricAccumulator()
         total.episodes = count
         if scenario.commands.count > 1 {
@@ -161,9 +182,10 @@ struct ScenarioRunner {
         var traces = probe == nil ? [] : [GaitTrace](repeating: GaitTrace(timestep: env.controlTimestep), count: count)
 
         if let recorder {
-            try recorder.prepare(model: env.instance(0).model)
-            recorder.beginSegment(scenario.name)
-            try recorder.record(env, index: 0, command: scenario.command(at: 0).vector)
+            guard (0..<count).contains(recorder.episode) else { throw BipedError("Recording episode is out of range.") }
+            try recorder.prepare(model: env.instance(recorder.episode).model)
+            recorder.beginSegment(scenario.name, terrain: env.configuration.terrain, seed: seed)
+            try recorder.record(env, index: recorder.episode, command: scenario.command(at: 0).vector)
         }
 
         for step in 0..<steps {
@@ -179,6 +201,10 @@ struct ScenarioRunner {
                 buffers.observations[row + 1] = Float(command.y)
                 buffers.observations[row + 2] = Float(command.z)
             }
+            guard buffers.observations.allSatisfy(\.isFinite) else {
+                throw BipedError("Cannot evaluate a non-finite observation.")
+            }
+            audit?.selectEpisode(alive)
             try policy.actions(observations: buffers.observations, rows: count, into: &actions)
             env.step(actions: actions, into: buffers)
 
@@ -199,6 +225,26 @@ struct ScenarioRunner {
                 var heading = SIMD2(forwardWorld.x, forwardWorld.y)
                 let length = (heading * heading).sum().squareRoot()
                 heading = length > 1e-6 ? heading / length : SIMD2(1, 0)
+                if let course = scenario.course {
+                    if abs(root.position.y) >= BipedEnvironmentConfiguration.Terrain.halfWidth - 0.25 {
+                        missedRoute[e] = true
+                    }
+                    let stable = root.position.x > course.exitX + 0.25 && heading.x > 0.7
+                        && (root.row2 * topology.upAxis).sum() > 0.8
+                        && instance.relativeHeight(root) > 0.75 * topology.nominalHeight
+                    stableExitSteps[e] = stable ? stableExitSteps[e] + 1 : 0
+                    if course.kind?.usesSteps == true {
+                        for hit in instance.data.contacts where abs(hit.frame.2) <= 0.5 {
+                            let a = Int(hit.geom.0), b = Int(hit.geom.1)
+                            guard a >= 0, b >= 0 else { continue }
+                            if (topology.geomIsGround[a] && topology.geomFoot[b] >= 0)
+                                || (topology.geomIsGround[b] && topology.geomFoot[a] >= 0) {
+                                riserContacts[e] += 1
+                                break
+                            }
+                        }
+                    }
+                }
                 if length > 1e-6 {
                     let angle = atan2(heading.y, heading.x)
                     let delta = angle - previousHeading[e]
@@ -261,8 +307,8 @@ struct ScenarioRunner {
                 }
             }
             previous = actions
-            if let recorder, alive[0] {
-                try recorder.record(env, index: 0, command: scenario.command(at: Double(step + 1) * env.controlTimestep).vector)
+            if let recorder, alive[recorder.episode] {
+                try recorder.record(env, index: recorder.episode, command: scenario.command(at: Double(step + 1) * env.controlTimestep).vector)
             }
             if !alive.contains(true) { break }
         }
@@ -274,8 +320,33 @@ struct ScenarioRunner {
             total.signedForwardMetres += dx * cos(initialHeading[e]) + dy * sin(initialHeading[e])
             total.drift += (dx * dx + dy * dy).squareRoot()
         }
+        if let course = scenario.course {
+            var successes = 0
+            for e in 0..<count {
+                let key = "course.episode\(e)"
+                let stable = Double(stableExitSteps[e]) * env.controlTimestep
+                let distance = last[e].x - start[e].x
+                let success = !failed[e] && !missedRoute[e] && stable >= 0.5
+                    && start[e].x < course.entryX && distance >= course.exitX
+                if success { successes += 1 }
+                total.courseMetrics[key + ".startHeading"] = initialHeading[e]
+                total.courseMetrics[key + ".startX"] = start[e].x
+                total.courseMetrics[key + ".passed"] = success ? 1 : 0
+                total.courseMetrics[key + ".failedOrReset"] = failed[e] ? 1 : 0
+                total.courseMetrics[key + ".forwardMetres"] = distance
+                total.courseMetrics[key + ".leftCourse"] = missedRoute[e] ? 1 : 0
+                total.courseMetrics[key + ".riserContactSteps"] = Double(riserContacts[e])
+                total.courseMetrics[key + ".stableExitSeconds"] = stable
+            }
+            total.courseMetrics["course.entryX"] = course.entryX
+            total.courseMetrics["course.exitX"] = course.exitX
+            total.courseMetrics["course.successFraction"] = Double(successes) / Double(count)
+            total.courseMetrics["course.successes"] = Double(successes)
+            total.courseMetrics["course.episodes"] = Double(count)
+        }
         total.gaitTraces = traces
         total.gaitScales = probe?.scales
+        total.ankleToHip = probe?.ankleToHip
         return total
     }
 }

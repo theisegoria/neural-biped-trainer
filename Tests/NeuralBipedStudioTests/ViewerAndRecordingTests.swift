@@ -43,6 +43,42 @@ struct ViewerAndRecordingTests {
         viewer.stop()
     }
 
+    @Test("Unused live previews release the socket and a new stream cannot be overwritten by a late packet")
+    func previewVisibility() async throws {
+        let stage = StageModel(), viewer = ViewerClient()
+        let transport = FakeViewerTransport([try viewerStream(frames: 9), try viewerStream(frames: 2, startStep: 99)])
+        viewer.follow(transport, stage: stage, visible: false)
+        #expect(transport.openCount == 0)
+        viewer.follow(transport, stage: stage, visible: true)
+        #expect(await eventually { stage.frame?.step == 8 })
+        stage.isPaused = true
+        viewer.follow(transport, stage: stage, visible: true)
+        #expect(viewer.status == .stopped && stage.frame?.step == 8)
+        stage.isPaused = false
+        viewer.follow(transport, stage: stage, visible: false)
+        #expect(transport.openCount == 1)
+        viewer.follow(transport, stage: stage, visible: true)
+        viewer.follow(transport, stage: stage, visible: true)
+        #expect(await eventually { stage.frame?.step == 100 })
+        #expect(transport.openCount == 2)
+        viewer.stop()
+    }
+
+    @Test("Occlusion suspends replay and explicit pause cancels automatic resume")
+    func replayVisibility() {
+        let player = RecordingPlayer(), stage = StageModel()
+        player.show(SampleRuns.recording(frames: 60), on: stage)
+        player.play()
+        player.setVisible(false)
+        #expect(!player.isPlaying)
+        player.setVisible(true)
+        #expect(player.isPlaying)
+        player.setVisible(false)
+        player.pause()
+        player.setVisible(true)
+        #expect(!player.isPlaying)
+    }
+
     @Test("The viewer reads from a real Unix socket")
     func realSocket() async throws {
         let path = shortSocketPath("viewer.sock")
@@ -143,5 +179,34 @@ struct ViewerAndRecordingTests {
         await player.load(run: folder.url, into: stage)
         #expect(player.frameCount == 0)
         #expect(player.loadError != nil)
+    }
+}
+
+extension ViewerAndRecordingTests {
+    @Test func mixedFrameIdentifiesTheActualWorkerAfterTransport() throws {
+        let stage = StageModel()
+        let order = BipedEnvironmentConfiguration.Terrain.trainingOrder
+        var packet = FramePacket()
+        let original = try packet.encoded()
+        #expect(original[2] == 0 && original[3] == 0)
+        for slot in [0, 5, 3, 1, 2, 4, 0] {
+            packet.liveCourseSlot = slot
+            let bytes = try packet.encoded()
+            #expect(bytes.count == original.count)
+            let received = try FramePacket(decoding: bytes)
+            stage.showLive(received, layoutSeed: 321)
+            let route = order[slot].map { BipedEnvironmentConfiguration.Terrain.course($0, seed: 321) }
+            let support = try TerrainSurface(route)
+            #expect(stage.liveCourseSlot == slot && stage.frame?.liveCourseSlot == slot)
+            #expect(stage.terrain == support.field && stage.stairBoxes == support.boxes)
+            #expect(stage.history.count == 0)
+            stage.history.record(received)
+            stage.showLive(received, layoutSeed: 321)
+            #expect(stage.history.count == 1 && stage.history.newest?.liveCourseSlot == slot)
+        }
+        try packet.decode(original)
+        #expect(packet.liveCourseSlot == nil)
+        packet.liveCourseSlot = order.count
+        #expect(throws: BipedError.self) { _ = try packet.encoded() }
     }
 }

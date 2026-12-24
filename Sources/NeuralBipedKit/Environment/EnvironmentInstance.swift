@@ -100,6 +100,14 @@ final class EnvironmentInstance {
 
     // MARK: Episodes
 
+    /// A directional crossing lies along +x. Keep a little seeded variation
+    /// within its approach lane, respecting any smaller requested reset noise.
+    /// Level and legacy rough scenes retain the full heading distribution.
+    private var headingNoise: Double {
+        let yaw = configuration.resetNoise.yaw
+        return configuration.terrain?.kind == nil ? yaw : min(yaw, 0.1)
+    }
+
     /// Starts a new episode: randomises the model, then starts from `state` if given, else from the default pose with
     /// seeded noise, placed on the ground.
     func beginEpisode(from state: PhysicsState?) {
@@ -110,7 +118,7 @@ final class EnvironmentInstance {
             for i in qpos.indices { qpos[i] = state.qpos[i] }
             for i in qvel.indices { qvel[i] = state.qvel[i] }
         } else if let start = settings.referenceStart, Double.random(in: 0..<1, using: &generator) < start.probability {
-            start.apply(qpos: qpos, qvel: qvel, topology: topology, yawNoise: configuration.resetNoise.yaw, using: &generator)
+            start.apply(qpos: qpos, qvel: qvel, topology: topology, yawNoise: headingNoise, using: &generator)
         } else {
             applyResetNoise(qpos: qpos, qvel: qvel)
         }
@@ -142,7 +150,8 @@ final class EnvironmentInstance {
 
     private func applyResetNoise(qpos: UnsafeMutableBufferPointer<Double>, qvel: UnsafeMutableBufferPointer<Double>) {
         let noise = configuration.resetNoise
-        let yaw = noise.yaw > 0 ? Double.random(in: -noise.yaw...noise.yaw, using: &generator) : 0
+        let spread = headingNoise
+        let yaw = spread > 0 ? Double.random(in: -spread...spread, using: &generator) : 0
         let a = topology.freeQposAddress + 3
         let (c, s) = (cos(yaw / 2), sin(yaw / 2))
         let (w, x, y, z) = (qpos[a], qpos[a + 1], qpos[a + 2], qpos[a + 3])
@@ -164,7 +173,7 @@ final class EnvironmentInstance {
         }
     }
 
-    /// Height of the character's lowest collision point above the ground plane (z = 0), from the geoms' bounding
+    /// Height of the character's lowest collision point above the local ground, from the geoms' bounding
     /// boxes in the current pose.
     private func lowestCharacterPoint() -> Double {
         let m = model.pointer.pointee, d = data.pointer
@@ -173,7 +182,8 @@ final class EnvironmentInstance {
             let box = m.geom_aabb + 6 * geom, r = d.pointee.geom_xmat + 9 * geom
             let center = d.pointee.geom_xpos[3 * geom + 2] + r[6] * box[0] + r[7] * box[1] + r[8] * box[2]
             let extent = abs(r[6]) * box[3] + abs(r[7]) * box[4] + abs(r[8]) * box[5]
-            lowest = min(lowest, center - extent)
+            let z = groundHeight(x: d.pointee.geom_xpos[3 * geom], y: d.pointee.geom_xpos[3 * geom + 1])
+            lowest = min(lowest, center - extent - z)
         }
         return lowest.isFinite ? lowest : 0
     }
@@ -271,7 +281,7 @@ final class EnvironmentInstance {
         }
 
         let root = rootKinematics()
-        let fell = root.position.z < configuration.termination.minimumHeightFraction * topology.nominalHeight
+        let fell = relativeHeight(root) < configuration.termination.minimumHeightFraction * topology.nominalHeight
             || (root.row2 * topology.upAxis).sum() < configuration.termination.minimumUprightness
         let reward = computeReward(root: root, fell: fell)
         let truncated = !fell && stepCount + timeLimitLead >= settings.episodeSteps
@@ -312,7 +322,8 @@ final class EnvironmentInstance {
             data.bodyVelocity(topology.rootBody, local: false, into: velocity)
             let spin = SIMD3(velocity[0], velocity[1], 0) // yaw is left to the policy
             let alpha = assistStrength * (omega * omega * tilt - 2 * omega * spin)
-            let height = d.pointee.xpos[3 * topology.rootBody + 2]
+            let base = 3 * topology.rootBody
+            let height = d.pointee.xpos[base + 2] - groundHeight(x: d.pointee.xpos[base], y: d.pointee.xpos[base+1])
             let rise = omega * omega * (topology.nominalHeight - height) - 2 * omega * velocity[5]
             let lift = assistStrength * min(max(rise, 0), settings.gravity)
             let com = d.pointee.subtree_com + 3 * topology.freeBody
@@ -357,13 +368,32 @@ final class EnvironmentInstance {
                               angularVelocityLocal: SIMD3(velocity[0], velocity[1], velocity[2]))
     }
 
+    func groundHeight(x: Double, y: Double) -> Double {
+        settings.surface?.height(x: x, y: y) ?? 0
+    }
+
+    func relativeHeight(_ root: RootKinematics) -> Double {
+        root.position.z - groundHeight(x: root.position.x, y: root.position.y)
+    }
+
+    /// MuJoCo's first frame axis points from geom 0 to geom 1. Require an upward
+    /// force on the foot. Brushing a vertical riser is not a planted step.
+    func supportingFoot(_ contact: mjContact) -> (foot: Int, geom: Int)? {
+        let a = Int(contact.geom.0), b = Int(contact.geom.1)
+        guard a >= 0, b >= 0 else { return nil }
+        if topology.geomIsGround[a], topology.geomFoot[b] >= 0, contact.frame.2 > 0.5 {
+            return (topology.geomFoot[b], b)
+        }
+        if topology.geomIsGround[b], topology.geomFoot[a] >= 0, contact.frame.2 < -0.5 {
+            return (topology.geomFoot[a], a)
+        }
+        return nil
+    }
+
     func updateFootContacts() {
         for f in 0..<footCount { footInContact[f] = false }
         for contact in data.contacts {
-            let (a, b) = (Int(contact.geom.0), Int(contact.geom.1))
-            guard a >= 0, b >= 0 else { continue }
-            if topology.geomIsGround[a], topology.geomFoot[b] >= 0 { footInContact[topology.geomFoot[b]] = true }
-            if topology.geomIsGround[b], topology.geomFoot[a] >= 0 { footInContact[topology.geomFoot[a]] = true }
+            if let support = supportingFoot(contact) { footInContact[support.foot] = true }
         }
     }
 
@@ -394,7 +424,7 @@ final class EnvironmentInstance {
         }
         values.yaw = exp(-(yawRate - command.z) * (yawRate - command.z) / sigma2)
         values.upright = (root.row2 * topology.upAxis).sum()
-        let dz = (root.position.z - topology.nominalHeight) / (shaping.heightSigmaFraction * topology.nominalHeight)
+        let dz = (relativeHeight(root) - topology.nominalHeight) / (shaping.heightSigmaFraction * topology.nominalHeight)
         values.height = exp(-dz * dz)
         values.alive = fell ? 0 : 1
 
@@ -475,7 +505,7 @@ final class EnvironmentInstance {
         for k in 0..<3 { put(-root.row2[k], noise.gravityNoise) }
         for k in 0..<3 { put(root.linearVelocityLocal[k], noise.linearVelocityNoise) }
         for k in 0..<3 { put(root.angularVelocityLocal[k], noise.angularVelocityNoise) }
-        put(root.position.z - topology.nominalHeight, noise.heightNoise)
+        put(relativeHeight(root) - topology.nominalHeight, noise.heightNoise)
         for joint in topology.observedJoints {
             put(normalizedPosition(joint, d.pointee.qpos[joint.qposAddress]), noise.jointPositionNoise)
         }
@@ -493,6 +523,18 @@ final class EnvironmentInstance {
                 put(cos(angle), 0)
             }
         }
+        if configuration.terrainSensing != nil {
+            if let surface = settings.surface {
+                let direction = root.toWorld(topology.forwardAxis)
+                let xy = SIMD2(direction.x, direction.y)
+                let length = (xy * xy).sum().squareRoot()
+                let heading = length > 1e-6 ? xy / length : SIMD2(1, 0)
+                surface.sample(at: .init(root.position.x, root.position.y), heading: heading) { put($0, 0) }
+            } else {
+                for _ in 0..<BipedEnvironmentConfiguration.TerrainSensing.count { put(0, 0) }
+            }
+        }
+        assert(index == settings.layout.count)
     }
 
     // MARK: Inspection

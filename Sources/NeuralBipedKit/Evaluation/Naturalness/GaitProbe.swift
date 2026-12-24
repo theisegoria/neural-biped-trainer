@@ -10,7 +10,7 @@ extension EvaluationCharacter {
     /// The hip's height above flat ground when standing: the standing root height less the drop from the root to the
     /// top body of each leg (the first body on a foot's chain below the lowest body every foot shares), at the
     /// default pose. Falls back to the standing root height when the feet share no body.
-    static func legLength(_ description: CharacterDescription, model: MuJoCoModel) throws -> Double {
+    static func legLength(_ description: CharacterDescription, model: MuJoCoModel, ankleToHip: Bool = false) throws -> Double {
         let data = try MuJoCoData(model: model)
         data.reset()
         data.forward()
@@ -33,6 +33,18 @@ extension EvaluationCharacter {
             return c[index - 1]
         }
         guard !hips.isEmpty else { return standing }
+        if ankleToHip {
+            var total = 0.0
+            for leg in chains {
+                let links = leg.prefix { !shared.contains($0) }
+                for (child, parent) in zip(links, links.dropFirst()) {
+                    let a = d.pointee.xpos + 3*child, b = d.pointee.xpos + 3*parent
+                    let delta = SIMD3(a[0]-b[0], a[1]-b[1], a[2]-b[2])
+                    total += sqrt(delta.x*delta.x + delta.y*delta.y + delta.z*delta.z)
+                }
+            }
+            return total/Double(chains.count)
+        }
         let rootZ = d.pointee.xpos[3 * root + 2]
         let hipZ = hips.map { d.pointee.xpos[3 * $0 + 2] }.reduce(0, +) / Double(hips.count)
         let length = standing - (rootZ - hipZ)
@@ -50,6 +62,7 @@ struct GaitProbe {
     }
 
     let scales: GaitScales
+    let ankleToHip: Double
     let topology: CharacterTopology
     /// Collision geoms of each foot.
     let footGeoms: [[Int]]
@@ -59,6 +72,7 @@ struct GaitProbe {
 
     init(character: EvaluationCharacter, model: MuJoCoModel, topology: CharacterTopology) throws {
         self.topology = topology
+        ankleToHip = try EvaluationCharacter.legLength(character.description, model: model, ankleToHip: true)
         scales = GaitScales(legLength: try EvaluationCharacter.legLength(character.description, model: model),
                             mass: character.totalMass, gravity: character.gravity)
         footGeoms = topology.footBodies.indices.map { foot in topology.geomFoot.indices.filter { topology.geomFoot[$0] == foot } }
@@ -158,12 +172,7 @@ struct GaitProbe {
         var touching = [Set<Int>](repeating: [], count: footCount)
         var contactForce = [Double](repeating: 0, count: 6)
         for (i, contact) in data.contacts.enumerated() {
-            let (a, b) = (Int(contact.geom.0), Int(contact.geom.1))
-            guard a >= 0, b >= 0 else { continue }
-            let foot: Int, geom: Int
-            if topology.geomIsGround[a], topology.geomFoot[b] >= 0 { (foot, geom) = (topology.geomFoot[b], b) }
-            else if topology.geomIsGround[b], topology.geomFoot[a] >= 0 { (foot, geom) = (topology.geomFoot[a], a) }
-            else { continue }
+            guard let (foot, geom) = instance.supportingFoot(contact) else { continue }
             contactForce.withUnsafeMutableBufferPointer { c in
                 guard let base = c.baseAddress else { return }
                 mj_contactForce(model.pointer, data.pointer, Int32(i), base)
@@ -174,7 +183,10 @@ struct GaitProbe {
         let feet = (0..<footCount).map { foot -> GaitFootSample in
             let body = topology.footBodies[foot]
             let position = SIMD3(d.pointee.xpos[3 * body], d.pointee.xpos[3 * body + 1], d.pointee.xpos[3 * body + 2])
-            let sole = footGeoms[foot].map { d.pointee.geom_xpos[3 * $0 + 2] }.min() ?? position.z
+            let sole = footGeoms[foot].map { geom in
+                let p = d.pointee.geom_xpos + 3 * geom
+                return p[2] - instance.groundHeight(x: p[0], y: p[1])
+            }.min() ?? (position.z - instance.groundHeight(x: position.x, y: position.y))
             var slip = 0.0
             for geom in touching[foot] {
                 let v = objectVelocity(mjOBJ_GEOM, geom)
@@ -214,8 +226,10 @@ struct GaitProbe {
         let limbAngles = limbs.map { j in
             GaitLimbAngles(leftShoulder: angle(j[0]), rightShoulder: angle(j[1]), leftHip: angle(j[2]), rightHip: angle(j[3]))
         }
-        return GaitFrame(time: time, feet: feet, centerOfMass: com, heading: heading,
+        var frame = GaitFrame(time: time, feet: feet, centerOfMass: com, heading: heading,
                          headVelocity: objectVelocity(mjOBJ_BODY, headBody), trunkPitch: pitch, trunkRoll: roll,
                          positivePower: power, actions: Array(actions), torques: torques, limbs: limbAngles)
+        frame.pelvis = instance.rootKinematics().position
+        return frame
     }
 }

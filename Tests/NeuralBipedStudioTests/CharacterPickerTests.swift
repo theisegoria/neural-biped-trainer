@@ -61,13 +61,12 @@ struct CharacterPickerTests {
         studio.updateSettings { $0.referenceStride = stride }
         #expect(await eventually { RunConfigurationMapping.read(from: draft)?.referenceStride == stride })
         studio.setCharacter("humanoid-minimal")
-        #expect(studio.errors.count == 1)
-        #expect(studio.editable?.character == RunConfigurationMapping.defaultCharacter)
-
-        studio.updateSettings { $0.referenceStride = nil }
-        studio.setCharacter("humanoid-minimal")
         #expect(await eventually { RunConfigurationMapping.character(in: draft) == "humanoid-minimal" })
-        #expect(RunConfigurationMapping.read(from: draft)?.referenceStride == nil)
+        #expect(RunConfigurationMapping.read(from: draft)?.referenceStride == stride)
+        studio.setCharacter("reference-humanoid")
+        #expect(studio.editable?.character == "humanoid-minimal")
+        studio.updateSettings { $0.referenceStride = nil }
+        #expect(await eventually { RunConfigurationMapping.read(from: draft)?.referenceStride == nil })
         #expect(RunConfigurationMapping.isEditableDraft(in: draft))
         #expect(studio.errors.count == 1)
         studio.selection = []

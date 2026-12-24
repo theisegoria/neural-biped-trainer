@@ -43,16 +43,17 @@ public struct ReferenceInitialisation: Codable, Sendable, Equatable {
 
     /// The same setting with `joints` and `frames` taken from the first walking cycle of a reference for the bundled
     /// humanoid, at most `frameCount` frames spread evenly over the cycle.
-    public func filled(from source: URL, frameCount: Int = 32) throws -> ReferenceInitialisation {
-        try filled(motion: MotionReference.read(Data(contentsOf: source, options: .mappedIfSafe)), frameCount: frameCount)
+    public func filled(from source: URL, character: String = CharacterRegistry.defaultName, frameCount: Int = 32) throws -> ReferenceInitialisation {
+        try filled(motion: MotionReference.read(Data(contentsOf: source, options: .mappedIfSafe)), character: character, frameCount: frameCount)
     }
 
-    func filled(motion ref: MotionReference, frameCount: Int = 32) throws -> ReferenceInitialisation {
+    func filled(motion ref: MotionReference, character name: String = CharacterRegistry.defaultName, frameCount: Int = 32) throws -> ReferenceInitialisation {
         try ref.validate()
         guard let cycle = ReferenceStride.firstCycle(in: ref) else {
             throw BipedError("Reference needs one complete left–right–left walking cycle within a single take.")
         }
-        let character = try EvaluationCharacters.resolve("humanoid")
+        guard ReferencePlayback.supports(name) else { throw BipedError("Unsupported reference body.") }
+        let character = try EvaluationCharacters.resolve(name)
         let model = try character.makeModel()
         let topology = try CharacterTopology(model: model, roles: character.roles)
         let mapping = try ReferencePoseMapping(model: model, chains: ref.chains)
@@ -98,6 +99,7 @@ public struct ReferenceInitialisation: Codable, Sendable, Equatable {
         guard probability.isFinite, (0...1).contains(probability) else { throw fail("probability must be in 0...1.") }
         if let frames {
             guard let joints, !joints.isEmpty, !frames.isEmpty else { throw fail("has frames without joints.") }
+            guard Set(joints).count == joints.count, !joints.contains("") else { throw fail("requires distinct, named joints.") }
             for frame in frames {
                 guard frame.positions.count == joints.count, frame.velocities.count == joints.count,
                       frame.rootRotation.count == 4, frame.rootVelocity.count == 3,
@@ -123,9 +125,11 @@ struct ReferenceStart: Sendable {
     let lower: [Double], upper: [Double], limited: [Bool]
 
     init?(_ setting: ReferenceInitialisation, model: MuJoCoModel) throws {
+        try setting.validate(hasStride: true)
         guard setting.probability > 0, let joints = setting.joints, let frames = setting.frames else { return nil }
         let m = model.pointer.pointee
         let ids = try joints.map { try model.requireID(of: .joint, named: $0) }
+        try checkReferenceHinges(ids, model: model)
         probability = setting.probability
         self.frames = frames
         positionAddresses = ids.map { Int(m.jnt_qposadr[$0]) }

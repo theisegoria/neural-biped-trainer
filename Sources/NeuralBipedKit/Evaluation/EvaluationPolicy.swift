@@ -68,3 +68,85 @@ public final class CoreMLEvaluationPolicy: EvaluationPolicy {
         }
     }
 }
+
+/// Sparse, replayable parity probes from the real Core ML control loop.
+/// Record the unnormalised input before simulation advances, including
+/// terrain and clock channels, so another runtime can consume identical rows.
+struct RouteVectors: Codable {
+    let width, actionCount, syntheticRows: Int
+    var values: [Float]
+    var expected: [Float]
+    var probes: [Probe] = []
+    var maxRouteError = 0.0
+    var rows: Int
+    struct Probe: Codable {
+        let scenario: String
+        let seed: UInt64
+        let step: Int
+        let episode: Int?
+    }
+}
+
+final class AuditedPolicy: EvaluationPolicy {
+    let source: any EvaluationPolicy
+    let reference: PolicySnapshot
+    var observationCount: Int { reference.observationCount }
+    var actionCount: Int { reference.actionCount }
+    private var scenario: EvaluationScenario?
+    private var step = 0
+    private var episode = 0
+    private var seed: UInt64 = 0
+    private(set) var vectors: RouteVectors
+
+    init(_ source: any EvaluationPolicy, reference: PolicySnapshot) throws {
+        self.source = source
+        self.reference = reference
+        let n = reference.observationCount
+        guard n == source.observationCount, reference.actionCount == source.actionCount else {
+            throw BipedError("Exported policy dimensions do not match the archive.")
+        }
+        let observations = PolicyBundle.validationInputs(reference, count: 64, seed: 0x5EED)
+        var expected = [Float]()
+        for i in 0..<64 {
+            expected += PolicyReference.action(reference, observation: Array(observations[(i*n)..<((i+1)*n)]))
+        }
+        vectors = RouteVectors(width: n, actionCount: reference.actionCount, syntheticRows: 64,
+                               values: observations, expected: expected, rows: 64)
+    }
+
+    func begin(_ scenario: EvaluationScenario, seed: UInt64) {
+        self.scenario = scenario
+        self.seed = seed
+        step = 0
+        episode = 0
+    }
+
+    /// Probes must come from the assessed episode. Vector environments
+    /// restart a fallen worker immediately while its peers are still alive.
+    func selectEpisode(_ alive: [Bool]) {
+        guard step.isMultiple(of: 30), !alive.isEmpty else { return }
+        let next = (step / 30) % alive.count
+        episode = alive[next] ? next : (alive.firstIndex(of: true) ?? 0)
+    }
+
+    func actions(observations: [Float], rows: Int, into actions: inout [Float]) throws {
+        guard let scenario, rows > 0, observations.count == observationCount * rows,
+              actions.count == actionCount * rows else { throw BipedError("Invalid evaluation batch.") }
+        try source.actions(observations: observations, rows: rows, into: &actions)
+        guard actions.allSatisfy(\.isFinite) else { throw BipedError("Invalid Core ML action.") }
+        defer { step += 1 }
+        guard step.isMultiple(of: 30) else { return }
+        guard episode < rows else { throw BipedError("Invalid route probe index.") }
+        let first = episode * observationCount
+        let input = Array(observations[first..<(first + observationCount)])
+        let expected = PolicyReference.action(reference, observation: input)
+        guard expected.allSatisfy(\.isFinite) else { throw BipedError("Invalid native action.") }
+        for (got, want) in zip(actions.dropFirst(episode * actionCount), expected) {
+            vectors.maxRouteError = max(vectors.maxRouteError, Double(abs(got - want)))
+        }
+        vectors.values += input
+        vectors.expected += expected
+        vectors.probes.append(.init(scenario: scenario.name, seed: seed, step: step, episode: episode))
+        vectors.rows += 1
+    }
+}

@@ -95,7 +95,7 @@ final class StageOverlayEntities {
     }
 
     /// The centre of mass (stage coordinates) with its ground projection, or nothing.
-    func updateCenterOfMass(_ com: SIMD3<Float>?) {
+    func updateCenterOfMass(_ com: SIMD3<Float>?, terrain: StageTerrainMesh? = nil) {
         // Three separate assignments rather than a loop over an array literal: this runs every display frame and
         // must not allocate.
         guard let c = com, c.x.isFinite, c.y.isFinite, c.z.isFinite else {
@@ -104,28 +104,42 @@ final class StageOverlayEntities {
         }
         if !comBall.isEnabled { comBall.isEnabled = true; comRing.isEnabled = true; comLine.isEnabled = true }
         comBall.position = c
-        comRing.position = SIMD3(c.x, 0.003, c.z)
-        let h = max(c.y, 0.001)
-        comLine.position = SIMD3(c.x, h / 2, c.z)
+        let support = terrain?.surface(x: c.x, z: c.z)
+        let level = support?.height ?? 0
+        comRing.position = SIMD3(c.x, level + 0.003, c.z)
+        comRing.orientation = simd_quatf(from: [0, 1, 0], to: support?.normal ?? [0, 1, 0])
+        let h = max(c.y - level, 0.001)
+        comLine.position = SIMD3(c.x, level + h / 2, c.z)
         comLine.scale = SIMD3(1, h, 1)
     }
 
     /// The commanded and actual velocity arrows from a point on the ground under the root.
-    func updateVelocity(origin: SIMD3<Float>?, commanded: SIMD3<Float>?, actual: SIMD3<Float>?) {
+    func updateVelocity(origin: SIMD3<Float>?, commanded: SIMD3<Float>?, actual: SIMD3<Float>?,
+                        terrain: StageTerrainMesh? = nil) {
         guard let o = origin else {
             commandArrow.apply(.hidden); actualArrow.apply(.hidden)
             return
         }
         // The commanded arrow sits slightly lower and is thicker, so both read when they coincide.
-        commandArrow.apply(Self.velocityLayout(commanded, origin: o, lift: 0.02))
-        actualArrow.apply(Self.velocityLayout(actual, origin: o, lift: 0.05))
+        commandArrow.apply(Self.velocityLayout(commanded, origin: o, lift: 0.02, terrain: terrain))
+        actualArrow.apply(Self.velocityLayout(actual, origin: o, lift: 0.05, terrain: terrain))
     }
 
-    static func velocityLayout(_ v: SIMD3<Float>?, origin: SIMD3<Float>, lift: Float) -> StageArrowLayout {
+    static func velocityLayout(_ v: SIMD3<Float>?, origin: SIMD3<Float>, lift: Float,
+                               terrain: StageTerrainMesh? = nil) -> StageArrowLayout {
         guard let v else { return .hidden }
         let length = StageArrows.length(magnitude: simd_length(v), scale: velocityScale, threshold: 0.03,
                                         maximum: maximumVelocityArrow)
-        return StageArrows.layout(origin: origin + SIMD3(0, lift, 0), direction: v, length: length)
+        // Keep the vector horizontal and above the highest tread it crosses.
+        var level = origin.y
+        if let terrain, length > 0 {
+            let delta = simd_normalize(v) * (length / 16)
+            for i in 1...16 {
+                let p = origin + Float(i) * delta
+                level = max(level, terrain.surface(x: p.x, z: p.z)?.height ?? 0)
+            }
+        }
+        return StageArrows.layout(origin: [origin.x, level + lift, origin.z], direction: v, length: length)
     }
 
     /// The push being dragged, from the grabbed point toward the pointer.
@@ -148,7 +162,7 @@ final class StageOverlayEntities {
             }
             let p = trail[trail.count - 1 - k]   // k-th newest
             if !dot.isEnabled { dot.isEnabled = true }
-            dot.position = SIMD3(p.x, 0.002, p.z)
+            dot.position = SIMD3(p.x, p.y + 0.003, p.z)
         }
     }
 

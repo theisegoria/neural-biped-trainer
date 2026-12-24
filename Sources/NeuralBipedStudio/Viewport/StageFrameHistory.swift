@@ -27,6 +27,7 @@ struct StageFrameHistory: Sendable {
             i = (head + count) % capacity
             count += 1
         }
+        slots[i].liveCourseSlot = frame.liveCourseSlot
         slots[i].step = frame.step
         slots[i].time = frame.time
         slots[i].centerOfMass = frame.centerOfMass

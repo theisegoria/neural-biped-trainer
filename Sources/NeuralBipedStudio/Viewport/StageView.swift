@@ -26,6 +26,37 @@ import SwiftUI
     var terrain: SimulationOptions.HeightField? {
         didSet { if terrain != oldValue { terrainRevision &+= 1 } }
     }
+    var stairBoxes: [SimulationOptions.TerrainBox] = [] {
+        didSet { if stairBoxes != oldValue { terrainRevision &+= 1 } }
+    }
+
+    private(set) var liveCourseSlot: Int?
+    @ObservationIgnored private var liveLayoutSeed: UInt64?
+
+    /// Commit the world and pose together, even if commands change while
+    /// frames are waiting in the mailbox. A movie never spans two workers.
+    func showLive(_ packet: FramePacket, layoutSeed: UInt64?) {
+        if let slot = packet.liveCourseSlot, let seed = layoutSeed,
+           slot != liveCourseSlot || seed != liveLayoutSeed {
+            typealias Terrain = BipedEnvironmentConfiguration.Terrain
+            guard Terrain.trainingOrder.indices.contains(slot) else { return }
+            let route = Terrain.trainingOrder[slot].map { Terrain.course($0, seed: seed) }
+            guard let surface = try? TerrainSurface(route) else { return }
+            showSurface(surface)
+            history.removeAll()
+            liveCourseSlot = slot
+            liveLayoutSeed = seed
+        }
+        frame = packet
+    }
+
+    func showSurface(_ surface: TerrainSurface?) {
+        liveCourseSlot = nil
+        liveLayoutSeed = nil
+        terrain = surface?.field
+        stairBoxes = surface?.boxes ?? []
+    }
+
     /// The latest frame. The viewport interpolates between frames to display rate.
     var frame: FramePacket? {
         didSet {

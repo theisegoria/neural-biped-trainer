@@ -37,7 +37,16 @@ final class StageDriver {
         if stage.headerRevision != headerRevision { rebuild(stage) }
         if stage.terrainRevision != terrainRevision {
             terrainRevision = stage.terrainRevision
-            scene.setTerrain(stage.terrain)
+            interpolator.reset()
+            frameRevision = -1
+            sampledTime = nil
+            previousRoot = nil
+            velocity = nil
+            stage.motionReading = nil
+            stage.rootSpeed = 0
+            trail.removeAll()
+            snapFollow = true
+            scene.setTerrain(stage.terrain, boxes: stage.stairBoxes)
         }
         scene.bodyStyle = stage.bodyStyle
         guard let plan = scene.plan else { return }
@@ -65,11 +74,13 @@ final class StageDriver {
         if let r = plan.rootBody, r < pose.bodyCount { root = pose.positions[r] }
         stage.rootPosition = root
 
-        stage.camera.step(dt: Float(dt), followTarget: stage.cameraMode == .follow ? root : nil, snap: snapFollow)
-        snapFollow = false
+        let ground = root.map { p in SIMD3(p.x, scene.terrain?.surface(x: p.x, z: p.z)?.height ?? 0, p.z) }
+        stage.camera.step(dt: Float(dt), followTarget: stage.cameraMode == .follow ? root : nil,
+                          snap: snapFollow, ground: ground?.y)
+        if dt > 0 { snapFollow = false }
         scene.apply(stage.camera)
 
-        updateOverlays(stage, plan: plan, root: root)
+        updateOverlays(stage, plan: plan, root: root, ground: ground)
         if stage.selectedBodyName != selectedName {
             selectedName = stage.selectedBodyName
             scene.highlight(body: selectedName.flatMap { name in plan.bodyNames.firstIndex(of: name) })
@@ -140,7 +151,7 @@ final class StageDriver {
         previousRoot = (p, heading, frame.time)
     }
 
-    private func updateOverlays(_ stage: StageModel, plan: StageScenePlan, root: SIMD3<Float>?) {
+    private func updateOverlays(_ stage: StageModel, plan: StageScenePlan, root: SIMD3<Float>?, ground: SIMD3<Float>?) {
         let overlays = scene.overlays
         // Overlays come from the newest frame; shift them horizontally by how far the displayed (interpolated)
         // root lags it, so they stay attached to the figure.
@@ -149,18 +160,18 @@ final class StageDriver {
         let frame = stage.frame
         overlays.updateContacts(frame?.contacts ?? [], shift: shift, visible: stage.showsContacts && frame != nil)
         if stage.showsCenterOfMass, let f = frame {
-            overlays.updateCenterOfMass(StageAxes.stage(f.centerOfMass) + shift)
+            overlays.updateCenterOfMass(StageAxes.stage(f.centerOfMass) + shift, terrain: scene.terrain)
         } else {
             overlays.updateCenterOfMass(nil)
         }
-        if stage.showsVelocity, let root, let r = plan.rootBody, r < pose.bodyCount {
+        if stage.showsVelocity, let ground, let r = plan.rootBody, r < pose.bodyCount {
             let forward = pose.orientations[r].act(SIMD3(1, 0, 0))
             let commanded = frame.flatMap { StageVelocity.commanded(command: $0.command, forward: forward) }
-            overlays.updateVelocity(origin: SIMD3(root.x, 0, root.z), commanded: commanded, actual: velocity)
+            overlays.updateVelocity(origin: ground, commanded: commanded, actual: velocity, terrain: scene.terrain)
         } else {
             overlays.updateVelocity(origin: nil, commanded: nil, actual: nil)
         }
-        if let root, !stage.isPaused { trail.append(SIMD3(root.x, 0, root.z)) }
+        if let ground, !stage.isPaused { trail.append(ground) }
         overlays.updateTrail(trail, visible: stage.showsTrail)
         overlays.updatePush(from: pushDrag?.start, to: pushDrag?.end)
     }

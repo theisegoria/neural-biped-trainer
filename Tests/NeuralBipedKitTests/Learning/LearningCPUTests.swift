@@ -107,6 +107,68 @@ import Testing
         #expect(RunningNormalizer(dimension: d).state() == .identity(count: d))
     }
 
+    @Test(arguments: [1, 37, 126, 165, 315])
+    func signedColumnsMatchAnExplicitMirroredBatch(width: Int) throws {
+        var g = SeededGenerator(seed: 87)
+        let signs: [Float] = (0..<width).map { $0.isMultiple(of: 3) ? -1 : 1 }
+        let map = SignedPermutation(indices: Array((0..<width).reversed()), signs: signs)
+        var baseline = RunningNormalizer(dimension: width), fast = baseline
+        for rows in [1, 33, 1024, 4, 125] {
+            let batch: [Float] = (0..<(rows * width)).map { i in
+                i.isMultiple(of: 7) ? 0 : g.nextGaussian() * Float(i % 25 + 1)
+            }
+            var flipped = [Float](repeating: 0, count: batch.count)
+            batch.withUnsafeBufferPointer { src in
+                flipped.withUnsafeMutableBufferPointer { dst in
+                    map.apply(src.baseAddress!, dst.baseAddress!, rows: rows)
+                }
+                fast.update(batch: src, rows: rows, includingMirror: map)
+            }
+            baseline.update(batch: batch, rows: rows)
+            baseline.update(batch: flipped, rows: rows)
+            #expect(fast.count == baseline.count)
+            #expect(fast.mean.map(\.bitPattern) == baseline.mean.map(\.bitPattern))
+            #expect(fast.sumOfSquares.map(\.bitPattern) == baseline.sumOfSquares.map(\.bitPattern))
+            #expect(fast.state() == baseline.state())
+        }
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["NBS_NORMALIZER_TIMING"] == "1"))
+    func timeMirroredMoments() {
+        let rows = 1024, width = 126, iterations = 120
+        var g = SeededGenerator(seed: 61)
+        let batch = (0..<(rows * width)).map { _ in g.nextGaussian() }
+        let mirror = SignedPermutation(indices: Array((0..<width).reversed()),
+                                       signs: (0..<width).map { $0.isMultiple(of: 3) ? -1 : 1 })
+        var buffer = [Float](repeating: 0, count: batch.count)
+        func measure(_ optimized: Bool) -> (Double, RunningNormalizer) {
+            var stats = RunningNormalizer(dimension: width)
+            let clock = ContinuousClock(), start = clock.now
+            for _ in 0..<iterations {
+                batch.withUnsafeBufferPointer { src in
+                    if optimized {
+                        stats.update(batch: src, rows: rows, includingMirror: mirror)
+                    } else {
+                        stats.update(batch: src, rows: rows)
+                        buffer.withUnsafeMutableBufferPointer {
+                            mirror.apply(src.baseAddress!, $0.baseAddress!, rows: rows)
+                        }
+                        stats.update(batch: buffer, rows: rows)
+                    }
+                }
+            }
+            return ((clock.now - start) / .milliseconds(1) / Double(iterations), stats)
+        }
+        for i in 0..<6 {
+            let (old, new) = i.isMultiple(of: 2) ? (measure(false), measure(true)) : {
+                let new = measure(true)
+                return (measure(false), new)
+            }()
+            #expect(old.1 == new.1)
+            print("Mirrored normalization ms per batch, explicit \(old.0), column statistics \(new.0)")
+        }
+    }
+
     // MARK: Inference
 
     static func snapshot(observations: Int, hidden: [Int], actions: Int, activation: Activation, seed: UInt64) -> PolicySnapshot {

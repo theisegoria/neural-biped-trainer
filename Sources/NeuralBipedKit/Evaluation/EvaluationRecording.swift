@@ -1,4 +1,5 @@
 import CMuJoCo
+import CryptoKit
 import Foundation
 
 /// Where each scenario's recorded episode lies in a recording file.
@@ -8,10 +9,32 @@ public struct RecordingIndex: Codable, Sendable, Equatable {
         /// Index of the segment's first `FramePacket` (0 is the first packet after the header).
         public var firstPacket: Int
         public var packetCount: Int
+        public var terrain: BipedEnvironmentConfiguration.Terrain?
+        public var evaluationSeed: UInt64?
+        public var episode: Int?
     }
 
     public var path: String
     public var segments: [Segment]
+
+    /// Optional for legacy, demo and live recordings. The segment seed identifies
+    /// one scenario. The evaluation seed here identifies the entire suite.
+    public struct Evidence: Codable, Sendable, Equatable {
+        public var role, engine, body, characterSHA256, sourceSHA256: String
+        public var checkpointSHA256, reportSHA256, recordingSHA256: String?
+        public var trainingSeed, evaluationSeed, layoutSeed: UInt64?
+    }
+    public var evidence: Evidence?
+
+    static func digest(_ bytes: Data) -> String {
+        SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+    }
+
+    public func validateSource(_ data: Data) throws {
+        if let expected = evidence?.recordingSHA256, Self.digest(data) != expected {
+            throw BipedError("The recording and its index describe different frames. Reopen the matching pair.")
+        }
+    }
 }
 
 /// Records one episode per scenario as a `FrameStream` file: a `FrameHeader` followed by `FramePacket`s, every one
@@ -27,7 +50,8 @@ final class EvaluationRecorder {
     private var hasHeader = false
     private var contactForce = [Double](repeating: 0, count: 6)
 
-    init(url: URL) { self.url = url }
+    let episode: Int
+    init(url: URL, episode: Int = 0) { self.url = url; self.episode = episode }
 
     /// Writes the header from the first model seen.
     func prepare(model: MuJoCoModel) throws {
@@ -36,8 +60,8 @@ final class EvaluationRecorder {
         hasHeader = true
     }
 
-    func beginSegment(_ scenario: String) {
-        segments.append(.init(scenario: scenario, firstPacket: packets, packetCount: 0))
+    func beginSegment(_ scenario: String, terrain: BipedEnvironmentConfiguration.Terrain? = nil, seed: UInt64? = nil) {
+        segments.append(.init(scenario: scenario, firstPacket: packets, packetCount: 0, terrain: terrain, evaluationSeed: seed, episode: seed == nil ? nil : episode))
     }
 
     /// Appends the current state of `environment`'s environment `index`, showing `command`.
@@ -70,8 +94,18 @@ final class EvaluationRecorder {
     }
 
     /// Writes the file and returns its index.
-    func finish() throws -> RecordingIndex {
-        let index = RecordingIndex(path: url.path, segments: segments)
+    func finish(evidence: RecordingIndex.Evidence? = nil, report: EvaluationReport? = nil) throws -> RecordingIndex {
+        let data = Data(bytes)
+        var index = RecordingIndex(path: url.path, segments: segments, evidence: evidence)
+        if evidence != nil {
+            index.evidence?.recordingSHA256 = RecordingIndex.digest(data)
+            if let report {
+                // Match the actual bytes published by FormatsJSON.write.
+                var output = try FormatsJSON.prettyEncoder().encode(report)
+                output.append(0x0A)
+                index.evidence?.reportSHA256 = RecordingIndex.digest(output)
+            }
+        }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             guard let lock = ExportRequestLock(folder: url.deletingLastPathComponent(), wait: true) else {
@@ -80,7 +114,7 @@ final class EvaluationRecorder {
             defer { withExtendedLifetime(lock) {} }
             let sidecar = url.appendingPathExtension("index.json")
             if FileManager.default.fileExists(atPath: sidecar.path) { try FileManager.default.removeItem(at: sidecar) }
-            try Data(bytes).write(to: url, options: .atomic)
+            try data.write(to: url, options: .atomic)
             try FormatsJSON.write(index, to: sidecar)
         } catch {
             throw BipedError("Could not write the evaluation recording \(url.lastPathComponent): \(error.localizedDescription)",

@@ -30,12 +30,14 @@ struct MotionReferencePane: View {
 }
 
 struct MotionReview: Sendable {
+    let character: String
     let summary: ReferencePlayback.Summary
     let bands: [[Range<Int>]]
 
     init(source: URL) throws {
         let summary = try ReferencePlayback.Summary(source: source)
         self.summary = summary
+        character = RunConfigurationMapping.character(in: source.deletingLastPathComponent()) ?? CharacterRegistry.defaultName
         bands = [UInt8(1), UInt8(2)].map { bit in
             var runs = [Range<Int>]()
             var i = 0
@@ -56,6 +58,7 @@ struct MotionReviewForm: View {
     @Environment(StudioModel.self) private var studio
     let replay: URL
     let review: MotionReview
+    @State private var draftBody: String?
 
     var body: some View {
         let info = review.summary
@@ -65,6 +68,7 @@ struct MotionReviewForm: View {
                 Text("The recording follows the imported poses. Training and evaluation use a separate run.")
                     .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(.secondary)
+                LabeledContent("Replay body", value: SetupForm.characterTitle(review.character))
                 LabeledContent("Takes", value: info.cuts.count.formatted())
                 LabeledContent("Frames", value: info.contacts.count.formatted())
                 LabeledContent("Duration") { Text("\(info.duration, format: .number.precision(.fractionLength(2))) s") }
@@ -85,8 +89,16 @@ struct MotionReviewForm: View {
                     .disabled(studio.player.frameCount != info.contacts.count)
                     Text("Use the highlighted cycle to guide hip and knee motion. Review the new draft before training.")
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Picker("Training body", selection: Binding(
+                        get: { draftBody ?? review.character }, set: { draftBody = $0 }
+                    )) {
+                        ForEach(ReferencePlayback.characters, id: \.self) { name in
+                            Text(SetupForm.characterTitle(name)).tag(name)
+                        }
+                    }
+                    .disabled(studio.isBusy)
                     Button("Create stride draft", systemImage: "plus") {
-                        Task { await studio.draftMatching(stride, replay: replay) }
+                        Task { await studio.draftMatching(stride, replay: replay, character: draftBody ?? review.character) }
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(studio.isBusy)

@@ -244,15 +244,8 @@ public final class PPOTrainer {
                 rollout.logProbabilities[base + e] = logProbabilities[e]
             }
             for i in 0..<(n * A) { rollout.preTanhActions[base * A + i] = preTanh[i] }
-            observationNormalizer.update(batch: step.observations, rows: n)
-            if let mirror = c.mirror {
-                // The normaliser sees the augmented distribution, so mirrored samples are not out of range for it.
-                step.observations.withUnsafeBufferPointer { src in
-                    scratchObservations.withUnsafeMutableBufferPointer { dst in
-                        if let s = src.baseAddress, let d = dst.baseAddress { mirror.observation.apply(s, d, rows: n) }
-                    }
-                }
-                observationNormalizer.update(batch: scratchObservations, rows: n)
+            step.observations.withUnsafeBufferPointer { values in
+                observationNormalizer.update(batch: values, rows: n, includingMirror: c.mirror?.observation)
             }
 
             environment.step(actions: actions, into: step)

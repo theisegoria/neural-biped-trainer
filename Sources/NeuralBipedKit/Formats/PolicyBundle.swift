@@ -18,7 +18,7 @@ public struct PolicyManifest: Codable, Sendable, Equatable {
         }
     }
 
-    /// A clocked policy needs its phase timing, control rate and action mapping even after
+    /// A policy needs its phase timing, control rate and action mapping even after
     /// it leaves the run directory. The character name on a mesh can differ from its registry key.
     public struct ClockEvaluation: Codable, Sendable, Equatable {
         public let builtIn: String?
@@ -31,7 +31,10 @@ public struct PolicyManifest: Codable, Sendable, Equatable {
     public var observationCount: Int
     public var actionCount: Int
     public var observationLayout: [ObservationSegment]
+    /// Older readers expect clocked exports under this key.
     public internal(set) var clockEvaluation: ClockEvaluation?
+    public internal(set) var evaluation: ClockEvaluation?
+    public var playbackSettings: ClockEvaluation? { clockEvaluation ?? evaluation }
     /// One name per action dimension (the joint or actuator it drives).
     public var actionNames: [String]
     public var characterName: String
@@ -62,7 +65,7 @@ public struct PolicyManifest: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case schema, kitVersion, observationCount, actionCount, observationLayout, actionNames, characterName,
-             characterHash, provenance, coreMLPrecision, coreMLBatch, graph, clockEvaluation
+             characterHash, provenance, coreMLPrecision, coreMLBatch, graph, clockEvaluation, evaluation
     }
 
     public init(from decoder: any Decoder) throws {
@@ -75,6 +78,7 @@ public struct PolicyManifest: Codable, Sendable, Equatable {
         observationCount = try c.decode(Int.self, forKey: .observationCount)
         actionCount = try c.decode(Int.self, forKey: .actionCount)
         observationLayout = try c.decode([ObservationSegment].self, forKey: .observationLayout)
+        evaluation = try c.decodeIfPresent(ClockEvaluation.self, forKey: .evaluation)
         clockEvaluation = try c.decodeIfPresent(ClockEvaluation.self, forKey: .clockEvaluation)
         actionNames = try c.decode([String].self, forKey: .actionNames)
         characterName = try c.decode(String.self, forKey: .characterName)
@@ -106,16 +110,32 @@ public struct PolicyManifest: Codable, Sendable, Equatable {
                 covered[i] = true
             }
         }
+        if let settings = playbackSettings {
+            try settings.environment.validate()
+            let grid = observationLayout.filter { $0.name == ObservationLayout.Field.terrainHeights.rawValue }
+            if settings.environment.terrainSensing != nil {
+                guard grid.count == 1, grid[0].count == BipedEnvironmentConfiguration.TerrainSensing.count,
+                      grid[0].start + grid[0].count == observationCount else {
+                    throw BipedError("The terrain sensor and observation layout disagree.")
+                }
+            } else if !grid.isEmpty { throw BipedError("The policy has no terrain sensor settings.") }
+            guard (clockEvaluation == nil) != (evaluation == nil),
+                  (clockEvaluation != nil) == (settings.environment.gaitClock != nil),
+                  settings.environment.assistStrength == 0, settings.environment.referenceStride == nil,
+                  settings.environment.referenceInitialisation == nil, Set(actionNames).count == actionNames.count,
+                  !actionNames.contains(""), !covered.contains(false) else {
+                throw BipedError("Invalid standalone policy metadata, layout or training assistance.")
+            }
+        }
         if let clockEvaluation {
             let environment = clockEvaluation.environment
-            try environment.validate()
             let contacts = observationLayout.filter { $0.name == ObservationLayout.Field.footContacts.rawValue }
             let phases = observationLayout.filter { $0.name == ObservationLayout.Field.gaitClock.rawValue }
             guard environment.gaitClock != nil, environment.assistStrength == 0, environment.referenceStride == nil,
                   environment.referenceInitialisation == nil,
                   contacts.count == 1, phases.count == 1, phases[0].count == 2 * contacts[0].count,
                   phases[0].start == contacts[0].start + contacts[0].count,
-                  phases[0].start + phases[0].count == observationCount else {
+                  phases[0].start + phases[0].count == observationCount - (environment.terrainSensing == nil ? 0 : BipedEnvironmentConfiguration.TerrainSensing.count) else {
                 throw BipedError("The gait clock settings and policy observation layout disagree.")
             }
         }
@@ -143,6 +163,8 @@ public struct PolicyValidationReport: Codable, Sendable, Equatable {
     public var sampleCount: Int
     public var seed: UInt64
     public var coreMLMaxAbsoluteError: Double
+    public var routeSampleCount: Int?
+    public var maxRouteError: Double?
     public var tolerance: Double
     /// `policy.onnx` and `policy.nbpolicy` hold exactly the policy the manifest describes.
     public var exportsMatchPolicy: Bool
@@ -161,7 +183,7 @@ public struct PolicyValidationReport: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schema, precision, computeUnits, sampleCount, seed, coreMLMaxAbsoluteError, tolerance, exportsMatchPolicy, passed, units
+        case schema, precision, computeUnits, sampleCount, seed, coreMLMaxAbsoluteError, tolerance, exportsMatchPolicy, passed, units, routeSampleCount, maxRouteError
     }
 
     public init(from decoder: any Decoder) throws {
@@ -179,6 +201,8 @@ public struct PolicyValidationReport: Codable, Sendable, Equatable {
         exportsMatchPolicy = try c.decode(Bool.self, forKey: .exportsMatchPolicy)
         passed = try c.decode(Bool.self, forKey: .passed)
         units = try c.decodeIfPresent([UnitResult].self, forKey: .units)
+        routeSampleCount = try c.decodeIfPresent(Int.self, forKey: .routeSampleCount)
+        maxRouteError = try c.decodeIfPresent(Double.self, forKey: .maxRouteError)
     }
 }
 
@@ -195,6 +219,7 @@ public struct PolicyBundle: Sendable {
     public static let archiveName = "policy.nbpolicy"
     public static let manifestName = "policy.json"
     public static let validationName = "validation.json"
+    public static let routeVectorsName = "route-vectors.json"
     static let archivePrefix = "policy"
 
     public let url: URL
@@ -278,9 +303,7 @@ public struct PolicyBundle: Sendable {
         return result
     }
 
-    func validationResult(sampleCount: Int = 64, seed: UInt64 = 0x5EED, computeUnits: MLComputeUnits = .cpuOnly,
-                          tolerance: Double? = nil, measureLatency: Bool = false) async throws -> PolicyValidationReport {
-        guard sampleCount > 0 else { throw BipedError("Validation needs at least one observation.") }
+    static func validationInputs(_ policy: PolicySnapshot, count sampleCount: Int, seed: UInt64) -> [Float] {
         let n = policy.observationCount
         let norm = policy.observationNormalizer
         var g = SeededGenerator(seed: seed)
@@ -291,6 +314,14 @@ public struct PolicyBundle: Sendable {
             for i in 0..<n { observations.append(norm.mean[i] + norm.variance[i].squareRoot() * spread * g.nextGaussian()) }
         }
 
+        return observations
+    }
+
+    func validationResult(sampleCount: Int = 64, seed: UInt64 = 0x5EED, computeUnits: MLComputeUnits = .cpuOnly,
+                          tolerance: Double? = nil, measureLatency: Bool = false) async throws -> PolicyValidationReport {
+        guard sampleCount > 0 else { throw BipedError("Validation needs at least one observation.") }
+        let n = policy.observationCount
+        let observations = Self.validationInputs(policy, count: sampleCount, seed: seed)
         let runner = try await CoreMLPolicyRunner.load(packageURL: url.appendingPathComponent(PolicyBundle.coreMLName),
                                                        computeUnits: computeUnits)
         guard runner.observationCount == n, runner.actionCount == policy.actionCount else {

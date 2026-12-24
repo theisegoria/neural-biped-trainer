@@ -17,6 +17,7 @@
 		1796B72D2F48C1DDD046B7F2 /* StageModel+Commands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 636DD0ADA3ED2DA51BDEDCDD /* StageModel+Commands.swift */; };
 		1A58536B8EB37B6757B93E75 /* RunHealthSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1FFC7B9B555EDE6E494C55F /* RunHealthSection.swift */; };
 		20519501D4B02B953BFBF8ED /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C413AB9F3A8977813F04358 /* SettingsView.swift */; };
+		23D8733BCD965493E590DC7C /* ExperimentPair.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3FB543033F8789AFC982530 /* ExperimentPair.swift */; };
 		26E474452A5B235540F2D9C7 /* Sounds in Resources */ = {isa = PBXBuildFile; fileRef = 3781BB7AB9DE5EF267C0F3BC /* Sounds */; };
 		2E18AE4178F488E8DAF0F875 /* RecordingPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE07D5ACBFEDC22AF5BCB886 /* RecordingPlayer.swift */; };
 		2E455ECCE34D3258FA84B38B /* AppSounds.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE25E0A919EAABC564472FEA /* AppSounds.swift */; };
@@ -36,6 +37,7 @@
 		5E3AD43E076A12C74A0E31E9 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FA4FC44A99535D85A86CB13 /* ContentView.swift */; };
 		5EDD758A6B6B103441A5295D /* SetupTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05FC82E2C3ED5AE2A0B7B6B3 /* SetupTab.swift */; };
 		5F3C390EE657532611B2F56C /* LibraryScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B0FD1B24D363B6D56C6757D /* LibraryScanner.swift */; };
+		636BCF7172F0583868685AE5 /* TrialComparison.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7310784AA1251EF89A5CCE8E /* TrialComparison.swift */; };
 		638724F221491AF15A45D5EE /* StageOverlayEntities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C6C1E0D438AB059D5F89848 /* StageOverlayEntities.swift */; };
 		656994A43A69B8771769B106 /* StudioModel+Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 687055E3D13505EAA2DC4334 /* StudioModel+Motion.swift */; };
 		659D74823C4B94361FFB6D82 /* StudioModel+Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E9D4AAA23B91136203FA93 /* StudioModel+Settings.swift */; };
@@ -52,6 +54,7 @@
 		7A5930E71E8E1497ECBD8620 /* BenchmarkCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 017DF79BBED56D0A9B881A7A /* BenchmarkCommand.swift */; };
 		7C11E4A8C36809004167FA73 /* LineTail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80848260D21C0A38B2FC3713 /* LineTail.swift */; };
 		7CF74FDD157257F20A307D2C /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 76B850AE0468314286A33D17 /* Localizable.xcstrings */; };
+		809A6C7C3DE43D446D36037C /* ExperimentRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6757376E6E6A21001DCDAD40 /* ExperimentRow.swift */; };
 		80BB59AE4F06CD42B2CB6DB8 /* StageSkinField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 502760AF4D38BB77E67CE5AB /* StageSkinField.swift */; };
 		815C3A58462CCA46F6344CB5 /* StageScenePlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = E559C8386D84EB40CF845604 /* StageScenePlan.swift */; };
 		81830EE0F5FA6B1603B7BC65 /* StudioCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC2AE68856D81C3394B02E2E /* StudioCommands.swift */; };
@@ -74,6 +77,7 @@
 		B00A4D23194D277DAC47C2D8 /* InspectorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6BA4A04233A876795924869 /* InspectorView.swift */; };
 		B021EC123FEFD8614E733B69 /* RunTailer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C039E330E7914BB8C101A3 /* RunTailer.swift */; };
 		B023E8FBE625B8545D87C3C1 /* SupervisorSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8E624BBB12FD2C174D72E0E /* SupervisorSummary.swift */; };
+		B1118C08B45F5108616B661D /* StageTerrain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16DC332C148CD05F2C0B6963 /* StageTerrain.swift */; };
 		B2D558C6A151C9650E4D232F /* EvaluationTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1BB197929436F86C35B2D63 /* EvaluationTab.swift */; };
 		B7E8869F923E0FE71F343A51 /* StudioRunSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C806F0F08D882BFA98E7AF2F /* StudioRunSettings.swift */; };
 		B82D35D9B378D3674C52F511 /* StudioModel+Exports.swift in Sources */ = {isa = PBXBuildFile; fileRef = A79D7288795438EE77C2E617 /* StudioModel+Exports.swift */; };
@@ -85,7 +89,9 @@
 		C61747F7EB96CCBF1B9636E9 /* RunConfigurationMapping.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E10C330758C5D2302619229 /* RunConfigurationMapping.swift */; };
 		C6F31A371022F61459517733 /* RunSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 682775AE0E3D9E5AEC257608 /* RunSession.swift */; };
 		C97C8E13B258320768FB345A /* StageScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8C35D7D32F281A19980494E /* StageScene.swift */; };
+		CD8D45EBD3ED47BF73A0F404 /* ExperimentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20F121383C4492D73F27BC8C /* ExperimentView.swift */; };
 		D59C78942B87036B7827FBDF /* StageFootShadow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18AC67D60BBB8AABBEEB44D4 /* StageFootShadow.swift */; };
+		DA9B24398A6C56746485F0EA /* RetentionSignals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62EE290CEFD3843910AD4C8A /* RetentionSignals.swift */; };
 		DF535D578A5E7141700D5A72 /* StageInterpolator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5216A81D00BEE6A6D8CC4E8A /* StageInterpolator.swift */; };
 		DF5594BF5A592CAAE995BC11 /* RunCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32ABFD7C17F560357B8F7513 /* RunCommands.swift */; };
 		E152399936E9C4743A7E115D /* StageLegend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B12456E82D26A5012E0C311 /* StageLegend.swift */; };
@@ -133,9 +139,11 @@
 		07C01A63849662568B5CDFA0 /* StudioModel+Commands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioModel+Commands.swift"; sourceTree = "<group>"; };
 		0F65C04A0E87D52E57BC7F76 /* CompareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompareView.swift; sourceTree = "<group>"; };
 		11716774AC9F090A064E4041 /* Formatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Formatting.swift; sourceTree = "<group>"; };
+		16DC332C148CD05F2C0B6963 /* StageTerrain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageTerrain.swift; sourceTree = "<group>"; };
 		179C48657E9F7C2BA1CD0641 /* TransportBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransportBar.swift; sourceTree = "<group>"; };
 		18AC67D60BBB8AABBEEB44D4 /* StageFootShadow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageFootShadow.swift; sourceTree = "<group>"; };
 		1BF4F93A94DE7AD79009B390 /* ExportTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportTab.swift; sourceTree = "<group>"; };
+		20F121383C4492D73F27BC8C /* ExperimentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperimentView.swift; sourceTree = "<group>"; };
 		211623A23EF145811A7138BE /* StageControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageControls.swift; sourceTree = "<group>"; };
 		23ED06DEB572DA28528EC199 /* Neural Biped Studio.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Neural Biped Studio.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		27B0F2C5141066FC9F6325BD /* StageSkin.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = StageSkin.metal; sourceTree = "<group>"; };
@@ -164,15 +172,18 @@
 		5216A81D00BEE6A6D8CC4E8A /* StageInterpolator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageInterpolator.swift; sourceTree = "<group>"; };
 		58E859FF6F556F797EF1F3E2 /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
 		5B12456E82D26A5012E0C311 /* StageLegend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageLegend.swift; sourceTree = "<group>"; };
+		62EE290CEFD3843910AD4C8A /* RetentionSignals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetentionSignals.swift; sourceTree = "<group>"; };
 		636DD0ADA3ED2DA51BDEDCDD /* StageModel+Commands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StageModel+Commands.swift"; sourceTree = "<group>"; };
 		63AAC3DD0DF966501A299005 /* FolderWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderWatcher.swift; sourceTree = "<group>"; };
 		6423E7AE6EA6829160F4CC09 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		6757376E6E6A21001DCDAD40 /* ExperimentRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperimentRow.swift; sourceTree = "<group>"; };
 		682775AE0E3D9E5AEC257608 /* RunSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunSession.swift; sourceTree = "<group>"; };
 		687055E3D13505EAA2DC4334 /* StudioModel+Motion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioModel+Motion.swift"; sourceTree = "<group>"; };
 		6B0FD1B24D363B6D56C6757D /* LibraryScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryScanner.swift; sourceTree = "<group>"; };
 		6B116FE0EA49677959A12788 /* EvaluateCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EvaluateCommand.swift; sourceTree = "<group>"; };
 		6B3795B9C6D284FE2A22D430 /* ProjectDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectDocument.swift; sourceTree = "<group>"; };
 		71CB6F533BC5F128CB56B748 /* ViewerClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerClient.swift; sourceTree = "<group>"; };
+		7310784AA1251EF89A5CCE8E /* TrialComparison.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrialComparison.swift; sourceTree = "<group>"; };
 		76B850AE0468314286A33D17 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		798A0BC3874C1B98F37C1691 /* StageCamera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageCamera.swift; sourceTree = "<group>"; };
 		7E10C330758C5D2302619229 /* RunConfigurationMapping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunConfigurationMapping.swift; sourceTree = "<group>"; };
@@ -212,6 +223,7 @@
 		C942031EECBBDCADEC3385E6 /* RunLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunLibrary.swift; sourceTree = "<group>"; };
 		CC2AE68856D81C3394B02E2E /* StudioCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioCommands.swift; sourceTree = "<group>"; };
 		CE07D5ACBFEDC22AF5BCB886 /* RecordingPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingPlayer.swift; sourceTree = "<group>"; };
+		D3FB543033F8789AFC982530 /* ExperimentPair.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperimentPair.swift; sourceTree = "<group>"; };
 		D526820F6CEC81878AE583FA /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		D5301947E327442E5BAF3EFB /* TrainingTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingTab.swift; sourceTree = "<group>"; };
 		D764439D4531E15BA61C8DEE /* TrainingQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingQueue.swift; sourceTree = "<group>"; };
@@ -291,6 +303,7 @@
 				502760AF4D38BB77E67CE5AB /* StageSkinField.swift */,
 				3EA13A0A1C32B105CD02173B /* StageSkinShading.swift */,
 				F9868BDC0F5F4941C72B4FE4 /* StageSyntheticSource.swift */,
+				16DC332C148CD05F2C0B6963 /* StageTerrain.swift */,
 				B1AB6D541193737CC3D2198C /* StageView.swift */,
 			);
 			path = Viewport;
@@ -300,6 +313,7 @@
 			isa = PBXGroup;
 			children = (
 				0F65C04A0E87D52E57BC7F76 /* CompareView.swift */,
+				20F121383C4492D73F27BC8C /* ExperimentView.swift */,
 				8BB5C77B3DB16DC46D41DAC6 /* PreflightSheet.swift */,
 				F96A681B89A87D488B97D2F9 /* QueueWindow.swift */,
 			);
@@ -472,6 +486,7 @@
 		E6FFE0E0765C0E5C0EB35C88 /* Sidebar */ = {
 			isa = PBXGroup;
 			children = (
+				6757376E6E6A21001DCDAD40 /* ExperimentRow.swift */,
 				29A932820CDCD616039AB0BC /* RunRow.swift */,
 				954E41C77812CA1FEF27A0B3 /* SidebarView.swift */,
 			);
@@ -499,10 +514,12 @@
 			isa = PBXGroup;
 			children = (
 				D82B9540C35505251E8A51E9 /* AppSettings.swift */,
+				D3FB543033F8789AFC982530 /* ExperimentPair.swift */,
 				6B0FD1B24D363B6D56C6757D /* LibraryScanner.swift */,
 				F7834918CFE685F720468C8A /* Preflight.swift */,
 				6B3795B9C6D284FE2A22D430 /* ProjectDocument.swift */,
 				A0C7CAD9BD96ABCA6E434E08 /* QueuedExport.swift */,
+				62EE290CEFD3843910AD4C8A /* RetentionSignals.swift */,
 				32ABFD7C17F560357B8F7513 /* RunCommands.swift */,
 				7E10C330758C5D2302619229 /* RunConfigurationMapping.swift */,
 				C942031EECBBDCADEC3385E6 /* RunLibrary.swift */,
@@ -520,6 +537,7 @@
 				C8E624BBB12FD2C174D72E0E /* SupervisorSummary.swift */,
 				D764439D4531E15BA61C8DEE /* TrainingQueue.swift */,
 				2BE861E6EC6538EE5D6824C0 /* TrainingSeries.swift */,
+				7310784AA1251EF89A5CCE8E /* TrialComparison.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -683,6 +701,9 @@
 				6E2E904E06981D3E33DA4E8F /* CompareView.swift in Sources */,
 				5E3AD43E076A12C74A0E31E9 /* ContentView.swift in Sources */,
 				B2D558C6A151C9650E4D232F /* EvaluationTab.swift in Sources */,
+				23D8733BCD965493E590DC7C /* ExperimentPair.swift in Sources */,
+				809A6C7C3DE43D446D36037C /* ExperimentRow.swift in Sources */,
+				CD8D45EBD3ED47BF73A0F404 /* ExperimentView.swift in Sources */,
 				15EE248D79315FEE3407F3E7 /* ExportTab.swift in Sources */,
 				E9DBB48B5DA0A553B9A2F73C /* FolderWatcher.swift in Sources */,
 				B8662282015E45816CF80D2F /* Formatting.swift in Sources */,
@@ -703,6 +724,7 @@
 				E76059CFEF85E24861ACC0B2 /* QueueWindow.swift in Sources */,
 				E59C5844CE05CEA38299C2A2 /* QueuedExport.swift in Sources */,
 				2E18AE4178F488E8DAF0F875 /* RecordingPlayer.swift in Sources */,
+				DA9B24398A6C56746485F0EA /* RetentionSignals.swift in Sources */,
 				DF5594BF5A592CAAE995BC11 /* RunCommands.swift in Sources */,
 				C61747F7EB96CCBF1B9636E9 /* RunConfigurationMapping.swift in Sources */,
 				1A58536B8EB37B6757B93E75 /* RunHealthSection.swift in Sources */,
@@ -742,6 +764,7 @@
 				80BB59AE4F06CD42B2CB6DB8 /* StageSkinField.swift in Sources */,
 				AFD5EDE4825B51BEDA9DB00C /* StageSkinShading.swift in Sources */,
 				70361E30E0D710C6EA08F326 /* StageSyntheticSource.swift in Sources */,
+				B1118C08B45F5108616B661D /* StageTerrain.swift in Sources */,
 				059A98A9C2B6050127D4E91D /* StageView.swift in Sources */,
 				EA4EFF64453AAE4CEE7765B1 /* StageWorkspace.swift in Sources */,
 				81830EE0F5FA6B1603B7BC65 /* StudioCommands.swift in Sources */,
@@ -759,6 +782,7 @@
 				89875DC227552C98366C1E06 /* TrainingSeries.swift in Sources */,
 				A8FE588518F2C8865490DE78 /* TrainingTab.swift in Sources */,
 				8434916011ECBC38BA5D7A08 /* TransportBar.swift in Sources */,
+				636BCF7172F0583868685AE5 /* TrialComparison.swift in Sources */,
 				10943D6247FEE17956C5EBB2 /* UnixSocket.swift in Sources */,
 				6B863617CAFA4BDA634DEC5F /* ViewerClient.swift in Sources */,
 				F3530F1B98B30D1260B95F35 /* WelcomeView.swift in Sources */,

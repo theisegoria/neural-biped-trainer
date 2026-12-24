@@ -47,7 +47,8 @@ struct ExportPublication {
             guard errno == EEXIST else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         }
         let allowed: Set<String> = [PolicyBundle.manifestName, PolicyBundle.archiveName, PolicyBundle.coreMLName,
-                                    PolicyBundle.onnxName, PolicyBundle.validationName, NeuralBipedCommands.bundleEvaluationName]
+                                    PolicyBundle.onnxName, PolicyBundle.validationName, PolicyBundle.routeVectorsName,
+                                    NeuralBipedCommands.bundleEvaluationName]
         let names = try fm.contentsOfDirectory(atPath: destination.path)
         guard !((try destination.resourceValues(forKeys: [.isSymbolicLinkKey])).isSymbolicLink ?? false),
               Set(names).subtracting([".DS_Store"]).isSubset(of: allowed),

@@ -91,10 +91,24 @@ enum RunSessionEvent: Sendable, Equatable {
         settings = await Task.detached { RunConfigurationMapping.read(from: url) }.value
     }
 
+    @ObservationIgnored private var visible = true
+
+    func setVisible(_ value: Bool) {
+        guard value != visible else { return }
+        visible = value
+        // Continue following status, interventions and control while hidden.
+        if value && watcher != nil {
+            pending?.cancel()
+            pending = nil
+            Task { await refresh() }
+        }
+    }
+
     private func scheduleRefresh() {
         guard pending == nil else { return }
         pending = Task {
-            try? await Task.sleep(for: .milliseconds(100))
+            try? await Task.sleep(for: .milliseconds(visible ? 80 : 1000))
+            guard !Task.isCancelled else { return }
             pending = nil
             await refresh()
         }

@@ -6,14 +6,14 @@ import simd
 /// cool, right limbs slightly warm, hands and feet a step darker, so it reads as one character whose sides can still
 /// be told apart. Overlays use the Okabe–Ito colour-blind-safe set, each paired with a distinct shape.
 enum StagePalette {
-    /// Soft gray studio surround used by both live and recorded views.
-    static let backdropTop = SIMD3<Float>(0.34, 0.35, 0.36)
-    static let backdropBottom = SIMD3<Float>(0.48, 0.49, 0.50)
+    /// Cool slate studio surround used by both live and recorded views.
+    static let backdropTop = SIMD3<Float>(0.067, 0.089, 0.128)
+    static let backdropBottom = SIMD3<Float>(0.237, 0.296, 0.359)
 
     /// Ground near the character; it fades out to the backdrop with distance.
-    static let ground = SIMD3<Float>(0.45, 0.46, 0.47)
-    static let gridMajor = SIMD3<Float>(0.51, 0.52, 0.53)
-    static let gridMinor = SIMD3<Float>(0.48, 0.49, 0.50)
+    static let ground = SIMD3<Float>(0.255, 0.317, 0.375)
+    static let gridMajor = SIMD3<Float>(0.438, 0.548, 0.625)
+    static let gridMinor = SIMD3<Float>(0.237, 0.296, 0.359)
 
     // Overlays (Okabe–Ito).
     static let contact = SIMD3<Float>(0.902, 0.624, 0.0)      // orange: dots and upward force arrows
@@ -68,19 +68,19 @@ enum StagePalette {
 
     /// Where the studio wall is brightest, as fractions of the view from its top left: behind the figure, a little
     /// above the horizon.
-    static let backdropGlowCenter = SIMD2<Float>(0.5, 0.44)
+    static let backdropGlowCenter = SIMD2<Float>(0.48, 0.43)
     /// How much lighter the wall is there, and how much darker the corners are.
-    static let backdropGlow: Float = 0.07, backdropVignette: Float = 0.09
+    static let backdropGlow: Float = 0.113, backdropVignette: Float = 0.046
 
     /// The backdrop's colour at a point of the view (`x` and `y` from 0 at the top left to 1): a wall lit from the
     /// front, lighter behind the figure and falling off into the corners.
     static func backdrop(at p: SIMD2<Float>, aspect: Float) -> SIMD3<Float> {
         let base = backdropTop + (backdropBottom - backdropTop) * min(max(p.y, 0), 1)
         let d = (p - backdropGlowCenter) * SIMD2(max(aspect, 0.1), 1)
-        let glow = backdropGlow * exp(-simd_length_squared(d) / 0.09)
+        let glow = backdropGlow * exp(-simd_length_squared(d) / 0.21)
         let corner = (p - SIMD2(0.5, 0.5)) * 2
         let vignette = backdropVignette * StageGeometry.smoothstep(0.55, 1.5, simd_length(corner))
-        return base + SIMD3(repeating: glow - vignette)
+        return base + SIMD3(0.72, 0.91, 1.0) * glow - SIMD3(repeating: vignette)
     }
 
     /// The backdrop as a SwiftUI view; it matches `backdrop(at:aspect:)`.

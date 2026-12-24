@@ -28,6 +28,7 @@ enum StageSkinShading {
         var color: TextureResource
         var roughness: TextureResource
         var specular: TextureResource
+        var metallic: TextureResource
         var occlusion: TextureResource
     }
 
@@ -37,6 +38,7 @@ enum StageSkinShading {
         var roughness: Float
         var specular: Float
         var occlusion: Float
+        var metallic: Float = 0
     }
 
     /// Angles on the eyeball, in degrees from the line of sight.
@@ -44,14 +46,14 @@ enum StageSkinShading {
 
     // Two lookup rows per finish, below the clay and eye bands. No material
     // boundary crosses a triangle. The other coordinate carries edge shading.
-    private static let finishes: [(color: SIMD3<Float>, roughness: Float, specular: Float)] = [
-        (SIMD3(0.80, 0.83, 0.85), 0.34, 0.40), // satin shell
-        (SIMD3(0.028, 0.038, 0.052), 0.67, 0.22), // flex joints
-        (SIMD3(0.27, 0.33, 0.39), 0.29, 0.56), // bearings
-        (SIMD3(0.008, 0.019, 0.031), 0.16, 0.64), // visor
-        (SIMD3(1, 0.182, 0.025), 0.39, 0.36), // left
-        (SIMD3(0.015, 0.52, 0.81), 0.36, 0.39), // right
-        (SIMD3(0.098, 0.13, 0.165), 0.44, 0.38) // trim
+    private static let finishes: [(color: SIMD3<Float>, roughness: Float, specular: Float, metallic: Float)] = [
+        (SIMD3(0.78, 0.822, 0.87), 0.29, 0.43, 0.05), // satin shell
+        (SIMD3(0.035, 0.049, 0.066), 0.72, 0.21, 0), // flex joints
+        (SIMD3(0.35, 0.43, 0.52), 0.265, 0.54, 0.78), // bearings
+        (SIMD3(0.007, 0.029, 0.052), 0.14, 0.62, 0.22), // visor
+        (SIMD3(1, 0.182, 0.025), 0.33, 0.39, 0.12), // left
+        (SIMD3(0.015, 0.52, 0.81), 0.33, 0.39, 0.12), // right
+        (SIMD3(0.115, 0.15, 0.2), 0.38, 0.42, 0.48) // trim
     ]
 
     static func coatings(_ data: Data, count: Int) -> [SIMD2<Float>]? {
@@ -74,7 +76,7 @@ enum StageSkinShading {
         if v >= 0 && v < Float(finishes.count) / 32 {
             let finish = finishes[Int(v * 32)]
             return Sample(color: finish.color * (0.3 + 0.7 * u), roughness: finish.roughness,
-                          specular: finish.specular * u, occlusion: 0.4 + 0.6 * u)
+                          specular: finish.specular * u, occlusion: 0.4 + 0.6 * u, metallic: finish.metallic)
         }
         if v < 0.5 {
             // Clay. Creases go darker and a little warmer, and lose their highlight: a vertex normal in a fold can
@@ -100,7 +102,7 @@ enum StageSkinShading {
     @MainActor static let textures: Textures? = {
         let width = 256, height = 64
         var color = [UInt8](repeating: 255, count: width * height * 4)
-        var roughness = color, specular = color, occlusion = color
+        var roughness = color, specular = color, occlusion = color, metallic = color
         func byte(_ x: Float) -> UInt8 { UInt8(min(max(x, 0), 1) * 255 + 0.5) }
         for y in 0..<height {
             for x in 0..<width {
@@ -108,7 +110,12 @@ enum StageSkinShading {
                 let o = 4 * (y * width + x)
                 // The colour image is sRGB.
                 for c in 0..<3 { color[o + c] = byte(pow(s.color[c], 1 / 2.2)) }
-                for c in 0..<3 { roughness[o + c] = byte(s.roughness); specular[o + c] = byte(s.specular); occlusion[o + c] = byte(s.occlusion) }
+                for c in 0..<3 {
+                    roughness[o + c] = byte(s.roughness)
+                    specular[o + c] = byte(s.specular)
+                    occlusion[o + c] = byte(s.occlusion)
+                    metallic[o + c] = byte(s.metallic)
+                }
             }
         }
         @MainActor func texture(_ pixels: [UInt8], _ semantic: TextureResource.Semantic) -> TextureResource? {
@@ -116,8 +123,9 @@ enum StageSkinShading {
             return try? TextureResource(image: image, options: .init(semantic: semantic, mipmapsMode: .none))
         }
         guard let c = texture(color, .color), let r = texture(roughness, .raw), let s = texture(specular, .raw),
-              let o = texture(occlusion, .raw) else { return nil }
-        return Textures(color: c, roughness: r, specular: s, occlusion: o)
+              let o = texture(occlusion, .raw),
+              let m = texture(metallic, .raw) else { return nil }
+        return Textures(color: c, roughness: r, specular: s, metallic: m, occlusion: o)
     }()
 
     /// The skin's material: clay that reads its creases and its eyes from the lookup textures.
@@ -136,6 +144,7 @@ enum StageSkinShading {
             m.baseColor = .init(tint: .white, texture: .init(t.color, sampler: sampler))
             m.roughness = .init(scale: 1, texture: .init(t.roughness, sampler: sampler))
             m.specular = .init(scale: 1, texture: .init(t.specular, sampler: sampler))
+            m.metallic = .init(scale: 1, texture: .init(t.metallic, sampler: sampler))
             m.ambientOcclusion = .init(texture: .init(t.occlusion, sampler: sampler))
         } else {
             m.baseColor = .init(tint: StagePalette.nsColor(StagePalette.skin))

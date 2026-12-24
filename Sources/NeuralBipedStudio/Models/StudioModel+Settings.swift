@@ -114,9 +114,9 @@ extension StudioModel {
                                recovery: CharacterRegistry.names.joined(separator: ", ")))
             return
         }
-        if current.settings.referenceStride != nil, name != RunConfigurationMapping.strideCharacter {
-            report(StudioAlert(message: String(localized: "Stride matching needs the standard humanoid."),
-                               recovery: String(localized: "Remove stride matching, then choose another character.")))
+        if current.settings.referenceStride != nil, !ReferencePlayback.supports(name) {
+            report(StudioAlert(message: String(localized: "Choose a native humanoid to match the stride."),
+                               recovery: String(localized: "Remove stride matching to use the legacy comparison model.")))
             return
         }
         updateEditable { $0.character = name }

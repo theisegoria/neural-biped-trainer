@@ -99,6 +99,24 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
     var inspectorTab: InspectorTab = .training
     var showInspector = true
     var stageSource: StageSource = .live
+    @ObservationIgnored private var stageVisible = true
+
+    func setStageVisible(_ visible: Bool) {
+        guard stageVisible != visible else { return }
+        stageVisible = visible
+        session?.setVisible(visible)
+        player.setVisible(visible)
+        updateLivePreview()
+    }
+
+    func updateLivePreview() {
+        guard stageSource == .live, let session, session.displayState.isLive else {
+            viewer.stop()
+            return
+        }
+        viewer.layoutSeed = session.settings?.task.terrain == .mixed ? session.settings?.task.layoutSeed : nil
+        viewer.follow(viewerTransport(session.url), stage: stage, visible: stageVisible)
+    }
     var errors: [StudioAlert] = []
     /// A command is on its way to the helper for the open run.
     var isBusy = false
@@ -238,8 +256,9 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
         session = nil
         viewer.stop()
         player.unload()
+        stage.isPaused = false
         stage.header = nil
-        stage.terrain = nil
+        stage.showSurface(nil)
         stage.frame = nil
         guard let run else { return }
         let helper = self.helper
@@ -249,6 +268,7 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
             self.handle(event, in: session)
         }
         self.session = session
+        session.setVisible(stageVisible)
         Task {
             await session.open()
             guard self.session === session else { return }
@@ -265,8 +285,8 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
         if session.displayState.isLive {
             stageSource = .live
             player.unload()
-            stage.terrain = RunConfigurationMapping.terrain(in: session.url)
-            viewer.start(viewerTransport(session.url), stage: stage)
+            stage.showSurface(RunConfigurationMapping.surface(in: session.url))
+            updateLivePreview()
         } else {
             viewer.stop()
             stageSource = .recording
@@ -280,10 +300,15 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
         switch source {
         case .live:
             player.unload()
-            viewer.start(viewerTransport(session.url), stage: stage)
+            stage.showSurface(RunConfigurationMapping.surface(in: session.url))
+            updateLivePreview()
         case .recording:
+            stage.isPaused = false
             viewer.stop()
-            Task { await player.load(run: session.url, into: stage) }
+            Task {
+                guard self.session === session, stageSource == .recording else { return }
+                await player.load(run: session.url, into: stage)
+            }
         }
     }
 

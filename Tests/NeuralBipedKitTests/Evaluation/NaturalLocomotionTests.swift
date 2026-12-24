@@ -130,3 +130,47 @@ import Testing
         #expect(!text.contains("Naturalness of walk-backward"))
     }
 }
+
+@Suite struct RecordedGaitTests {
+    @Test func equivalentCadenceAndTravelAreIndependentOfLegLengthAndCuts() throws {
+        func gait(_ length: Double) -> [String: Double] {
+            var report = ComparableGait(length: length)
+            for base in [0.0, 20.0] {
+                var frames = [ComparableGait.Frame]()
+                for i in 0..<180 {
+                    let x = base + Double(i)*length/60
+                    let phase = i%60
+                    let contacts = [phase >= 30, phase < 30]
+                    let ankles: [SIMD3<Double>] = [0,1].map { f in
+                        let height = contacts[f] ? 0.0 : 0.12 * length
+                        return SIMD3(x, 0, height)
+                    }
+                    let angle = 0.5*sin(2*Double.pi*Double(i)/60)
+                    frames.append(.init(pelvis: SIMD3(x,0,length), ankles: ankles, contacts: contacts,
+                                        hipFlexion: [angle,-angle]))
+                }
+                report.append(frames, dt: sqrt(length)/60)
+            }
+            return report.metrics
+        }
+        let a = gait(1), b = gait(1.21)
+        for key in ["strideTime", "ankleDrift", "ankleLift", "stepAsymmetry", "hipRange", "speed"] {
+            let name = "gait.measured." + key
+            let first = try #require(a[name]), larger = try #require(b[name])
+            #expect(abs(first-larger) < 1e-8)
+        }
+        #expect(a["gait.measured.leftStrides"] == 4)
+        #expect(a["gait.measured.rightStrides"] == 2)
+        #expect(abs((a["gait.measured.ankleLift"] ?? 0) - 0.12) < 1e-8)
+    }
+
+    @Test func aMissingStrideCannotBecomeAZeroError() {
+        var gait = ComparableGait(length: 1)
+        let frame = ComparableGait.Frame(pelvis: .zero, ankles: [.zero,.zero],
+                                         contacts: [false,false], hipFlexion: nil)
+        gait.append(Array(repeating: frame, count: 100), dt: 1.0/60)
+        #expect(gait.metrics["gait.measured.ankleDrift"] == nil)
+        #expect(gait.metrics["gait.measured.hipRange"] == nil)
+        #expect(gait.metrics["gait.measured.leftStrides"] == 0)
+    }
+}

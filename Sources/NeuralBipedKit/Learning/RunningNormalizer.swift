@@ -28,6 +28,13 @@ public struct RunningNormalizer: Codable, Sendable, Equatable {
 
     /// Adds `rows` samples stored row-major in `batch` (rows × dimension).
     public mutating func update(batch: UnsafeBufferPointer<Float>, rows: Int) {
+        update(batch: batch, rows: rows, includingMirror: nil)
+    }
+
+    /// The signed permutation swaps whole columns. Its means change sign and
+    /// its squared deviations are unchanged. Merge in the same order as two
+    /// explicit batches without transposing and rescanning every observation.
+    mutating func update(batch: UnsafeBufferPointer<Float>, rows: Int, includingMirror mirror: SignedPermutation?) {
         precondition(batch.count >= rows * dimension, "batch is smaller than rows × dimension")
         guard rows > 0 else { return }
         var batchMean = [Double](repeating: 0, count: dimension)
@@ -46,6 +53,18 @@ public struct RunningNormalizer: Codable, Sendable, Equatable {
             }
         }
         combine(count: n, mean: batchMean, sumOfSquares: batchSquares)
+        if let mirror {
+            precondition(mirror.count == dimension)
+            let total = count + n
+            for i in 0..<dimension {
+                let j = mirror.indices[i]
+                let reflected = batchMean[j] * Double(mirror.signs[i])
+                let delta = reflected - mean[i]
+                mean[i] += delta * n / total
+                sumOfSquares[i] += batchSquares[j] + delta * delta * count * n / total
+            }
+            count = total
+        }
     }
 
     /// Adds `rows` samples from an array (rows × dimension).

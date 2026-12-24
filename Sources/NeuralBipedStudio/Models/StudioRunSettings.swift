@@ -20,12 +20,19 @@ struct StudioRunSettings: Codable, Sendable, Equatable {
             }
         }
         enum Terrain: String, Codable, Sendable, CaseIterable, Identifiable {
-            case flat, rough
+            case flat, rough, uneven, rampUp, rampDown, stairsUp, stairsDown, mixed
+            var requiresSensor: Bool { self != .flat && self != .rough }
             var id: Self { self }
             var title: String {
                 switch self {
                 case .flat: String(localized: "Flat")
                 case .rough: String(localized: "Rough")
+                case .uneven: String(localized: "Uneven crossing")
+                case .rampUp: String(localized: "Uphill")
+                case .rampDown: String(localized: "Downhill")
+                case .stairsUp: String(localized: "Stairs up")
+                case .stairsDown: String(localized: "Stairs down")
+                case .mixed: String(localized: "All surfaces")
                 }
             }
         }
@@ -35,6 +42,9 @@ struct StudioRunSettings: Codable, Sendable, Equatable {
         /// Radians per second (velocity tracking only).
         var maxTurnRate: Double = 0.5
         var terrain: Terrain = .flat
+        var senseTerrain: Bool?
+        var layoutSeed: UInt64?
+        var usesSensor: Bool { terrain.requiresSensor || senseTerrain == true }
         /// Height-field amplitude in metres (rough terrain only).
         var terrainRoughness: Double = 0.03
         /// Seconds per episode before it is truncated.

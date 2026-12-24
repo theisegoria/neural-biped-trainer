@@ -87,6 +87,7 @@ public struct GaitFrame: Sendable, Equatable {
     public var torques: [Double]
     /// Shoulder and hip flexion, when the character has arm and leg groups.
     public var limbs: GaitLimbAngles?
+    public var pelvis: SIMD3<Double>?
 
     public init(time: Double, feet: [GaitFootSample], centerOfMass: SIMD3<Double>, heading: SIMD2<Double> = SIMD2(1, 0),
                 headVelocity: SIMD3<Double> = .zero, trunkPitch: Double = 0, trunkRoll: Double = 0,

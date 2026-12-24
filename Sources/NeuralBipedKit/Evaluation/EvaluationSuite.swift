@@ -41,6 +41,7 @@ public struct EvaluationSuite: Codable, Sendable, Equatable {
         for s in scenarios {
             guard stages.contains(s.stage) else { throw fail("scenario \(s.name) names unknown stage '\(s.stage)'.") }
             guard s.durationSeconds > 0, s.durationSeconds.isFinite else { throw fail("scenario \(s.name) needs a positive duration.") }
+            try s.course?.checkGeometry()
             guard s.episodes >= 1 else { throw fail("scenario \(s.name) needs at least one episode.") }
             guard let first = s.commands.first, first.startSeconds <= 0 else {
                 throw fail("scenario \(s.name) needs a command schedule starting at 0 s.")
@@ -92,6 +93,8 @@ public struct EvaluationScenario: Codable, Sendable, Equatable {
     public var seed: UInt64
     public var commands: [CommandSegment]
     public var overrides: EnvironmentOverrides
+    /// Explicit world for this scenario. Never select a course by reading the current training stage.
+    public var course: BipedEnvironmentConfiguration.Terrain?
     /// Graded pushes: each level runs `episodes` episodes with pushes of that size; levels run in order until one is
     /// not survived. The scenario reports the largest survived.
     public var pushLevels: [PushLevel]?

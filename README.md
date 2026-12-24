@@ -6,6 +6,8 @@ exported to Core ML and ONNX for use in a game or other host.
 
 The app and trainer are written in Swift. MuJoCo’s C library is the only third-party runtime dependency.
 
+See [Preview a body, choose terrain and check an exported policy](docs/TERRAIN.md) for the setup preview, sensor contract and reproducible checks.
+
 > **Development prerelease.** Train, Resume, Evaluate and Export have been exercised from the macOS app with a native checkpoint. The [seed-0 baseline](docs/BASELINE.md) records the measured walking and turning results. See [release notes](CHANGELOG.md) and the [roadmap](docs/ROADMAP.md).
 
 ## Requirements

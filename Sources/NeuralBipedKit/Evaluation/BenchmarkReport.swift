@@ -77,6 +77,10 @@ public struct InferenceMeasurement: Codable, Sendable, Equatable {
     public var secondsPerBatch: Double?
     /// Seconds to make new weights usable: `load` for the CPU; write, compile and load the package for Core ML.
     public var rebuildSeconds: Double?
+    /// Counts by preferred device and operator from MLComputePlan. May
+    /// differ from actual runtime dispatch under load.
+    public var plannedOperations: [String: Int]?
+    public var maxActionError: Double?
     public var note: String?
 }
 

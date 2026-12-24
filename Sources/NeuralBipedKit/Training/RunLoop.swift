@@ -278,14 +278,23 @@ final class RunLoop {
         let update = progress.updatesPerformed
         let counters = environment.takeCounters()
         lastSamplesPerSecond = report.samplesPerSecond
-        try metrics.append(MetricsRecord(
+        var metricsRow = MetricsRecord(
             updateIndex: update, totalSteps: totalSamples, wallTimeSeconds: elapsed,
             meanReturn: Double(report.meanEpisodeReturn ?? .nan), meanEpisodeLength: Double(report.meanEpisodeLength ?? .nan),
             policyLoss: Double(report.policyLoss), valueLoss: Double(report.valueLoss),
             approximateKL: Double(report.approximateKL), clipFraction: Double(report.clipFraction),
             entropy: Double(report.entropy), learningRate: Double(report.learningRate),
             gradientNorm: Double(report.gradientNorm), rewardTerms: counters.rewardTermMeans,
-            collectSamplesPerSecond: report.collectionSamplesPerSecond, updateSamplesPerSecond: report.updateSamplesPerSecond))
+            collectSamplesPerSecond: report.collectionSamplesPerSecond, updateSamplesPerSecond: report.updateSamplesPerSecond)
+        metricsRow.work = .init(collectionSeconds: report.collectionSeconds, updateSeconds: report.updateSeconds,
+                            assistStrength: Double(assist), saturationFraction: Double(counters.saturationFraction),
+                            minibatches: report.minibatches, nonFiniteMinibatches: report.nonFiniteMinibatches,
+                            epochsCompleted: report.epochsCompleted, completedEpisodes: report.completedEpisodes,
+                            earlyStopped: report.earlyStopped, stage: curriculum.stage.name,
+                            maximumKL: Double(report.maximumKL), maximumGradientNorm: Double(report.maximumGradientNorm),
+                            minimumLogStd: Double(report.minimumLogStd), meanLogStd: Double(report.meanLogStd),
+                            maximumLogStd: Double(report.maximumLogStd), explainedVariance: Double(report.explainedVariance))
+        try metrics.append(metricsRow)
         if let value = report.meanEpisodeReturn, value.isFinite {
             progress.recentReturns.append(Double(value))
             if progress.recentReturns.count > 5 { progress.recentReturns.removeFirst() }
@@ -689,9 +698,12 @@ final class RunLoop {
         var contacts: [Float] = []
         for c in frame.contactPoints.prefix(FrameLimits.maxContacts) { contacts += [c.x, c.y, c.z, 0] }
         let terms = (environment.base as? any RewardTermReporting)?.rewardTerms(environment: index).map(Float.init) ?? []
-        let packet = FramePacket(step: frameStep, time: frame.time, centerOfMass: frame.centerOfMass, bodyPositions: positions,
+        var packet = FramePacket(step: frameStep, time: frame.time, centerOfMass: frame.centerOfMass, bodyPositions: positions,
                                  bodyOrientations: orientations, contacts: contacts,
                                  command: [frame.command.x, frame.command.y, frame.command.z], rewardTerms: terms)
+        if configuration.environment.trainingCourseSeed != nil {
+            packet.liveCourseSlot = index % BipedEnvironmentConfiguration.Terrain.trainingOrder.count
+        }
         do { try viewer.publish(packet) } catch {
             log.write("Could not send a viewer frame: \(error)")
         }

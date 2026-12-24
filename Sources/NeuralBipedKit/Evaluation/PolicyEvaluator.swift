@@ -20,7 +20,11 @@ public struct PolicyEvaluator: PolicyEvaluating {
         /// `RunLayout.recording`).
         public var recordingURL: URL?
 
-        public init(threadCount: Int = 2, recordingURL: URL? = nil) {
+        public var recordingEpisode: Int
+        var evidence: RecordingIndex.Evidence?
+
+        public init(threadCount: Int = 2, recordingURL: URL? = nil, recordingEpisode: Int = 0) {
+            self.recordingEpisode = recordingEpisode
             self.threadCount = threadCount
             self.recordingURL = recordingURL
         }
@@ -63,13 +67,13 @@ public struct PolicyEvaluator: PolicyEvaluating {
         let clock = ContinuousClock(), started = clock.now
         let scenarios = try suite.scenarios(forStage: stage)
         let runner = ScenarioRunner(character: character, threadCount: max(1, options.threadCount))
-        let recorder = options.recordingURL.map(EvaluationRecorder.init(url:))
+        let recorder = options.recordingURL.map { EvaluationRecorder(url: $0, episode: options.recordingEpisode) }
         var results: [EvaluationReport.ScenarioResult] = []
         var details: [EvaluationRun.ScenarioDetail] = []
         var assessments: [NaturalnessAssessment] = []
         for scenario in scenarios {
             let criteria = suite.naturalness.flatMap { $0.applies(to: scenario.name) ? $0 : nil }
-            let gait = criteria?.analysis ?? (suite.name == EvaluationSuite.signedTurnsName ? GaitAnalysisOptions() : nil)
+            let gait = criteria?.analysis ?? (suite.name == EvaluationSuite.signedTurnsName || scenario.course != nil ? GaitAnalysisOptions() : nil)
             var measured = try runner.run(scenario, policy: policy, recorder: recorder, gait: gait)
             let assessment = criteria?.assess(scenario: scenario.name, metrics: measured.metrics)
             if let assessment {
@@ -96,10 +100,11 @@ public struct PolicyEvaluator: PolicyEvaluating {
             results.append(.init(name: scenario.name, passed: passed, metrics: measured.metrics, note: note))
             details.append(.init(name: scenario.name, stage: scenario.stage, kind: scenario.kind,
                                  durationSeconds: scenario.durationSeconds, episodes: scenario.episodes,
-                                 thresholds: scenario.thresholds, failedThresholds: failed.map(\.description)))
+                                 thresholds: scenario.thresholds, failedThresholds: failed.map(\.description),
+                                 evaluationSeed: scenario.seed, course: scenario.course))
         }
-        let recording = try recorder?.finish()
         let report = EvaluationReport(suite: suite.name, scenarios: results)
+        let recording = try recorder?.finish(evidence: options.evidence, report: report)
         let score = results.isEmpty ? 0 : results.map { $0.metrics[EvaluationMetric.score.rawValue] ?? 0 }.reduce(0, +)
             / Double(results.count)
         return EvaluationRun(report: report, stage: stage, characterName: character.name, score: score,
@@ -129,6 +134,8 @@ public struct EvaluationRun: Codable, Sendable, Equatable {
         public var episodes: Int
         public var thresholds: [MetricThreshold]
         public var failedThresholds: [String]
+        public var evaluationSeed: UInt64?
+        public var course: BipedEnvironmentConfiguration.Terrain?
     }
 
     public var report: EvaluationReport

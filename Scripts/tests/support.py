@@ -43,6 +43,8 @@ if arguments[0] == "train":
     run = Path(option("--run"))
     run.mkdir(parents=True)
     config = json.loads(Path(option("--config")).read_text())
+    if "--reference" in arguments:
+        config["environment"]["referenceStride"] = {{"samples": [1]}}
     config["environment"].pop(os.environ.get("FAKE_DROP_KEY", "-"), None)
     (run / "run.json").write_text(json.dumps(config))
     (run / "status.json").write_text(json.dumps({{"elapsedSeconds": 10.0, "totalSteps": 24576, "updateIndex": 100,
@@ -56,16 +58,21 @@ if arguments[0] == "train":
 
 if arguments[0] == "evaluate":
     good = os.environ.get("FAKE_PASS", "0") == "1"
-    names = ["stand", "walk-forward-slow", "walk-forward-fast", "turn-left", "turn-right"] + [f"extra-{{i}}" for i in range(11)]
+    names = ["turn-left", "turn-right"] if option("--suite") == "signed-turns" else [
+        "stand", "walk-forward-slow", "walk-forward-fast", "walk-backward", "sidestep", "turn",
+        "command-changes", "push", "low-friction", "high-friction", "added-mass", "observation-noise",
+        "action-delay-1", "action-delay-2", "weak-actuators", "strong-actuators"]
+    if os.environ.get("FAKE_DUPLICATE"):
+        names[-1] = names[0]
     scenarios = [{{"name": name, "passed": good or name == "stand",
                    "metrics": {{"meanSurvivalSeconds": 10.0, "meanForwardDisplacementMetres": 1.5 if good else 0.2,
-                               "meanHeadingChangeRadians": 0.5, "gait.strides": 4.0 if good else 0.0}}}} for name in names]
+                               "meanHeadingChangeRadians": -0.5 if name == "turn-right" and not os.environ.get("FAKE_WRONG_TURN") else 0.5, "gait.strides": 4.0 if good else 0.0}}}} for name in names]
     passed = all(s["passed"] for s in scenarios)
     Path(option("--out")).write_text(json.dumps({{"schema": "neural-biped-evaluation/1", "suite": option("--suite"),
                                                  "scenarios": scenarios, "passed": passed}}))
     record = Path(option("--record"))
     record.write_bytes(b"frames")
-    record.with_suffix(".nbframes.index.json").write_text(json.dumps({{"segments": [{{"start": 0}}]}}))
+    record.with_suffix(".nbframes.index.json").write_text(json.dumps({{"segments": [{{"scenario": name, "packetCount": 1}} for name in names]}}))
     sys.exit(0 if passed else 1)
 sys.exit(64)
 '''

@@ -110,12 +110,12 @@ func trainCommand(arguments: [String]) throws -> Int32 {
         if !evaluate { configuration.evaluation.enabled = false }
     }
     if let reference {
-        guard !resume, !draft, case .builtIn(let name, _) = configuration.character, name == "humanoid" else {
+        guard !resume, !draft, case .builtIn(let name, _) = configuration.character, ReferencePlayback.supports(name) else {
             throw BipedError("--reference is available only for a new bundled humanoid run.")
         }
         configuration.environment.referenceStride = try ReferenceStride(from: URL(fileURLWithPath:reference))
         if let start = configuration.environment.referenceInitialisation, start.needsFrames {
-            configuration.environment.referenceInitialisation = try start.filled(from: URL(fileURLWithPath:reference))
+            configuration.environment.referenceInitialisation = try start.filled(from: URL(fileURLWithPath:reference), character: name)
         }
     }
     // Built before anything is written, so an unknown suite or an unjudgeable curriculum stage stops here.

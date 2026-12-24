@@ -88,6 +88,43 @@ import Testing
         #expect(throws: BipedError.self) { try invalid.check(against: policy) }
     }
 
+    @Test(arguments: CharacterRegistry.nativeNames)
+    func portableUnclockedBundleHonoursIdentity(_ name: String) throws {
+        let root = try EvaluationTesting.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        var config = try RunConfiguration.defaults(character: .builtIn(name: name, options: [:]))
+        config.environment.actionScale = 0.193
+        config.environment.assistStrength = 0.3
+        let body = try EvaluationCharacters.resolve(name, environment: config.environment)
+        let (manifest, policy) = try makeManifest(for: body)
+        let url = root.appendingPathComponent("Copied")
+        try PolicyBundle.write(policy, manifest: manifest, to: url)
+        let unrelated = try RunConfiguration.defaults(character: .builtIn(name: "humanoid-minimal", options: [:]))
+        try unrelated.write(to: RunLayout.url(RunLayout.configuration, in: root))
+        for file in [url, url.appendingPathComponent(PolicyBundle.archiveName)] {
+            let actual = try CommandHelpers.policyContext(arguments(file))
+            #expect(actual.run == nil)
+            #expect(actual.character.description == body.description)
+            #expect(actual.character.simulation == body.simulation)
+            #expect(actual.character.environment.actionScale == 0.193)
+            #expect(actual.character.environment.assistStrength == 0)
+            let wrong = name == "humanoid" ? "humanoid-heavy" : "humanoid"
+            #expect(throws: BipedError.self) { try CommandHelpers.policyContext(arguments(file, ["--character", wrong])) }
+        }
+        var changed = manifest
+        changed.actionNames.swapAt(0, 1)
+        let reordered = root.appendingPathComponent("Reordered")
+        try PolicyBundle.write(policy, manifest: changed, to: reordered)
+        #expect(throws: BipedError.self) { try CommandHelpers.policyContext(arguments(reordered)) }
+        changed = manifest
+        changed.evaluation = nil
+        let legacy = root.appendingPathComponent("Legacy")
+        try PolicyBundle.write(policy, manifest: changed, to: legacy)
+        let recovered = try CommandHelpers.policyContext(arguments(legacy))
+        #expect(recovered.run == nil)
+        #expect(recovered.character.description == body.description)
+    }
+
     @Test func clocklessExportsKeepTheOriginalSchemaAndDefaults() throws {
         let (manifest, policy) = try makeManifest(for: StableBox.character())
         let bytes = try FormatsJSON.compactEncoder().encode(manifest)
@@ -95,5 +132,61 @@ import Testing
         let legacy = try FormatsJSON.decoder().decode(PolicyManifest.self, from: bytes)
         #expect(legacy == manifest)
         try legacy.check(against: policy)
+    }
+}
+
+extension GaitClockExportTests {
+    @Test func fingeredFloat16RetainsWideSensorInputs() async throws {
+        let name = "humanoid-fingered"
+        let setup = try RunConfiguration.defaults(character: .builtIn(name: name, options: [:]),
+                                                  gaitClock: .init(), terrainSensing: .init())
+        let policy = FormatsTestSupport.policy(observations: setup.ppo.network.observationCount,
+                                               hidden: [64,64], actions: setup.ppo.network.actionCount,
+                                               activation: .elu, seed: 888)
+        let character = try EvaluationCharacters.resolve(name, environment: setup.environment)
+        let loaded = LoadedPolicy(policy: policy, source: .checkpoint, url: URL(filePath: "fixture.nbcheckpoint"),
+                                  prefix: "policy", manifest: nil)
+        let manifest = try NeuralBipedCommands.manifest(for: loaded, character: character, precision: .float16,
+                                                        batch: .enumerated([1,8]))
+        let folder = try EvaluationTesting.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let bundle = try PolicyBundle.write(policy, manifest: manifest, to: folder.appendingPathComponent("half"))
+        let measured = try await bundle.validate(computeUnits: .cpuOnly)
+        print("Fingered half-precision maximum error \(measured.coreMLMaxAbsoluteError)")
+        #expect(measured.passed && measured.tolerance == 0.02)
+    }
+
+    /// Seeded, untrained weights exercise the full sensor input, unlike a constant
+    /// policy. The optional destination is for external runtime parity checks.
+    @Test(arguments: CharacterRegistry.nativeNames)
+    func sensorBundleInAStandaloneFolder(_ name: String) throws {
+        let source = CharacterSource.builtIn(name: name, options: [:])
+        var config = try RunConfiguration.defaults(character: source, gaitClock: .init(), terrainSensing: .init())
+        config.environment.trainingCourseSeed = 42
+        let character = try EvaluationCharacter(source.load(relativeTo: nil), simulation: config.simulation,
+                                                environment: config.environment)
+        let policy = FormatsTestSupport.policy(observations: config.ppo.network.observationCount, hidden: [64,64],
+                                               actions: config.ppo.network.actionCount, activation: .elu, seed: 888)
+        let loaded = LoadedPolicy(policy: policy, source: .checkpoint, url: URL(filePath: "untrained.nbcheckpoint"),
+                                  prefix: "sensor-fixture", manifest: nil)
+        var manifest = try NeuralBipedCommands.manifest(for: loaded, character: character,
+                                                        precision: .float32, batch: .fixed(1))
+        manifest.provenance["fixture"] = "Random weights, seed 888. Input/output verification only."
+        let temp = try EvaluationTesting.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let target = ProcessInfo.processInfo.environment["NBS_SENSOR_FIXTURES"].map { URL(fileURLWithPath: $0) } ?? temp
+        let bundle = target.appendingPathComponent(name)
+        try PolicyBundle.write(policy, manifest: manifest, to: bundle)
+        let actual = try CommandHelpers.policyContext(arguments(bundle.appendingPathComponent(PolicyBundle.archiveName)))
+        #expect(actual.run == nil)
+        #expect(actual.character.description == character.description)
+        #expect(actual.character.environment.trainingCourseSeed == nil)
+        #expect(actual.character.environment.terrainSensing?.version == 1)
+        #expect(manifest.observationLayout.last?.name == "terrainHeights")
+        #expect(manifest.observationLayout.last?.count == 35)
+        let layout = try #require((101...200).first {
+            BipedEnvironmentConfiguration.Terrain.course(.stairsUp, seed: UInt64($0)).entryX == 0.8
+        })
+        try String(layout).write(to: target.appendingPathComponent(name + ".layout"), atomically: true, encoding: .utf8)
     }
 }

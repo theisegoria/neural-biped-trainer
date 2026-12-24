@@ -9,6 +9,8 @@ import argparse
 import copy
 import datetime
 import hashlib
+import fcntl
+import time
 import json
 import os
 import re
@@ -24,6 +26,7 @@ REFERENCE_ARMS = ('imitation', 'rsi')
 # The arm whose configuration an arm must differ from; every other arm is compared with the control.
 COMPARED_WITH = {'rsi': 'imitation'}
 SEEDS = (0, 1)
+BODIES = ("humanoid", "humanoid-realistic", "humanoid-minimal", "humanoid-heavy", "humanoid-fingered")
 # `neural-biped train` exit statuses (Sources/neural-biped/TrainCommand.swift, trainCommand): 0 passed, finished or
 # stopped by a signal; 1 failed (or any thrown error); 2 stopped by the supervisor; 3 dry run failed; 130 second signal.
 REVIEWED_EXIT_STATUSES = (0, 1, 2)
@@ -82,7 +85,11 @@ def configuration(base, arm, seed):
     result = copy.deepcopy(base)
     result["seed"] = seed
     result["environmentCount"] = 1024
-    result["budget"]["maximumMinutes"] = 30
+    result["threadCount"] = 6
+    result["budget"].update(maximumMinutes=30, stopOnPass=False)
+    result.setdefault("checkpoints", {}).pop("recoverVerifiedPromotions", None)
+    for stage in result["curriculum"]:
+        stage.get("demotion", {}).pop("restoreStageBest", None)
     environment = result["environment"]
     if result.get("evaluation", {}).get("enabled") is False or environment.get("referenceStride"):
         raise ValueError("Use an evaluated baseline without an imitation objective.")
@@ -237,6 +244,9 @@ def summarise(result):
                 heading=[turns[key]["metrics"]["meanHeadingChangeRadians"] for key in ("turn-left","turn-right")],
                 flatPass=all(locomotion[k]["passed"] for k in ("stand",*walks))
                          and all(turns[k]["passed"] for k in ("turn-left","turn-right"))
+                         and all(locomotion[k]["metrics"]["meanForwardDisplacementMetres"] > 0 for k in walks)
+                         and turns["turn-left"]["metrics"]["meanHeadingChangeRadians"] > 0
+                         and turns["turn-right"]["metrics"]["meanHeadingChangeRadians"] < 0
                          and all(natural[k]["metrics"]["gait.strides"] > 0 for k in walks))
 
 
@@ -276,6 +286,35 @@ def train(command, log_path, seed):
             raise SystemExit(f"Stopped during seed {seed} (train exit status {status}). See {log_path}.")
 
 
+def train_with_budget(args, command, log_path, seed):
+    """Charge wall time including failures and final updates. An interrupted ledger fails closed."""
+    with args.campaign.open("a+") as ledger:
+        fcntl.flock(ledger.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        ledger.seek(0)
+        events = [json.loads(line) for line in ledger]
+        if len(events) % 2 or any(
+                a["job"] != b["job"] or not 0 <= b["seconds"] < float("inf")
+                for a, b in zip(events[::2], events[1::2])):
+            raise SystemExit("Unreconciled training in campaign ledger. Check the last run before continuing.")
+        spent = sum(row["seconds"] for row in events[1::2])
+        limit = (24 if args.qualification else 9) * 3600
+        if spent + 1800 > limit:
+            raise SystemExit(f"Training budget reached. Charged {spent:.1f} seconds of {limit}.")
+        def append(**fields):
+            ledger.write(json.dumps(dict(job=str(log_path.resolve()), at=now(), **fields)) + "\n")
+            ledger.flush()
+            os.fsync(ledger.fileno())
+        append(seed=seed, arm=args.arm)
+        start = time.monotonic()
+        try:
+            result = train(command, log_path, seed)
+        except SystemExit:
+            append(seconds=time.monotonic() - start, stopped=True)
+            raise
+        append(seconds=time.monotonic() - start, status=result)
+        return result
+
+
 def run_seed(args, helper, seed, cfg, comparison, path):
     output = args.output
     run, review = output / f"seed-{seed}", output / f"review-{seed}"
@@ -293,12 +332,15 @@ def run_seed(args, helper, seed, cfg, comparison, path):
     command = [str(helper), "train", "--config", str(path), "--run", str(run), "--no-serve"]
     if args.reference:
         command += ["--reference", str(args.reference.resolve())]
-    status = train(command, log_path, seed)
+    if args.campaign:
+        status = train_with_budget(args, command, log_path, seed)
+    else:
+        status = train(command, log_path, seed)
     if status not in REVIEWED_EXIT_STATUSES:
         meaning = {3: "the dry run failed", 130: "a second signal stopped it"}.get(status, "an unexpected status")
         raise SystemExit(f"Stopped: train for seed {seed} exited with status {status} ({meaning}). See {log_path}.")
 
-    summary = {"seed": seed, "arm": args.arm, "trainExitStatus": status,
+    summary = {"seed": seed, "body": cfg["character"]["builtIn"]["name"], "arm": args.arm, "trainExitStatus": status,
                "seconds": None, "samplesPerSecond": None, "samples": None, "updates": None}
     if (run / "status.json").is_file():
         state = read(run / "status.json")
@@ -306,9 +348,15 @@ def run_seed(args, helper, seed, cfg, comparison, path):
         seconds, samples = state.get("elapsedSeconds"), state.get("totalSteps")
         summary.update(seconds=seconds, samples=samples, updates=state.get("updateIndex"),
                        samplesPerSecond=samples / seconds if samples is not None and seconds else None,
-                       runState=state.get("state"), finalStage=state.get("curriculumStage"))
+                       runState=state.get("state"), finalStage=state.get("curriculumStage"),
+                       stopReason=state.get("message"), progress=state.get("progress"))
+    review_command = [sys.executable, str(REVIEW_SCRIPT), str(helper), str(run), str(review)]
+    if args.evaluation_seed is not None:
+        review_command += ["--evaluation-seed", str(args.evaluation_seed)]
+    if args.layout_seed is not None:
+        review_command += ["--layout-seed", str(args.layout_seed)]
     with review_log.open("x") as log:
-        reviewed = subprocess.run([sys.executable, str(REVIEW_SCRIPT), str(helper), str(run), str(review)],
+        reviewed = subprocess.run(review_command,
                                   stdout=log, stderr=subprocess.STDOUT, check=False)
     if reviewed.returncode != 0:
         summary["reviewError"] = (f"{last_line(review_log) or 'no output'} (review-checkpoints.py exit status "
@@ -319,11 +367,29 @@ def run_seed(args, helper, seed, cfg, comparison, path):
         except (KeyError, IndexError, TypeError, ValueError) as error:
             summary["reviewError"] = f"{type(error).__name__}: {error}"
     if (run / "run.json").is_file():
-        missing = unapplied_settings(cfg, comparison, read(run / "run.json"))
+        effective = read(run / "run.json")
+        missing = unapplied_settings(cfg, comparison, effective)
+        changed = differing_paths(cfg, effective)
+        if args.reference and effective["environment"].get("referenceStride"):
+            changed = [key for key in changed if key != "environment.referenceStride"]
+        elif args.reference:
+            missing.append("environment.referenceStride")
+        if args.arm == "rsi" and args.reference:
+            start = effective["environment"].get("referenceInitialisation")
+            if start and start.get("joints") and start.get("frames"):
+                changed = [key for key in changed if key not in ("environment.referenceInitialisation.joints",
+                                                                  "environment.referenceInitialisation.frames")]
+            elif start:
+                missing.append("environment.referenceInitialisation.frames")
+        if changed:
+            summary["changedSettings"] = changed
+        provenance["effectiveSHA256"] = sha256(run / "run.json")
         if missing:
             summary["unappliedSettings"] = missing
             print(f"Warning: the helper's run.json for seed {seed} lacks {', '.join(missing)}; "
                   "the helper may predate these settings.", file=sys.stderr, flush=True)
+    else:
+        summary["unappliedSettings"] = ["run.json"]
     provenance.update(endedAt=now(), freeBytesAfter=shutil.disk_usage(output).free)
     summary["provenance"] = provenance
     (output / f"summary-{seed}.json").write_text(render(summary))
@@ -356,6 +422,12 @@ def main(argv=None):
     parser.add_argument("baseline",type=Path,help="Native humanoid control run.json")
     parser.add_argument("output",type=Path,help="New folder for this pair (or an existing one with --resume-pair)")
     parser.add_argument("--arm",choices=ARMS,required=True)
+    parser.add_argument("--seeds", nargs="+", type=int, default=SEEDS, help="Distinct training seeds")
+    parser.add_argument("--body", choices=BODIES, help="Require this body's native baseline")
+    parser.add_argument("--campaign", type=Path, help="Shared, append-only 24 h training ledger")
+    parser.add_argument("--evaluation-seed", type=int, help="Independent assessment resets, shared across paired arms")
+    parser.add_argument("--layout-seed", type=int, help="Independent assessment layout, shared across paired arms")
+    parser.add_argument("--qualification", action="store_true", help="Allow use of the reserved 15 hours")
     parser.add_argument("--reference",type=Path,help="Reference motion; required for the imitation and rsi arms")
     parser.add_argument("--helper",type=Path,default=Path(".build/release/neural-biped"))
     parser.add_argument("--run",action="store_true",help="Train and evaluate. Otherwise only prepare the two configurations.")
@@ -376,12 +448,28 @@ def main(argv=None):
         parser.error("--discard-incomplete only applies with --resume-pair.")
     helper = args.helper.resolve()
     base = read(args.baseline)
-    if base["character"].get("builtIn",{}).get("name") != "humanoid":
-        parser.error("Choose the bundled humanoid for this comparison.")
+    body = base["character"].get("builtIn",{}).get("name")
+    if body not in BODIES or args.body and body != args.body:
+        parser.error("Use a native baseline for the specified built-in body.")
+    if len(set(args.seeds)) != len(args.seeds) or not all(0 <= s < 2**64 for s in args.seeds):
+        parser.error("Seeds must be distinct unsigned 64-bit integers.")
+    independent = [v for v in (args.evaluation_seed, args.layout_seed) if v is not None]
+    if (any(not 0 <= v < 2**64 or v in args.seeds for v in independent)
+            or len(independent) != len(set(independent))):
+        parser.error("Choose independent training, evaluation and layout seeds.")
+    if args.layout_seed is not None:
+        env = base["environment"]
+        if not env.get("terrainSensing") or args.layout_seed in (env.get("trainingCourseSeed"),
+                                                                 (env.get("terrain") or {}).get("seed")):
+            parser.error("Choose a held-out course layout for a policy with terrain sensors.")
+    if args.qualification and (not args.campaign or len(independent) != 2):
+        parser.error("Qualification requires the campaign ledger and both held-out seeds.")
+    if args.campaign and args.allow_busy:
+        parser.error("A campaign requires the idle GPU check.")
     compared = COMPARED_WITH.get(args.arm, "control")
     try:
-        configs = {seed: configuration(base, args.arm, seed) for seed in SEEDS}
-        comparisons = {seed: configuration(base, compared, seed) for seed in SEEDS}
+        configs = {seed: configuration(base, args.arm, seed) for seed in args.seeds}
+        comparisons = {seed: configuration(base, compared, seed) for seed in args.seeds}
     except ValueError as error:
         parser.error(str(error))
     texts = {seed: render(cfg) for seed, cfg in configs.items()}

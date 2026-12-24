@@ -82,6 +82,17 @@ import Testing
         let index = try FormatsJSON.read(RecordingIndex.self, from: recordingURL.appendingPathExtension("index.json"))
         #expect(index.segments.map(\.scenario) == ["stand"])
         #expect(index.segments.first?.packetCount ?? 0 > 0)
+        let source = try #require(index.evidence)
+        #expect(source.role == "simulation" && source.engine == "native")
+        #expect(source.trainingSeed == configuration.seed)
+        // The fixture is a legacy tensor archive without a training checkpoint header.
+        #expect(try source.sourceSHA256 == RecordingIndex.digest(Data(contentsOf: f.checkpointURL)))
+        #expect(source.checkpointSHA256 == nil)
+        #expect(try source.recordingSHA256 == RecordingIndex.digest(Data(contentsOf: recordingURL)))
+        try index.validateSource(Data(contentsOf: recordingURL))
+        #expect(throws: BipedError.self) { try index.validateSource(Data([0, 1])) }
+        let report = RunLayout.url(RunLayout.evaluations, in: run).appendingPathComponent("latest.json")
+        #expect(try source.reportSHA256 == RecordingIndex.digest(Data(contentsOf: report)))
     }
 
     @Test func evaluatePassesStandAndWritesTheReport() throws {
@@ -223,13 +234,42 @@ import Testing
         #expect(exported.manifest.provenance["evaluationSuite"] == EvaluationSuite.locomotionName)
         let summary = try JSONDecoder().decode(ExportSummaryProbe.self, from: Data(kept.text.utf8))
         #expect(summary.allowedFailing && !summary.passed)
+        #expect(try exported.validationReport() == summary.validation)
+        #expect((summary.validation.routeSampleCount ?? 0) > 0)
         #expect(try PolicyBundle.read(from: bundle).policy == EvaluationTesting.constantPolicy(StableBox.character()))
     }
 
     struct ExportSummaryProbe: Decodable {
+        var validation: PolicyValidationReport
         var bundle: String
         var passed: Bool
         var allowedFailing: Bool
+    }
+
+    @Test func rejectsExcessiveRouteErrorEvenWhenSyntheticParityPasses() async throws {
+        let f = try Fixture()
+        defer { try? FileManager.default.removeItem(at: f.folder) }
+        let character = try StableBox.character()
+        let policy = try PolicyLoader.load(f.checkpointURL)
+        let manifest = try NeuralBipedCommands.manifest(for: policy, character: character, precision: .float32,
+                                                       batch: .fixed(1))
+        let bundle = try PolicyBundle.write(policy.policy, manifest: manifest, to: f.folder.appendingPathComponent("export"))
+        let (measured, _) = try await NeuralBipedCommands.validateExport(bundle, requireRoute: true) {
+            var suite = EvaluationSuite.locomotion(for: character, episodes: 1)
+            suite.scenarios = [suite.scenarios[0]]
+            let evaluator = try PolicyEvaluator(character: character, suite: suite)
+            let cpu = CPUEvaluationPolicy(policy.policy, capacity: 1)
+            let audit = try AuditedPolicy(cpu, reference: policy.policy)
+            let result = try evaluator.run(using: audit)
+            #expect(result.passed)
+            var vectors = audit.vectors
+            vectors.maxRouteError = 0.1
+            try CommandHelpers.writeJSON(vectors, to: bundle.url.appendingPathComponent(PolicyBundle.routeVectorsName))
+            return result
+        }
+        #expect(measured.coreMLMaxAbsoluteError < measured.tolerance)
+        #expect(measured.maxRouteError == 0.1 && !measured.passed)
+        #expect(try bundle.validationReport() == measured)
     }
 
     @Test func inspectDescribesEveryKindOfPath() throws {

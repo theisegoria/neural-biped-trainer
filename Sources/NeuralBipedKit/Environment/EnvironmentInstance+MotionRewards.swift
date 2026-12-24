@@ -66,6 +66,7 @@ extension EnvironmentInstance {
                 let planar = (velocity[3] * velocity[3] + velocity[4] * velocity[4]).squareRoot() / speedScale
                 let verticalSpeed = velocity[5]
                 let height = d.pointee.xpos[3 * foot + 2] - natural.footRestHeight[f]
+                    - groundHeight(x: d.pointee.xpos[3 * foot], y: d.pointee.xpos[3 * foot + 1])
                 let contact = footInContact[f]
                 if contact {
                     anyContact = true
@@ -148,11 +149,7 @@ extension EnvironmentInstance {
     func measureFootLoads() {
         for f in 0..<footCount { motion.footLoad[f] = 0 }
         for (index, contact) in data.contacts.enumerated() {
-            let (a, b) = (Int(contact.geom.0), Int(contact.geom.1))
-            guard a >= 0, b >= 0 else { continue }
-            var foot = -1
-            if topology.geomIsGround[a] { foot = topology.geomFoot[b] } else if topology.geomIsGround[b] { foot = topology.geomFoot[a] }
-            guard foot >= 0 else { continue }
+            guard let (foot, _) = supportingFoot(contact) else { continue }
             mj_contactForce(model.pointer, data.pointer, Int32(index), contactForce)
             motion.footLoad[foot] += abs(contactForce[0])
         }

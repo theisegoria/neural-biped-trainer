@@ -48,6 +48,9 @@ public enum CharacterRegistry {
     /// Every built-in name, in registry order.
     public static var names: [String] { builtIns.map(\.name) }
 
+    /// Physical humanoids supported by the motion importer. The legacy comparison model has a separate rig.
+    public static var nativeNames: [String] { names.filter { $0 != "reference-humanoid" } }
+
     /// The built-in character with this name, if there is one.
     public static func named(_ name: String) -> BuiltInCharacter? { builtIns.first { $0.name == name } }
 

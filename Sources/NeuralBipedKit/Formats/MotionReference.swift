@@ -1,3 +1,4 @@
+import CMuJoCo
 import Foundation
 import simd
 
@@ -45,7 +46,7 @@ struct MotionReference: Decodable {
         for row in poses { try check(row) }
     }
 
-    private static func rotation(_ row: [Float], _ j: Int) -> simd_quatd {
+    static func rotation(_ row: [Float], _ j: Int) -> simd_quatd {
         let i = 7*j+3
         return simd_quatd(ix:Double(row[i]), iy:Double(row[i+1]), iz:Double(row[i+2]), r:Double(row[i+3]))
     }
@@ -68,6 +69,9 @@ struct MotionReference: Decodable {
 
 /// Kinematic example for the bundled humanoid. A reference is never an evaluated policy.
 public enum ReferencePlayback {
+    public static var characters: [String] { CharacterRegistry.nativeNames }
+    public static func supports(_ name: String) -> Bool { characters.contains(name) }
+
     /// Measurements from the exported take. Never includes jumps between clips.
     public struct Summary: Sendable {
         public let fps: Int
@@ -105,13 +109,34 @@ public enum ReferencePlayback {
         }
     }
 
+    /// Export only the portable training objective. The source skeleton and
+    /// frames remain in the replay. The trainer never needs to reopen them.
+    public static func writeDraft(_ summary: Summary, folder: URL, character name: String) throws {
+        guard supports(name) else { throw BipedError("Unsupported reference target.") }
+        guard let stride = summary.stride else { throw BipedError(summary.strideIssue ?? "No complete stride.") }
+        var config = try RunConfiguration.defaults(character: .builtIn(name: name, options: [:]))
+        config.environment.referenceStride = stride
+        try config.validate(evaluatorAvailable: true)
+        let fm = FileManager.default
+        let stage = folder.deletingLastPathComponent().appendingPathComponent(".draft-\(UUID().uuidString)")
+        try fm.createDirectory(at: stage, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: stage) }
+        let url = RunLayout.url(RunLayout.configuration, in: stage)
+        try config.write(to: url)
+        let reopened = try RunConfiguration.read(from: url)
+        guard reopened.environment.referenceStride == stride else { throw BipedError("Incomplete training draft.") }
+        try reopened.validate(evaluatorAvailable: true)
+        try fm.moveItem(at: stage, to: folder)
+    }
+
     @discardableResult
-    public static func write(source: URL, folder: URL) throws -> Int {
+    public static func write(source: URL, folder: URL, character name: String = CharacterRegistry.defaultName) throws -> Int {
+        guard supports(name) else { throw BipedError("This character has no reference mapping.") }
         let fm = FileManager.default
         guard !fm.fileExists(atPath:folder.path) else { throw BipedError("Choose a new folder for the reference.") }
         let bytes = try Data(contentsOf:source,options:.mappedIfSafe)
         let ref = try MotionReference.read(bytes)
-        let character = try EvaluationCharacters.resolve("humanoid")
+        let character = try EvaluationCharacters.resolve(name)
         let model = try character.makeModel()
         let env = try BipedVectorEnvironment(model:model,roles:character.roles,environmentCount:1,threadCount:1)
         let instance = env.instance(0)
@@ -138,11 +163,16 @@ public enum ReferencePlayback {
             }
             start = end
         }
-        let config = try RunConfiguration.defaults(character:.builtIn(name:"humanoid",options:[:]))
+        let config = try RunConfiguration.defaults(character:.builtIn(name:name,options:[:]))
         try fm.createDirectory(at:folder,withIntermediateDirectories:false)
+        var complete = false
+        defer { if !complete { try? fm.removeItem(at: folder) } }
         try bytes.write(to:folder.appendingPathComponent("reference.nbref"),options:.withoutOverwriting)
-        _ = try recorder.finish()
+        _ = try recorder.finish(evidence: .init(role: "reference", engine: "kinematic", body: name,
+                                                characterSHA256: NeuralBipedCommands.characterHash(character.description),
+                                                sourceSHA256: RecordingIndex.digest(bytes)))
         try config.write(to:RunLayout.url(RunLayout.configuration,in:folder))
+        complete = true
         return ref.poses.count
     }
 }
@@ -156,6 +186,7 @@ struct ReferencePoseMapping {
     let positionAddresses: [Int]
     let velocityAddresses: [Int]
     private let axes: [SIMD3<Double>]
+    private let combined: [[Int]]
     private let lower: [Double], upper: [Double]
 
     init(model: MuJoCoModel, chains: [String: [Int]]) throws {
@@ -169,13 +200,23 @@ struct ReferencePoseMapping {
                 }
             }
         }
-        for (role,prefixes) in [("spine",["lumbar","thoracic"]), ("neck",["neck"])] {
-            for (source,prefix) in zip(chains[role] ?? [],prefixes) {
+        // Preserve the net rotation through every source vertebra. Minimal has one spine joint group.
+        let spine = model.id(of: .joint, named: "spine_flexion") == nil ? ["lumbar","thoracic"] : ["spine"]
+        var groups = [[Int]]()
+        for (role,prefixes) in [("spine",spine), ("neck",["neck"])] {
+            let chain = chains[role] ?? []
+            for (index,prefix) in prefixes.enumerated() where index < chain.count {
+                let source = chain[index]
+                if index == prefixes.count - 1 && index + 1 < chain.count {
+                    groups.append(Array(chain[index...]))
+                }
                 for suffix in ["_flexion","_lateral_bend","_rotation"] {
                     bindings.append((try model.requireID(of:.joint,named:prefix+suffix),source))
                 }
             }
         }
+        try checkReferenceHinges(bindings.map(\.joint), model: model)
+        self.combined = groups
         self.bindings = bindings
         positionAddresses = bindings.map { Int(m.jnt_qposadr[$0.joint]) }
         velocityAddresses = bindings.map { Int(m.jnt_dofadr[$0.joint]) }
@@ -187,6 +228,9 @@ struct ReferencePoseMapping {
     /// Joint angles for one pose (`MotionReference.rotations`), in `bindings` order.
     func angles(_ rotations: [simd_quatd]) -> [Double] {
         var remaining = rotations, result = [Double]()
+        for group in combined {
+            for j in group.dropFirst() { remaining[group[0]] = remaining[group[0]] * rotations[j] }
+        }
         result.reserveCapacity(bindings.count)
         for (k,(_,source)) in bindings.enumerated() {
             let axis = axes[k], r = remaining[source]
@@ -208,6 +252,7 @@ public struct ReferenceStride: Codable, Sendable, Equatable {
         let speeds: SIMD4<Double>
     }
     let samples: [Sample]
+    fileprivate init(samples: [Sample]) { self.samples = samples }
 
     public init(from source: URL) throws {
         let ref = try MotionReference.read(Data(contentsOf:source,options:.mappedIfSafe))
@@ -276,20 +321,40 @@ public struct ReferenceStride: Codable, Sendable, Equatable {
     }
 }
 
+/// Free roots and ball joints do not have a one-to-one position and velocity address.
+func checkReferenceHinges(_ ids: [Int], model: MuJoCoModel) throws {
+    let m = model.pointer.pointee
+    guard Set(ids).count == ids.count, ids.allSatisfy({ j in
+        m.jnt_type[j] == Int32(mjJNT_HINGE.rawValue) && m.jnt_limited[j]
+            && m.jnt_range[2*j].isFinite && m.jnt_range[2*j+1].isFinite && m.jnt_range[2*j] < m.jnt_range[2*j+1]
+    }) else { throw BipedError("Motion targets require distinct, limited hinge joints.") }
+}
+
 struct StrideTracking: Sendable {
     let stride: ReferenceStride
     let positions, velocities: SIMD4<Int>
 
     init(stride: ReferenceStride, model: MuJoCoModel) throws {
         try stride.validate()
-        self.stride = stride
+        var mapped = stride.samples
         var p = SIMD4<Int>.zero, v = SIMD4<Int>.zero
         let m = model.pointer.pointee
         for (i,name) in ["left_hip_flexion","left_knee_flexion","right_hip_flexion","right_knee_flexion"].enumerated() {
             let joint = try model.requireID(of:.joint,named:name)
+            try checkReferenceHinges([joint], model: model)
+            let lo = m.jnt_range[2*joint], hi = m.jnt_range[2*joint+1]
+            for k in mapped.indices {
+                var a = mapped[k].angles, s = mapped[k].speeds
+                let next = min(hi, max(lo, a[i] + s[i] / 60))
+                a[i] = min(hi, max(lo, a[i]))
+                s[i] = (next - a[i]) * 60
+                mapped[k] = .init(angles: a, speeds: s)
+            }
             p[i] = Int(m.jnt_qposadr[joint])
             v[i] = Int(m.jnt_dofadr[joint])
         }
+        self.stride = ReferenceStride(samples: mapped)
+        try self.stride.validate()
         positions = p
         velocities = v
     }

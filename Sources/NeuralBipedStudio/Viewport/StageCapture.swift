@@ -134,6 +134,7 @@ final class StageCapture {
         let m = StageModel()
         m.header = stage.header
         m.terrain = stage.terrain
+        m.stairBoxes = stage.stairBoxes
         m.showsContacts = stage.showsContacts
         m.showsCenterOfMass = stage.showsCenterOfMass
         m.showsVelocity = stage.showsVelocity
@@ -152,7 +153,32 @@ final class StageCapture {
         let gaps = zip(frames.dropFirst(), frames).map { $0.time - $1.time }.filter { $0 > 0 }.sorted()
         guard !gaps.isEmpty else { return 30 }
         let rate = 1 / gaps[gaps.count / 2]
-        return min(max(Int(rate.rounded()), 15), 60)
+        return Int(min(max(rate.rounded(), 15), 60))
+    }
+
+    /// Presentation timestamps are always relative to the first packet.
+    /// For a high-rate source, keep the first and terminal poses even if
+    /// the last interval is shorter than one display refresh.
+    nonisolated static func timeline(_ frames: [FramePacket]) throws -> (indices: [Int], seconds: [Double], end: Double) {
+        guard let first = frames.first, let last = frames.last else { throw CaptureError.noFrames }
+        guard first.time.isFinite, zip(frames, frames.dropFirst()).allSatisfy({
+            $1.time.isFinite && ($1.time - $0.time) >= 1.0 / 60000
+        }), last.time - first.time < 86400 else { throw CaptureError.writer("invalid simulation timestamps") }
+        let gaps = zip(frames.dropFirst(), frames).map { $0.time - $1.time }.sorted()
+        let interval = gaps.isEmpty ? 1.0 / 30 : gaps[gaps.count / 2]
+        var indices = [0]
+        if frames.count > 1 {
+            for i in 1..<frames.count {
+                if frames[i].time - frames[indices.last!].time >= 1.0 / 60 - 1e-6 {
+                    indices.append(i)
+                }
+            }
+            if indices.last != frames.count - 1 {
+                if indices.count > 1 { indices.removeLast() }
+                indices.append(frames.count - 1)
+            }
+        }
+        return (indices, indices.map { frames[$0].time - first.time }, last.time - first.time + interval)
     }
 }
 
@@ -186,11 +212,12 @@ extension StageCapture {
     /// Renders `frames` with `stage`'s character and options into a movie at `url`.
     static func writeClip(frames: [FramePacket], stage: StageModel, to url: URL, width: Int, height: Int, hevc: Bool,
                           progress: ((Double) -> Void)?) async throws {
-        let fps = frameRate(of: frames)
+        let timing = try timeline(frames)
         let capture = try StageCapture(width: width, height: height)
         let mirror = mirror(of: stage)
-        try? FileManager.default.removeItem(at: url)
-        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let staged = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: staged) }
+        let writer = try AVAssetWriter(outputURL: staged, fileType: .mov)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: hevc ? AVVideoCodecType.hevc : AVVideoCodecType.h264,
             AVVideoWidthKey: capture.width, AVVideoHeightKey: capture.height,
@@ -209,10 +236,11 @@ extension StageCapture {
         do { try writer.start() } catch { throw CaptureError.writer(writer.error?.localizedDescription ?? "cannot start: \(error)") }
         writer.startSession(atSourceTime: .zero)
         do {
-            for (i, frame) in frames.enumerated() {
+            for (i, index) in timing.indices.enumerated() {
                 try Task.checkCancellation()
-                mirror.frame = frame
-                _ = try await capture.render(mirror, dt: 1 / Double(fps))
+                mirror.frame = frames[index]
+                let dt = i > 0 ? timing.seconds[i] - timing.seconds[i-1] : 0
+                _ = try await capture.render(mirror, dt: dt)
                 var buffer: CVPixelBuffer?
                 CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
                 guard let buffer else { throw CaptureError.writer("no pixel buffer") }
@@ -220,18 +248,28 @@ extension StageCapture {
                 // Handed over to the writer: this function never touches the buffer again (the pool recycles it).
                 nonisolated(unsafe) let filled = buffer
                 do {
-                    try await receiver.append(CVReadOnlyPixelBuffer(unsafeBuffer: filled), with: CMTime(value: CMTimeValue(i), timescale: CMTimeScale(fps)))
+                    try await receiver.append(CVReadOnlyPixelBuffer(unsafeBuffer: filled), with: CMTime(seconds: timing.seconds[i], preferredTimescale: 60000))
                 } catch {
                     throw CaptureError.writer(writer.error?.localizedDescription ?? "frame \(i) was refused: \(error)")
                 }
-                progress?(Double(i + 1) / Double(frames.count))
+                progress?(Double(i + 1) / Double(timing.indices.count))
             }
         } catch {
             writer.cancelWriting()
             throw error
         }
+        writer.endSession(atSourceTime: CMTime(seconds: timing.end, preferredTimescale: 60000))
         receiver.finish()
         await writer.finishWriting()
         guard writer.status == .completed else { throw CaptureError.writer(writer.error?.localizedDescription ?? "status \(writer.status.rawValue)") }
+        try Task.checkCancellation()
+        if FileManager.default.fileExists(atPath: url.path) {
+            guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                throw CaptureError.writer("the destination is not a file")
+            }
+            _ = try FileManager.default.replaceItemAt(url, withItemAt: staged)
+        } else {
+            try FileManager.default.moveItem(at: staged, to: url)
+        }
     }
 }

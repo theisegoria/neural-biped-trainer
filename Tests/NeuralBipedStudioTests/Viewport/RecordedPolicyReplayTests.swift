@@ -15,6 +15,7 @@ import simd
 private struct PolicyReplayInput {
     struct Shot {
         var name: String
+        var segment: RecordingIndex.Segment
         var header: FrameHeader
         var frames: [FramePacket]
         var firstPacket: Int
@@ -25,9 +26,14 @@ private struct PolicyReplayInput {
     init(data: Data, index: RecordingIndex, requested: [String]?) throws {
         // The normal player decoder supports multiple character headers. Match each index range against its
         // decoded header, and refuse a segment crossing a character change or an episode reset.
+        try index.validateSource(data)
         let recording = try Recording.decode(data)
         var shots: [Shot] = []
+        var next = 0
         for segment in index.segments {
+            guard segment.firstPacket == next, segment.packetCount > 0,
+                  segment.packetCount <= recording.frameCount - next else { throw BipedError("Invalid or incomplete recording index.") }
+            next += segment.packetCount
             let selected = requested?.contains(segment.scenario)
                 ?? (segment.scenario == "walk-forward-slow" || segment.scenario == "turn"
                     || segment.scenario.hasPrefix("turn-left") || segment.scenario.hasPrefix("turn-right"))
@@ -44,12 +50,14 @@ private struct PolicyReplayInput {
             guard zip(frames, frames.dropFirst()).allSatisfy({ $1.time > $0.time }) else {
                 throw BipedError("\(segment.scenario) crosses an episode reset; supply separate indexed episodes.")
             }
-            let fps = StageCapture.frameRate(of: frames)
-            guard zip(frames, frames.dropFirst()).allSatisfy({ abs(($1.time - $0.time) - 1 / Double(fps)) < 0.0001 }) else {
-                throw BipedError("\(segment.scenario) is not a uniform 15–60 Hz recording; refusing to change playback timing.")
+            let spacing = frames.count > 1 ? frames[1].time - frames[0].time : 1.0 / 30
+            _ = try StageCapture.timeline(frames)
+            guard zip(frames, frames.dropFirst()).allSatisfy({ abs(($1.time - $0.time) - spacing) < 0.0001 }) else {
+                throw BipedError("\(segment.scenario) is not a uniformly sampled recording; refusing to change playback timing.")
             }
-            shots.append(Shot(name: segment.scenario, header: source.header, frames: frames, firstPacket: segment.firstPacket))
+            shots.append(Shot(name: segment.scenario, segment: segment, header: source.header, frames: frames, firstPacket: segment.firstPacket))
         }
+        guard next == recording.frameCount else { throw BipedError("Unindexed recording packets.") }
         guard !shots.isEmpty else { throw BipedError("No requested recorded scenarios were found.") }
         self.shots = shots
         missing = (requested ?? []).filter { name in
@@ -74,10 +82,26 @@ private struct PolicyReplayInput {
         let index = try JSONDecoder().decode(RecordingIndex.self, from: indexBytes)
         let requested = environment["NBS_POLICY_SCENARIOS"]?.split(separator: ",").map(String.init)
         let input = try PolicyReplayInput(data: bytes, index: index, requested: requested)
+        guard input.missing.isEmpty else { throw BipedError("Missing requested scenarios \(input.missing)") }
         struct Receipt: Encodable {
+            struct Camera: Encodable {
+                let yaw, pitch, distance, fieldOfView: Float
+                let followsSupport: Bool
+            }
+            struct Command: Encodable {
+                let seconds: Double
+                let values: [Float]
+            }
             struct Clip: Encodable {
                 var scenario: String
+                var sourceSegment: RecordingIndex.Segment
+                var displayedPackets: [Int]
+                var presentationSeconds: [Double]
                 var file: String
+                var sha256: String
+                var camera: Camera
+                var initialPoseSHA256: String
+                var commands: [Command]
                 var firstPacket: Int
                 var packetCount: Int
                 var firstRecordedTime: Double
@@ -90,17 +114,20 @@ private struct PolicyReplayInput {
             var source: String
             var sourceSHA256: String
             var indexSHA256: String
+            var evidence: RecordingIndex.Evidence?
             var missingRequestedScenarios: [String]
             var policy: String
             var clips: [Clip]
         }
         func hash(_ bytes: Data) -> String { SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined() }
         var receipt = Receipt(source: inputURL.lastPathComponent, sourceSHA256: hash(bytes), indexSHA256: hash(indexBytes),
+                              evidence: index.evidence,
                               missingRequestedScenarios: input.missing,
-                              policy: "Actual recorded transforms; smoothing off; every indexed packet retained. A terminated episode ends at the last recorded state before the simulator reset. Seed selection belongs to the upstream evaluator; pose recordings do not store seed identity. Each video frame occupies one recorded control interval.", clips: [])
+                              policy: "Recorded transforms with original simulation timing, at most 60 Hz. First and last recorded poses retained. No smoothing or pose correction.", clips: [])
         for (number, shot) in input.shots.enumerated() {
             let stage = StageModel()
             stage.header = shot.header
+            stage.showSurface(try TerrainSurface(shot.segment.terrain))
             stage.cameraMode = .follow
             stage.smoothing = false
             stage.showsContacts = false
@@ -133,9 +160,21 @@ private struct PolicyReplayInput {
             try await exporter.export(to: mp4, as: .mp4)
             let duration = try await AVURLAsset(url: mp4).load(.duration).seconds
             let fps = StageCapture.frameRate(of: shot.frames)
-            #expect(abs(duration - Double(shot.frames.count) / Double(fps)) < 1 / Double(fps))
+            let timing = try StageCapture.timeline(shot.frames)
+            try #require(abs(duration - timing.end) < 1 / Double(fps))
             let first = try #require(shot.frames.first), last = try #require(shot.frames.last)
-            receipt.clips.append(.init(scenario: shot.name, file: mp4.lastPathComponent, firstPacket: shot.firstPacket,
+            let pose = try FormatsJSON.compactEncoder().encode([first.bodyPositions, first.bodyOrientations])
+            let camera = Receipt.Camera(yaw: stage.camera.yaw, pitch: stage.camera.pitch, distance: stage.camera.distance,
+                                        fieldOfView: stage.camera.fieldOfView, followsSupport: stage.cameraMode == .follow)
+            var commands = [Receipt.Command]()
+            for frame in shot.frames where commands.last?.values != frame.command {
+                commands.append(.init(seconds: frame.time - first.time, values: frame.command))
+            }
+            receipt.clips.append(.init(scenario: shot.name, sourceSegment: shot.segment,
+                                       displayedPackets: timing.indices.map { shot.firstPacket + $0 },
+                                       presentationSeconds: timing.seconds, file: mp4.lastPathComponent,
+                                       sha256: hash(try Data(contentsOf: mp4, options: .mappedIfSafe)), camera: camera,
+                                       initialPoseSHA256: hash(pose), commands: commands, firstPacket: shot.firstPacket,
                                        packetCount: shot.frames.count, firstRecordedTime: first.time,
                                        lastRecordedTime: last.time, frameRate: fps, durationSeconds: duration,
                                        firstCommand: first.command, finalCommand: last.command))
@@ -150,6 +189,23 @@ private struct PolicyReplayInput {
 
 /// CPU coverage for selection, terminal-pose retention and refusing time resets. Never creates a renderer.
 @Suite struct RecordedPolicyReplayInputTests {
+    @Test func preservesPhysicalTimeAtDoubleRate() throws {
+        for count in [1, 2, 119, 120, 121, 1200] {
+            let poses = (0..<count).map { i in
+                FramePacket(time: 37 + Double(i) / 120, bodyPositions: [0, 0, Float(i)], bodyOrientations: [1, 0, 0, 0])
+            }
+            let timing = try StageCapture.timeline(poses)
+            #expect(timing.indices.first == 0 && timing.indices.last == count - 1)
+            if count > 2 {
+                #expect(timing.indices.count == (count+1)/2)
+                #expect(abs(timing.end - Double(count)/120) < 1e-8)
+            }
+            for (index, time) in zip(timing.indices, timing.seconds) {
+                #expect(abs(time - Double(index)/120) < 1e-8)
+            }
+        }
+    }
+
     @Test func retainsTerminalPoseAndRejectsEpisodeReset() throws {
         let header = FrameHeader(bodyNames: ["pelvis"], rewardTermNames: [], commandCount: 3, shapes: [])
         func frame(_ time: Double, _ z: Float) -> FramePacket {

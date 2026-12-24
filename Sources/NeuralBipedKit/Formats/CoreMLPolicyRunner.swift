@@ -21,6 +21,32 @@ public final class CoreMLPolicyRunner {
 
     deinit { try? FileManager.default.removeItem(at: compiledURL) }
 
+    /// Core ML's *planned* device for each operation. This is a prediction,
+    /// not runtime utilisation. Loading it separately keeps inspection time
+    /// out of the measured cost of swapping weights between rollouts.
+    func devicePlan() async throws -> [String: Int] {
+        let plan = try await MLComputePlan.load(contentsOf: compiledURL, configuration: model.configuration)
+        guard case .program(let program) = plan.modelStructure else { return [:] }
+        var counts = [String: Int]()
+        func collect(_ block: MLModelStructure.Program.Block) {
+            for operation in block.operations {
+                if let usage = plan.deviceUsage(for: operation) {
+                    let name: String
+                    switch usage.preferred {
+                    case .cpu: name = "CPU"
+                    case .gpu: name = "GPU"
+                    case .neuralEngine: name = "ANE"
+                    @unknown default: name = "unknown"
+                    }
+                    counts[name + "." + operation.operatorName, default: 0] += 1
+                }
+                for child in operation.blocks { collect(child) }
+            }
+        }
+        for function in program.functions.values { collect(function.block) }
+        return counts
+    }
+
     /// Compiles the package at `packageURL` (`MLModel.compileModel(at:)`) and loads it on `computeUnits`.
     public static func load(packageURL: URL, computeUnits: MLComputeUnits) async throws -> CoreMLPolicyRunner {
         let compiled: URL

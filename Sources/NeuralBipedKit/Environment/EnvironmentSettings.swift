@@ -5,6 +5,7 @@ import Foundation
 struct EnvironmentSettings: Sendable {
     let configuration: BipedEnvironmentConfiguration
     let topology: CharacterTopology
+    let surface: TerrainSurface?
     let reference: StrideTracking?
     /// Starts from reference poses; nil unless the probability is above 0.
     let referenceStart: ReferenceStart?
@@ -33,6 +34,10 @@ struct EnvironmentSettings: Sendable {
     init(model: MuJoCoModel, roles: CharacterRoles, configuration: BipedEnvironmentConfiguration) throws {
         try configuration.validate()
         self.configuration = configuration
+        surface = try configuration.terrain.map { try TerrainSurface($0) }
+        if configuration.terrainSensing != nil {
+            try (surface ?? TerrainSurface(nil)).validate(model: model)
+        }
         reference = try configuration.referenceStride.map { try StrideTracking(stride:$0,model:model) }
         referenceStart = try configuration.referenceInitialisation.flatMap { try ReferenceStart($0, model: model) }
         topology = try CharacterTopology(model: model, roles: roles)
@@ -43,7 +48,8 @@ struct EnvironmentSettings: Sendable {
         try Self.validateLocks(locks, available: names)
         lockedActuators = names.indices.filter { locks.contains(names[$0]) }
         layout = ObservationLayout(jointCount: topology.observedJoints.count, actionCount: topology.actuatedJoints.count,
-                                   footCount: topology.footBodies.count, gaitClock: configuration.gaitClock != nil)
+                                   footCount: topology.footBodies.count, gaitClock: configuration.gaitClock != nil,
+                                   terrainSensing: configuration.terrainSensing != nil)
         randomizer = configuration.randomization.isIdentity
             ? nil : DomainRandomizer(original: model, ranges: configuration.randomization)
         weights = RewardTerm.allCases.map { configuration.rewardWeights[$0.rawValue] ?? 0 }

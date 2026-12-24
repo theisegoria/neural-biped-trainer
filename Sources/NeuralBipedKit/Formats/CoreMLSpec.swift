@@ -85,6 +85,7 @@ enum CoreMLSpec {
         static let immediateTensor = 1
         // TensorValue
         static let tensorValueFloats = 1
+        static let tensorValueBools = 3
         static let tensorValueStrings = 4
         static let tensorValueBytes = 7
         static let repeatedValues = 1
@@ -92,6 +93,7 @@ enum CoreMLSpec {
 
     /// MIL.proto `DataType`.
     enum DataType: Int64 {
+        case bool = 1
         case string = 2
         case float16 = 10
         case float32 = 11
@@ -129,6 +131,18 @@ enum CoreMLSpec {
         return n
     }
 
+    /// Scalar boolean tensor for required matmul transpose parameters.
+    static func boolValue(_ flag: Bool) -> ProtobufWriter {
+        var v = ProtobufWriter()
+        v.message(MIL.valueType, tensorType(.bool, []))
+        v.message(MIL.valueImmediate) { imm in
+            imm.message(MIL.immediateTensor) { tv in
+                tv.message(MIL.tensorValueBools) { $0.packedInts(MIL.repeatedValues, [flag ? 1 : 0]) }
+            }
+        }
+        return v
+    }
+
     /// An immediate value: a scalar string.
     static func stringValue(_ s: String) -> ProtobufWriter {
         var v = ProtobufWriter()
@@ -153,7 +167,7 @@ enum CoreMLSpec {
                     var raw = Data(capacity: 2 * values.count)
                     for x in values { withUnsafeBytes(of: Float16(x).bitPattern.littleEndian) { raw.append(contentsOf: $0) } }
                     tv.message(MIL.tensorValueBytes) { $0.bytes(MIL.repeatedValues, raw) }
-                case .float32, .string:
+                case .float32, .string, .bool:
                     tv.message(MIL.tensorValueFloats) { $0.packedFloats(MIL.repeatedValues, values) }
                 }
             }

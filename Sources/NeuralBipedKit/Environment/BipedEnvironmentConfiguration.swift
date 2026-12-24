@@ -6,6 +6,9 @@ import Foundation
 public struct BipedEnvironmentConfiguration: Codable, Sendable, Equatable {
     /// Nil uses the original world. A height field is fixed for the run and shared by every physics worker.
     public struct Terrain: Codable, Sendable, Equatable {
+        /// Nil retains the original seeded rough field for old runs.
+        public var kind: Kind?
+        public var approach: Double?
         public var amplitude: Double
         public var cellSize: Double
         public var seed: UInt64
@@ -18,9 +21,8 @@ public struct BipedEnvironmentConfiguration: Codable, Sendable, Equatable {
 
         /// The seeded height field the physics uses. The stage draws the same field, so it is built only here.
         public func field() throws -> SimulationOptions.HeightField {
-            guard amplitude.isFinite, amplitude > 0, amplitude <= 1, cellSize.isFinite, (0.05...2).contains(cellSize) else {
-                throw BipedError("Use a terrain height above zero and at most 1 m, and a cell size between 0.05 and 2 m.")
-            }
+            try checkGeometry()
+            if let kind { return try routeField(kind) }
             let radius = 32
             let side = radius * 2 + 1
             var generator = SeededGenerator(seed: seed)
@@ -41,11 +43,16 @@ public struct BipedEnvironmentConfiguration: Codable, Sendable, Equatable {
         }
     }
     public var terrain: Terrain?
+    public var terrainSensing: TerrainSensing?
+    /// When present, distribute training workers across all six surfaces using this independent layout seed.
+    public var trainingCourseSeed: UInt64?
 
     func world(_ base: SimulationOptions) throws -> SimulationOptions {
         guard let terrain else { return base }
         var result = base
-        result.heightField = try terrain.field()
+        let surface = try TerrainSurface(terrain)
+        result.heightField = surface.field
+        result.terrainBoxes.append(contentsOf: surface.boxes)
         return result
     }
 
@@ -199,12 +206,18 @@ public struct BipedEnvironmentConfiguration: Codable, Sendable, Equatable {
         copy.assistStrength = 0
         copy.referenceStride = nil
         copy.referenceInitialisation = nil
+        copy.trainingCourseSeed = nil
         return copy
     }
 
     /// Rejects settings that cannot work, with the reason.
     public func validate() throws {
         func fail(_ message: String) -> BipedError { BipedError("Invalid environment configuration: \(message)") }
+        try terrain?.checkGeometry()
+        try terrainSensing?.validate()
+        if trainingCourseSeed != nil && (terrainSensing == nil || terrain != nil) {
+            throw fail("Mixed terrain requires sensing and a flat primary worker.")
+        }
         try referenceStride?.validate()
         try referenceInitialisation?.validate(hasStride: referenceStride != nil)
         let unknown = rewardWeights.keys.filter { RewardTerm(rawValue: $0) == nil }.sorted()

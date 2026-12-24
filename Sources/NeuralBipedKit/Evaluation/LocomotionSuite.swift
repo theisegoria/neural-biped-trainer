@@ -38,6 +38,20 @@ extension EvaluationSuite {
 
     /// The one scenario run on the training environment's seeded height field; every other scenario is on flat ground.
     public static let roughGroundScenario = "rough"
+    public static let routeNames = ["rough", "ramp-up", "ramp-down", "stairs-up", "stairs-down"]
+
+    /// Replay the same disturbances on a different layout, or hold the layout fixed and vary only the resets.
+    public mutating func selectSeeds(evaluation: UInt64?, layout: UInt64?) {
+        for i in scenarios.indices {
+            if let evaluation {
+                // A turn pair must retain identical initial conditions.
+                scenarios[i].seed = evaluation &+ (name == Self.signedTurnsName ? 0 : UInt64(i))
+            }
+            if let layout, let kind = scenarios[i].course?.kind {
+                scenarios[i].course = .course(kind, seed: layout)
+            }
+        }
+    }
 
     /// The default suite, scaled to `character`.
     ///
@@ -177,13 +191,27 @@ extension EvaluationSuite {
                 thresholds: walking(1.5, 1.5, survival: robustSurvival))
         }
 
-        if training.terrain != nil {
+        if training.terrainSensing != nil {
+            // Fixed assessment routes are independent of training. The first and last commands run on level ground.
+            let cruise = max(0.65, min(1, forwardMax))
+            for (index, kind) in BipedEnvironmentConfiguration.Terrain.Kind.allCases.enumerated() {
+                let course = BipedEnvironmentConfiguration.Terrain.course(kind, seed: 0x71A1_0039)
+                let plan = [CommandSegment(forward: 0.65 * cruise),
+                            CommandSegment(startSeconds: 1.4, forward: cruise),
+                            CommandSegment(startSeconds: 9.5, forward: 0.65 * cruise)]
+                let routeGate = MetricThreshold(metric: "course.successFraction", comparison: .atLeast, value: 7.0 / 8.0)
+                add(routeNames[index], "robust", .robustness, "Cross the course and continue on the exit landing.",
+                    seconds: 12, commands: plan, overrides: .init(frictionScale: index % 2 == 0 ? 0.9 : 1.1),
+                    thresholds: walking(1.5, 1.5, survival: 7.0 / 8.0) + [routeGate])
+                scenarios[scenarios.count - 1].course = course
+            }
+        } else if training.terrain != nil {
             add(roughGroundScenario, "robust", .robustness, "Walk forward on the seeded uneven ground.", seconds: 8, commands: walk,
                 thresholds: walking(1.5, 1.5, survival: robustSurvival))
         }
         return EvaluationSuite(
             name: locomotionName, stages: locomotionStages, scenarios: scenarios,
-            notEvaluated: training.terrain != nil ? [] : ["Uneven ground: not evaluated, because the environment has no terrain yet (flat ground only)."])
+            notEvaluated: training.terrain != nil || training.terrainSensing != nil ? [] : ["Uneven ground: not evaluated, because the environment has no terrain yet (flat ground only)."])
     }
 
     /// The heaviest body outside the legs, where added mass stands in for a carried load. Leg bodies are those on a

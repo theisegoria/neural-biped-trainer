@@ -17,8 +17,6 @@ enum RunConfigurationMapping {
     }
 
     static let defaultCharacter = CharacterRegistry.defaultName
-    /// The one character stride matching supports: the reference stride is recorded on its skeleton.
-    static let strideCharacter = "humanoid"
 
     /// Native helper configuration, with the editor values alongside it for lossless draft editing.
     static func encode(_ settings: StudioRunSettings, character: String = defaultCharacter, threadCount: Int? = nil) throws -> Data {
@@ -39,12 +37,20 @@ enum RunConfigurationMapping {
         var c = try RunConfiguration.defaults(character: .builtIn(name: character, options: [:]),
                                               environmentCount: s.budget.environmentCount,
                                               threadCount: threadCount ?? HardwarePreset.load(from: presetURL)?.threadCount ?? ProcessorInfo.performanceCoreCount,
-                                              seed: s.seed, gaitClock: s.gaitClock)
+                                              seed: s.seed, gaitClock: s.gaitClock,
+                                              terrainSensing: s.task.usesSensor ? .init() : nil)
         c.budget.maximumSamples = s.budget.totalSteps
         c.budget.maximumMinutes = s.budget.timeLimitHours > 0 ? s.budget.timeLimitHours * 60 : nil
         c.budget.stopOnPass = s.budget.stopOnPass
         c.environment.episodeSeconds = s.task.episodeSeconds
-        if s.task.terrain == .rough { c.environment.terrain = .init(amplitude: s.task.terrainRoughness, seed: s.seed) }
+        let layoutSeed = s.task.layoutSeed ?? 0
+        if s.task.terrain == .rough {
+            c.environment.terrain = .init(amplitude: s.task.terrainRoughness, seed: s.task.layoutSeed ?? s.seed)
+        } else if s.task.terrain == .mixed {
+            c.environment.trainingCourseSeed = layoutSeed
+        } else if let kind = BipedEnvironmentConfiguration.Terrain.Kind(rawValue: s.task.terrain.rawValue) {
+            c.environment.terrain = .course(kind, seed: layoutSeed)
+        }
         if s.task.command == .forward {
             c.environment.commands.forwardVelocity = s.task.targetSpeed...s.task.targetSpeed
             c.environment.commands.lateralVelocity = 0...0
@@ -88,8 +94,8 @@ enum RunConfigurationMapping {
         c.ppo.network.criticHidden = c.ppo.network.actorHidden
         let episodeSteps = s.task.episodeSeconds / (c.simulation.timestep * Double(c.environment.controlDecimation))
         c.curriculum = CurriculumStage.locomotionDefaults(environment: c.environment, episodeSteps: episodeSteps)
-        if s.referenceStride != nil, character != strideCharacter {
-            throw BipedError(String(localized: "Stride matching needs the standard humanoid."))
+        if s.referenceStride != nil, !ReferencePlayback.supports(character) {
+            throw BipedError(String(localized: "Choose a native humanoid to match the stride."))
         }
         c.environment.referenceStride = s.referenceStride
         if s.curriculum.restoreStageBest == true {
@@ -126,10 +132,15 @@ enum RunConfigurationMapping {
         s.budget.timeLimitHours = (c.budget.maximumMinutes ?? 0) / 60
         s.budget.stopOnPass = c.budget.stopOnPass != false
         s.task.episodeSeconds = c.environment.episodeSeconds
-        if let terrain = c.environment.terrain {
-            s.task.terrain = .rough
-            s.task.terrainRoughness = terrain.amplitude
+        if let seed = c.environment.trainingCourseSeed {
+            s.task.terrain = .mixed
+            s.task.layoutSeed = seed
+        } else if let terrain = c.environment.terrain {
+            s.task.terrain = terrain.kind.flatMap { .init(rawValue: $0.rawValue) } ?? .rough
+            s.task.layoutSeed = terrain.seed
+            if terrain.kind == nil { s.task.terrainRoughness = terrain.amplitude }
         }
+        if c.environment.terrainSensing != nil { s.task.senseTerrain = true }
         s.task.targetSpeed = c.environment.commands.forwardVelocity.upperBound
         s.task.command = c.environment.commands.forwardVelocity.lowerBound == c.environment.commands.forwardVelocity.upperBound ? .forward : .velocityTracking
         s.task.maxTurnRate = c.environment.commands.yawRate.upperBound
@@ -234,6 +245,12 @@ enum RunConfigurationMapping {
 
     /// The seeded height field `run`'s training environment is simulated on, from its `run.json`; nil for flat
     /// ground or an unreadable file.
+    static func surface(in run: URL) -> TerrainSurface? {
+        guard let course = try? RunConfiguration.read(from: RunLayout.url(RunLayout.configuration, in: run)).environment.terrain
+        else { return nil }
+        return try? TerrainSurface(course)
+    }
+
     static func terrain(in run: URL) -> SimulationOptions.HeightField? {
         guard let native = try? RunConfiguration.read(from: RunLayout.url(RunLayout.configuration, in: run)) else { return nil }
         return try? native.environment.terrain?.field()

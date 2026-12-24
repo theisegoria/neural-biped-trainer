@@ -46,9 +46,11 @@ struct Recording: Sendable, Equatable {
     static func load(from run: URL) throws -> Recording {
         let url = RunLayout.url(RunLayout.recording, in: run)
         guard FileManager.default.fileExists(atPath: url.path) else { return Recording(segments: []) }
-        var recording = try decode(Data(contentsOf: url, options: .mappedIfSafe))
+        let frames = try Data(contentsOf: url, options: .mappedIfSafe)
+        var recording = try decode(frames)
         if let data = try? Data(contentsOf: url.appendingPathExtension("index.json")),
            let index = try? JSONDecoder().decode(RecordingIndex.self, from: data) {
+            try index.validateSource(frames)
             let count = recording.frameCount
             var next = 0
             for scenario in index.segments {
@@ -77,6 +79,7 @@ struct Recording: Sendable, Equatable {
     @ObservationIgnored private weak var stage: StageModel?
     @ObservationIgnored private var playback: Task<Void, Never>?
     @ObservationIgnored private var shownSegment: Int?
+    @ObservationIgnored private var shownScenario: Int?
 
     @ObservationIgnored private var loadGeneration = 0
     /// The run's seeded height field, shown under the rough-ground scenario only: every other evaluation scenario is
@@ -98,6 +101,7 @@ struct Recording: Sendable, Equatable {
         recording = Recording(segments: [])
         position = 0
         shownSegment = nil
+        shownScenario = nil
         terrain = nil
         stage = nil
     }
@@ -139,10 +143,11 @@ struct Recording: Sendable, Equatable {
         self.recording = recording
         if recording.isEmpty {
             self.stage?.header = nil
-            self.stage?.terrain = nil
+            self.stage?.showSurface(nil)
             self.stage?.frame = nil
         }
         shownSegment = nil
+        shownScenario = nil
         position = 0
         seek(to: 0)
     }
@@ -155,7 +160,16 @@ struct Recording: Sendable, Equatable {
             stage.header = recording.segments[s].header
             shownSegment = s
         }
-        stage.terrain = currentScenario?.scenario == EvaluationSuite.roughGroundScenario ? terrain : nil
+        let scenario = currentScenario
+        if shownScenario != scenario?.firstPacket || scenario == nil {
+            shownScenario = scenario?.firstPacket
+            if let route = scenario?.terrain {
+                stage.showSurface(try? TerrainSurface(route))
+            } else {
+                stage.stairBoxes = []
+                stage.terrain = scenario?.scenario == EvaluationSuite.roughGroundScenario ? terrain : nil
+            }
+        }
         stage.frame = recording.segments[s].frames[f]
     }
 
@@ -164,23 +178,53 @@ struct Recording: Sendable, Equatable {
         seek(to: position + delta)
     }
 
+    @ObservationIgnored private var visible = true
+    @ObservationIgnored private var resumeWhenVisible = false
+
+    func setVisible(_ value: Bool) {
+        guard visible != value else { return }
+        visible = value
+        if !visible && isPlaying {
+            pause()
+            resumeWhenVisible = true
+        } else if visible && resumeWhenVisible {
+            resumeWhenVisible = false
+            play()
+        }
+    }
+
     func play() {
         guard frameCount > 1, !isPlaying else { return }
+        guard visible else { resumeWhenVisible = true; return }
         if position >= frameCount - 1 { seek(to: 0) }
         isPlaying = true
         stage?.isPaused = false
         playback = Task { [weak self] in
+            var deadline = ContinuousClock.now
             while let self, self.isPlaying, !Task.isCancelled {
                 guard self.position < self.frameCount - 1 else { self.pause(); return }
-                let interval = self.interval(after: self.position)
-                try? await Task.sleep(for: .seconds(interval / max(self.speed, 0.05)))
+                // Integrate original timestamps instead of accumulating the
+                // duration of UI work on every tick. At 120 Hz present the
+                // newest due sample at display rate, never blend across cuts.
+                let start = self.position
+                var target = start
+                let nextPresentation = deadline + .seconds(1.0 / 60)
+                repeat {
+                    deadline += .seconds(self.interval(after: target) / max(self.speed, 0.05))
+                    target += 1
+                } while target < self.frameCount - 1 && target-start < 16 &&
+                        deadline + .microseconds(1) < nextPresentation &&
+                        self.recording.locate(target)?.frame != 0
+                try? await Task.sleep(until: deadline, clock: .continuous)
                 guard self.isPlaying, !Task.isCancelled else { return }
-                self.seek(to: self.position + 1)
+                if self.position == start { self.seek(to: target) }
+                if self.position != target || deadline < .now - .milliseconds(100) { deadline = .now }
             }
         }
     }
 
     func pause() {
+        resumeWhenVisible = false
         isPlaying = false
         playback?.cancel()
         playback = nil

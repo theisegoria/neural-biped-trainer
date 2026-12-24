@@ -80,6 +80,30 @@ public struct BipedTrainingTask: TrainingTask {
     public let frameHeader: FrameHeader?
     public let bytesPerEnvironment: Int
 
+    /// One neutral physics reset for the setup inspector. No trainer, policy, viewer,
+    /// project writes or simulated gait. All MuJoCo objects stay on the calling thread.
+    public static func setupPreview(character name: String, terrain: BipedEnvironmentConfiguration.Terrain?) throws
+        -> (header: FrameHeader, frame: FramePacket, surface: TerrainSurface) {
+        guard CharacterRegistry.named(name) != nil else { throw BipedError("Unknown preview character.") }
+        var setup = BipedEnvironmentConfiguration().withoutPerturbations()
+        setup.terrain = terrain
+        setup.resetNoise.yaw = 0
+        setup.resetNoise.jointVelocity = 0
+        setup.resetNoise.jointPosition = 0
+        try setup.validate()
+        let character = try EvaluationCharacters.resolve(name, environment: setup)
+        let model = try character.makeModel()
+        let env = try BipedVectorEnvironment(model: model, roles: character.roles, configuration: setup,
+                                             environmentCount: 1, threadCount: 1)
+        env.reset(seed: 0, into: StepBuffers(environmentCount: 1, observationCount: env.observationCount))
+        let instance = env.instance(0), pose = instance.viewerFrame()
+        let packet = FramePacket(step: 0, time: pose.time, centerOfMass: pose.centerOfMass,
+                                 bodyPositions: pose.bodyPositions.flatMap { [$0.x, $0.y, $0.z] },
+                                 bodyOrientations: instance.data.bodyOrientations.map(Float.init),
+                                 contacts: [], command: [0, 0, 0], rewardTerms: env.rewardTerms(environment: 0).map(Float.init))
+        return (header(character: character.description, model: model), packet, try TerrainSurface(terrain))
+    }
+
     /// Loads the configuration's character.
     public init(configuration: RunConfiguration, relativeTo folder: URL?) throws {
         try self.init(character: configuration.character.load(relativeTo: folder),
@@ -100,7 +124,7 @@ public struct BipedTrainingTask: TrainingTask {
         var notes: [String] = []
         var derived: MirrorSymmetry?
         do {
-            if let result = try character.environmentMirror(model: model, gaitClock: environment.gaitClock != nil) {
+            if let result = try character.environmentMirror(model: model, gaitClock: environment.gaitClock != nil, terrainSensing: environment.terrainSensing != nil) {
                 derived = result.symmetry
                 if !result.approximateJoints.isEmpty {
                     notes.append("Mirrored observations are approximate for \(result.approximateJoints.count) joints whose "
@@ -128,8 +152,19 @@ public struct BipedTrainingTask: TrainingTask {
     }
 
     public func makeEnvironment(configuration: BipedEnvironmentConfiguration, count: Int, threads: Int) throws -> any VectorEnvironment {
-        let environment = try BipedVectorEnvironment(xml: xml, roles: roles, configuration: configuration,
-                                                     environmentCount: count, threadCount: threads)
+        var courses = [(MuJoCoModel, BipedEnvironmentConfiguration)]()
+        if let seed = configuration.trainingCourseSeed {
+            // Keep worker zero flat for the live stream. Every worker feeds the same policy and optimizer.
+            for case let kind? in BipedEnvironmentConfiguration.Terrain.trainingOrder {
+                var setup = configuration
+                setup.trainingCourseSeed = nil
+                setup.terrain = .course(kind, seed: seed)
+                let source = try MJCFBuilder(options: setup.world(simulation)).build(character)
+                courses.append((try MuJoCoModel(xml: source), setup))
+            }
+        }
+        let environment = try BipedVectorEnvironment(model: MuJoCoModel(xml: xml), roles: roles, configuration: configuration,
+                                                     environmentCount: count, threadCount: threads, additionalCourses: courses)
         environment.staggersFirstEpisodes = true
         return environment
     }

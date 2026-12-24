@@ -1,3 +1,4 @@
+import NeuralBipedKit
 import SwiftUI
 
 /// Playback over the stage: the live view of a training run, or its recorded evaluation rollouts with a scrubber.
@@ -44,6 +45,23 @@ private struct LiveControls: View {
         .accessibilityLabel(paused ? Text("Resume view") : Text("Freeze view"))
         .help(paused ? String(localized: "Follow the live character again (Space)") : String(localized: "Freeze the view; training continues (Space)"))
 
+        if let settings = studio.session?.settings, settings.task.terrain == .mixed {
+            let order = BipedEnvironmentConfiguration.Terrain.trainingOrder
+            let count = min(settings.budget.environmentCount, order.count)
+            Picker("Watch surface", selection: Binding(get: { studio.stage.liveCourseSlot ?? 0 },
+                                                        set: { studio.viewTrainingCourse($0) })) {
+                ForEach(0..<max(0, count), id: \.self) { slot in
+                    let surface = order[slot].flatMap { StudioRunSettings.TaskSettings.Terrain(rawValue: $0.rawValue) }
+                    Text((surface ?? .flat).title).tag(slot)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .fixedSize()
+            .disabled(paused || studio.isBusy || studio.stage.liveCourseSlot == nil)
+            .help("Watch another environment without changing training")
+        }
+
         HStack(spacing: Theme.Space.small) {
             Image(systemName: statusSymbol).foregroundStyle(statusTint).accessibilityHidden(true)
             Text(statusText).font(.callout)
@@ -60,15 +78,17 @@ private struct LiveControls: View {
     }
 
     private var statusText: String {
-        switch studio.viewer.status {
-        case .connected: studio.stage.isPaused ? String(localized: "Live view frozen") : String(localized: "Live")
+        if studio.stage.isPaused { return String(localized: "Live view frozen") }
+        return switch studio.viewer.status {
+        case .connected: String(localized: "Live")
         case .connecting: String(localized: "Connecting to the training helper…")
         case .stopped: String(localized: "Not connected")
         }
     }
 
     private var statusSymbol: String {
-        switch studio.viewer.status {
+        if studio.stage.isPaused { return "pause.circle" }
+        return switch studio.viewer.status {
         case .connected: "dot.radiowaves.left.and.right"
         case .connecting: "antenna.radiowaves.left.and.right.slash"
         case .stopped: "wifi.slash"

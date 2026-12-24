@@ -17,7 +17,7 @@ struct SetupTab: View {
     }
 }
 
-private struct SetupForm: View {
+struct SetupForm: View {
     @Environment(StudioModel.self) private var studio
     let editable: EditableSettings
 
@@ -45,6 +45,22 @@ private struct SetupForm: View {
                 }
                 Picker("Terrain", selection: binding(\.task.terrain)) {
                     ForEach(StudioRunSettings.TaskSettings.Terrain.allCases) { Text($0.title).tag($0) }
+                }
+                Toggle("Sense ground heights", isOn: Binding(
+                    get: { s.task.usesSensor },
+                    set: { enabled in studio.updateSettings { $0.task.senseTerrain = enabled ? true : nil } }
+                ))
+                .disabled(!canEdit || s.task.terrain.requiresSensor)
+                if s.task.usesSensor {
+                    Text("The controller samples 35 ground heights around and ahead of the feet. Changing the sensor layout requires a new policy.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if s.task.terrain != .flat {
+                        TextField("Layout seed", value: Binding(
+                            get: { s.task.layoutSeed ?? (s.task.terrain == .rough ? s.seed : 0) },
+                            set: { value in studio.updateSettings { $0.task.layoutSeed = value } }
+                        ), format: .number.grouping(.never))
+                        .disabled(!canEdit)
+                    }
                 }
                 rows(.task, s, issues, canEdit, hide: hiddenTaskFields(s))
                 Toggle("Gait clock", isOn: Binding(
@@ -124,7 +140,7 @@ private struct SetupForm: View {
     private func hiddenTaskFields(_ s: StudioRunSettings) -> Set<String> {
         var hidden: Set<String> = []
         if s.task.command == .forward { hidden.insert("task.maxTurnRate") }
-        if s.task.terrain == .flat { hidden.insert("task.terrainRoughness") }
+        if s.task.terrain != .rough { hidden.insert("task.terrainRoughness") }
         return hidden
     }
 
@@ -136,7 +152,7 @@ private struct SetupForm: View {
                 ForEach(CharacterRegistry.names, id: \.self) { name in
                     Text(Self.characterTitle(name))
                         .tag(name)
-                        .selectionDisabled(s.referenceStride != nil && name != RunConfigurationMapping.strideCharacter)
+                        .selectionDisabled(s.referenceStride != nil && !ReferencePlayback.supports(name))
                 }
                 if known == nil { Text(verbatim: character).tag(character) }
             }
@@ -150,7 +166,7 @@ private struct SetupForm: View {
             if case .project = editable.target {
                 Text("New runs in this project start with this character.")
             } else if s.referenceStride != nil, canEdit {
-                Text("Stride matching needs the standard humanoid.")
+                Text("The draft uses the selected body’s joint limits. The source replay stays unchanged.")
             }
         }
     }

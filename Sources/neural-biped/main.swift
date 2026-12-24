@@ -4,12 +4,34 @@ import NeuralBipedKit
 // The command-line tool and training helper. Each command lives in its own file and has the signature
 // `(arguments: [String]) throws -> Int32`, returning the exit status.
 let commands: [(name: String, summary: String, run: ([String]) throws -> Int32)] = [
-    ("reference", "Map Motion .nbref to a humanoid replay folder.", { arguments in
-        guard arguments.count == 3, arguments[1] == "--out" else {
-            throw BipedError("Usage: neural-biped reference take.nbref --out new-folder")
+    ("reference-metrics", "Measure an unmodified .nbref take on its own skeleton.", { arguments in
+        guard arguments.count == 1 else { throw BipedError("Usage: neural-biped reference-metrics take.nbref") }
+        let metrics = try ReferencePlayback.measurements(source: URL(fileURLWithPath: arguments[0]))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        print(String(decoding: try encoder.encode(metrics), as: UTF8.self))
+        return 0
+    }),
+    ("reference", "Map a Motion take to a read-only replay or a separate training draft.", { arguments in
+        guard (arguments.count == 3 || (arguments.count == 5 && arguments[3] == "--character")),
+              ["--out", "--draft"].contains(arguments[1]) else {
+            throw BipedError("Usage: neural-biped reference take.nbref (--out replay-folder | --draft training-folder) [--character NAME]")
         }
-        let count = try ReferencePlayback.write(source:URL(fileURLWithPath:arguments[0]),folder:URL(fileURLWithPath:arguments[2]))
-        print("Mapped \(count) frames at 60 Hz for kinematic replay.")
+        let source = URL(fileURLWithPath: arguments[0]), folder = URL(fileURLWithPath: arguments[2])
+        let name = arguments.count == 5 ? arguments[4] : CharacterRegistry.defaultName
+        let summary = try ReferencePlayback.Summary(source: source)
+        if arguments[1] == "--draft" {
+            try ReferencePlayback.writeDraft(summary, folder: folder, character: name)
+            print("Created a standalone \(name) training draft.")
+        } else {
+            let count = try ReferencePlayback.write(source: source, folder: folder, character: name)
+            print("Mapped \(count) frames at 60 Hz for kinematic replay.")
+        }
+        if let cycle = summary.strideFrames {
+            print("Stride between left landings at frames \(cycle.lowerBound) and \(cycle.upperBound).")
+        } else {
+            print(summary.strideIssue ?? "No complete stride.")
+        }
         return 0
     }),
     ("train", "Train a policy in a run folder, or resume one.", trainCommand),

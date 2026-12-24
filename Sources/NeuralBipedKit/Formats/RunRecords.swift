@@ -107,6 +107,15 @@ public struct MetricsRecord: Codable, Sendable, Equatable {
     public var rewardTerms: [String: Double]
     public var collectSamplesPerSecond: Double
     public var updateSamplesPerSecond: Double
+    /// Raw wall times avoid conflating rollout rows and mirrored, multi-epoch gradient samples.
+    public struct Work: Codable, Sendable, Equatable {
+        public var collectionSeconds, updateSeconds, assistStrength, saturationFraction: Double
+        public var minibatches, nonFiniteMinibatches, epochsCompleted, completedEpisodes: Int
+        public var earlyStopped: Bool
+        public var stage: String
+        public var maximumKL, maximumGradientNorm, minimumLogStd, meanLogStd, maximumLogStd, explainedVariance: Double
+    }
+    public var work: Work?
 
     public init(updateIndex: Int, totalSteps: Int, wallTimeSeconds: Double, meanReturn: Double, meanEpisodeLength: Double,
                 policyLoss: Double, valueLoss: Double, approximateKL: Double, clipFraction: Double, entropy: Double,
@@ -132,7 +141,7 @@ public struct MetricsRecord: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case schema, updateIndex, totalSteps, wallTimeSeconds, meanReturn, meanEpisodeLength, policyLoss, valueLoss,
              approximateKL, clipFraction, entropy, learningRate, gradientNorm, rewardTerms, collectSamplesPerSecond,
-             updateSamplesPerSecond
+             updateSamplesPerSecond, work
     }
 
     public init(from decoder: any Decoder) throws {
@@ -153,6 +162,7 @@ public struct MetricsRecord: Codable, Sendable, Equatable {
         rewardTerms = try c.decode([String: Double].self, forKey: .rewardTerms)
         collectSamplesPerSecond = try c.decode(Double.self, forKey: .collectSamplesPerSecond)
         updateSamplesPerSecond = try c.decode(Double.self, forKey: .updateSamplesPerSecond)
+        work = try c.decodeIfPresent(Work.self, forKey: .work)
     }
 }
 

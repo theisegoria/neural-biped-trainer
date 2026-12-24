@@ -5,8 +5,8 @@ import Foundation
 public enum NeuralBipedCommands {
     static let evaluateUsage = """
         usage: neural-biped evaluate --policy <checkpoint | bundle folder | .nbpolicy | run folder> --character <name | file>
-                                     [--suite locomotion | natural-locomotion | signed-turns] [--stage NAME] [--record FILE] [--out REPORT.json] [--json]
-                                     [--threads N] [--episodes N] [--prefix NAME] [--environment FILE]
+                                     [--suite locomotion | natural-locomotion | signed-turns] [--stage NAME] [--engine native|coreml] [--record FILE] [--record-episode N] [--out REPORT.json] [--json]
+                                     [--threads N] [--evaluation-seed N] [--layout-seed N] [--episodes N] [--prefix NAME] [--environment FILE]
           Or use --run FOLDER [--checkpoint best | latest | update-NNNNNN] to load the trained character, physics and suite.
         """
 
@@ -15,7 +15,7 @@ public enum NeuralBipedCommands {
     public static func evaluate(_ arguments: [String], output: CommandOutput) throws -> Int32 {
         if arguments.contains("--help") { output.line(evaluateUsage); return 0 }
         let args = try CommandArguments(arguments, command: "evaluate",
-                                        options: ["policy", "character", "suite", "stage", "record", "out", "threads",
+                                        options: ["policy", "character", "suite", "stage", "engine", "record-episode", "record", "out", "evaluation-seed", "layout-seed", "threads",
                                                   "episodes", "prefix", "environment", "run", "checkpoint"],
                                         flags: ["json"])
         try args.noPositionals()
@@ -23,9 +23,43 @@ public enum NeuralBipedCommands {
         let loaded = context.loaded, character = context.character
         let recordingURL = args.value("record").map(CommandHelpers.url)
             ?? (args.value("run") != nil ? context.run.map { RunLayout.url(RunLayout.recording, in: $0) } : nil)
+        let engine = args.value("engine") ?? "native"
+        var evidence: RecordingIndex.Evidence?
+        if recordingURL != nil {
+            let standalone = loaded.source == .bundle || loaded.source == .policyArchive
+            let source: URL
+            if engine == "coreml", loaded.source == .bundle {
+                source = loaded.url.deletingLastPathComponent().appendingPathComponent(PolicyBundle.coreMLName)
+                    .appendingPathComponent("Data/com.apple.CoreML/model.mlmodel")
+            } else {
+                source = loaded.url
+            }
+            let body = loaded.manifest?.playbackSettings?.builtIn ??
+                CharacterRegistry.builtIns.first { (try? $0.make([:])) == character.description }?.name ?? character.name
+            evidence = try .init(role: standalone ? "export" : "simulation", engine: engine, body: body,
+                                 characterSHA256: characterHash(character.description),
+                                 sourceSHA256: loaded.checkpointSHA256 ?? RecordingIndex.digest(Data(contentsOf: source)),
+                                 checkpointSHA256: loaded.checkpointSHA256 ?? loaded.manifest?.provenance["checkpointSHA256"],
+                                 trainingSeed: context.trainingSeed,
+                                 evaluationSeed: args.value("evaluation-seed").flatMap(UInt64.init),
+                                 layoutSeed: args.value("layout-seed").flatMap(UInt64.init))
+        }
         let evaluator = try makeEvaluator(character, args: args, recording: recordingURL,
-                                          defaultSuite: context.suite)
-        let run = try evaluator.run(loaded.policy, stage: args.value("stage"))
+                                          defaultSuite: context.suite, evidence: evidence)
+        let run: EvaluationRun
+        let stage = args.value("stage")
+        switch engine {
+        case "native": run = try evaluator.run(loaded.policy, stage: stage)
+        case "coreml":
+            guard loaded.source == .bundle, let manifest = loaded.manifest else {
+                throw BipedError("Use --policy with a standalone bundle for Core ML evaluation.")
+            }
+            let url = loaded.url.deletingLastPathComponent().appendingPathComponent(PolicyBundle.coreMLName)
+            run = try runBlocking {
+                try await evaluator.runCoreML(packageURL: url, batch: manifest.coreMLBatch, computeUnits: .cpuOnly, stage: stage)
+            }
+        default: throw BipedError("Use --engine native or coreml.")
+        }
         var reportURL = args.value("out").map(CommandHelpers.url)
         if reportURL == nil, let folder = context.run {
             let stamp = String(format: "%.6f", Date().timeIntervalSince1970)
@@ -59,10 +93,10 @@ public enum NeuralBipedCommands {
     }
 
     static func makeEvaluator(_ character: EvaluationCharacter, args: CommandArguments, recording: URL?,
-                              defaultSuite: String? = nil) throws -> PolicyEvaluator {
+                              defaultSuite: String? = nil, evidence: RecordingIndex.Evidence? = nil) throws -> PolicyEvaluator {
         let suiteName = args.value("suite") ?? defaultSuite ?? EvaluationSuite.locomotionName
         let episodes = try args.integer("episodes", range: 1...256) ?? 8
-        let suite: EvaluationSuite
+        var suite: EvaluationSuite
         switch suiteName {
         case EvaluationSuite.locomotionName: suite = .locomotion(for: character, episodes: episodes)
         case EvaluationSuite.signedTurnsName: suite = .signedTurns(for: character, episodes: episodes)
@@ -71,9 +105,20 @@ public enum NeuralBipedCommands {
             throw BipedError("There is no built-in evaluation suite named '\(suiteName)'.",
                              recovery: "Use '\(EvaluationSuite.locomotionName)' '\(EvaluationSuite.naturalLocomotionName)' or '\(EvaluationSuite.signedTurnsName)'.")
         }
+        func optionalSeed(_ name: String) throws -> UInt64? {
+            guard let text = args.value(name) else { return nil }
+            guard let seed = UInt64(text) else { throw BipedError("Invalid --\(name). Use a non-negative integer.") }
+            return seed
+        }
+        try suite.selectSeeds(evaluation: optionalSeed("evaluation-seed"), layout: optionalSeed("layout-seed"))
         let threads = try args.integer("threads", range: 1...256) ?? min(4, ProcessorInfo.performanceCoreCount)
-        return try PolicyEvaluator(character: character, suite: suite,
-                                   options: .init(threadCount: threads, recordingURL: recording))
+        let episode = try args.integer("record-episode", range: 0...(episodes-1)) ?? 0
+        guard recording != nil || args.value("record-episode") == nil else {
+            throw BipedError("Specify a recording destination with --record-episode.")
+        }
+        var options = PolicyEvaluator.Options(threadCount: threads, recordingURL: recording, recordingEpisode: episode)
+        options.evidence = evidence
+        return try PolicyEvaluator(character: character, suite: suite, options: options)
     }
 
     /// The readable table of an evaluation.

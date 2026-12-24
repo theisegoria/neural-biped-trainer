@@ -50,7 +50,7 @@ public struct EvaluationCharacter: Sendable {
     public var speedScale: Double { (gravity * nominalHeight).squareRoot() }
 
     /// A fresh compiled model.
-    public func makeModel() throws -> MuJoCoModel { try MuJoCoModel(xml: mjcf) }
+    public func makeModel() throws -> MuJoCoModel { try MuJoCoModel(xml: terrainMJCF ?? mjcf) }
 }
 
 /// Characters known by name, and character files. The command-line tool resolves `--character` through this.

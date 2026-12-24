@@ -75,10 +75,43 @@ class ExitStatusTests(PairTestCase):
         self.assertNotIn("best", summary)
         self.assertTrue((self.output / "summary-1.json").exists())
 
+    def test_repeated_scenario_invalidates_review(self):
+        self.main("--run", "--seeds", "2", environment={"FAKE_DUPLICATE": 1})
+        self.assertIn("Invalid locomotion", self.summary(2)["reviewError"])
+
+    def test_confirmation_and_ledger(self):
+        ledger = self.folder / "campaign"
+        self.main("--run", "--campaign", str(ledger), "--seeds", "2")
+        self.assertEqual([self.summary(2)["seed"], len(self.train_calls())], [2, 1])
+        self.assertGreater(json.loads(ledger.read_text().splitlines()[1])["seconds"], 0)
+
+    def test_held_out_seeds_cannot_be_reused_or_omitted_in_qualification(self):
+        for args in [("--evaluation-seed", "0"), ("--evaluation-seed", "13", "--layout-seed", "13"),
+                     ("--layout-seed", "34"), ("--qualification", "--campaign", str(self.folder / "ledger"))]:
+            with self.assertRaises(SystemExit):
+                self.main("--run", *args)
+        self.assertFalse(self.calls.exists())
+
+    def test_spent_pilot_allowance_stops_before_launch(self):
+        ledger = self.folder / "campaign"
+        ledger.write_text('{"job": "a"}\n{"job": "a", "seconds": 32000}\n')
+        with self.assertRaises(SystemExit):
+            self.main("--run", "--campaign", str(ledger))
+        self.assertEqual(self.train_calls(), [])
+
+    def test_character_mismatch_stops_before_launch(self):
+        with self.assertRaises(SystemExit):
+            self.main("--body", "humanoid-minimal", "--run")
+        self.assertEqual(self.train_calls(), [])
+
     def test_passing_review_reports_a_flat_pass(self):
         self.main("--run", environment={"FAKE_PASS": 1})
         self.assertTrue(self.summary(0)["latest"]["flatPass"])
         self.assertEqual(self.summary(0)["latest"]["passed"], 16)
+
+    def test_wrong_turn_direction_invalidates_a_nominal_flat_pass(self):
+        self.main("--run", "--seeds", "0", environment={"FAKE_PASS": 1, "FAKE_WRONG_TURN": 1})
+        self.assertFalse(self.summary(0)["latest"]["flatPass"])
 
     def test_dry_run_failure_stops_and_names_the_log(self):
         with self.assertRaises(SystemExit) as stop:

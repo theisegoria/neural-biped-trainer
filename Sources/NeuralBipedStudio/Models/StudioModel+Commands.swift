@@ -174,6 +174,14 @@ extension StudioModel {
         }
     }
 
+    func viewTrainingCourse(_ slot: Int) {
+        guard stageSource == .live, !isBusy, !stage.isPaused,
+              let settings = session?.settings, settings.task.terrain == .mixed,
+              BipedEnvironmentConfiguration.Terrain.trainingOrder.indices.contains(slot),
+              slot < settings.budget.environmentCount else { return }
+        control(.view(environment: slot))
+    }
+
     /// Sends a push to the live character (from the stage's controls).
     func push(x: Double, y: Double, z: Double) { control(.push(x: x, y: y, z: z)) }
 

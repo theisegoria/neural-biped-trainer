@@ -139,7 +139,7 @@ enum CommandHelpers {
 
     /// Resolve the exact trained character and physics for both standalone commands.
     static func policyContext(_ args: CommandArguments) throws
-        -> (loaded: LoadedPolicy, character: EvaluationCharacter, suite: String?, run: URL?) {
+        -> (loaded: LoadedPolicy, character: EvaluationCharacter, suite: String?, run: URL?, trainingSeed: UInt64?) {
         guard args.value("run") == nil || args.value("policy") == nil else {
             throw BipedError("Use either --run or --policy, not both.")
         }
@@ -167,28 +167,48 @@ enum CommandHelpers {
         let override = try args.value("environment").map { try self.environment($0, policyURL: nil) }
         // A copied bundle or .nbpolicy may sit inside a different run. Never take that
         // run's physics, or publish manual assessments into its evaluations folder.
-        if args.value("run") == nil, loaded.source == .bundle || loaded.source == .policyArchive,
-           let manifest = loaded.manifest, let clock = manifest.clockEvaluation {
+        if loaded.source == .bundle || loaded.source == .policyArchive, let manifest = loaded.manifest {
+            guard args.value("run") == nil else { throw BipedError("Use --policy to open a standalone export.") }
             try manifest.check(against: loaded.policy)
-            let environment = override ?? clock.environment
+            let stored = manifest.playbackSettings
+            let environment = override ?? stored?.environment ?? BipedEnvironmentConfiguration()
             let description: CharacterDescription
+            let simulation: SimulationOptions
             if let selected = args.value("character") {
                 let chosen = try EvaluationCharacters.resolve(selected, environment: environment)
-                if try NeuralBipedCommands.characterHash(chosen.description) != manifest.characterHash {
-                    return (loaded, chosen, manifest.provenance["evaluationSuite"], nil)
-                }
                 description = chosen.description
+                simulation = stored?.simulation ?? chosen.simulation
             } else {
-                guard let key = clock.builtIn, let entry = CharacterRegistry.named(key),
-                      let builtIn = try? entry.make([:]),
-                      try NeuralBipedCommands.characterHash(builtIn) == manifest.characterHash else {
+                // Legacy archives can have a mesh name instead of a registry key. Identify the
+                // exact built-in by its description, independent of the enclosing directory.
+                let match = try CharacterRegistry.builtIns.lazy.compactMap { entry -> (CharacterDescription, SimulationOptions)? in
+                    if let key = stored?.builtIn, entry.name != key { return nil }
+                    guard let body = try? entry.make([:]),
+                          try NeuralBipedCommands.characterHash(body) == manifest.characterHash else { return nil }
+                    return (body, entry.simulation)
+                }.first
+                guard let match else {
                     throw BipedError("The original character is unavailable.",
                                      recovery: "Supply the trained character with --character <name or file>.")
                 }
-                description = builtIn
+                description = match.0
+                simulation = stored?.simulation ?? match.1
             }
-            let character = try EvaluationCharacter(description, simulation: clock.simulation, environment: environment)
-            return (loaded, character, manifest.provenance["evaluationSuite"], nil)
+            guard try NeuralBipedCommands.characterHash(description) == manifest.characterHash,
+                  description.actuators.map(\.name) == manifest.actionNames else {
+                throw BipedError("The character or its actuator order differs from the exported policy.")
+            }
+            let character = try EvaluationCharacter(description, simulation: simulation, environment: environment)
+            let probe = try BipedVectorEnvironment(model: character.makeModel(), roles: character.roles,
+                                                   configuration: environment, environmentCount: 1, threadCount: 1)
+            let layout = probe.layout.entries.map {
+                PolicyManifest.ObservationSegment(name: $0.field.rawValue, start: $0.range.lowerBound, count: $0.range.count)
+            }
+            guard layout == manifest.observationLayout, probe.actionCount == manifest.actionCount else {
+                throw BipedError("The observation or action layout differs from the exported policy.")
+            }
+            return (loaded, character, manifest.provenance["evaluationSuite"], nil,
+                    manifest.provenance["trainingSeed"].flatMap(UInt64.init))
         }
         let configuration = try run.map { try RunConfiguration.read(from: RunLayout.url(RunLayout.configuration, in: $0)) }
         let environment = try override ?? configuration?.environment ?? self.environment(nil, policyURL: inputURL)
@@ -200,7 +220,7 @@ enum CommandHelpers {
             character = try NeuralBipedCommands.resolveCharacter(args.value("character"), manifest: loaded.manifest,
                                                                  environment: environment)
         }
-        return (loaded, character, configuration?.evaluation.suite, run)
+        return (loaded, character, configuration?.evaluation.suite, run, configuration?.seed)
     }
 
     /// The environment configuration a policy was trained with: from `--environment` (a `BipedEnvironmentConfiguration`

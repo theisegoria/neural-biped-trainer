@@ -71,11 +71,11 @@ final class StageScene {
 
     /// Half the angle the key light spans, in radians, and where its lights sit across that span. Each light renders
     /// its own shadow map: four cost about 5 ms a frame more than one in the offscreen renderer on an M5.
-    static let keySoftness: Float = 0.035
-    static let keyPattern: [SIMD2<Float>] = [[0.1, 0.05], [0.95, 0.2], [-0.75, 0.65], [-0.35, -0.9]]
+    static let keySoftness: Float = 0.021
+    static let keyPattern: [SIMD2<Float>] = [[0.45, 0.15], [-0.45, -0.15]]
 
     /// How strongly the floor reflects the figure.
-    static let reflectionOpacity: Float = 0.2
+    static let reflectionOpacity: Float = 0.085
 
     /// Side of the ground square, in metres. It is recentred under the camera target in whole metres, so the grid
     /// stays fixed to the world while the figure walks away.
@@ -93,14 +93,14 @@ final class StageScene {
         // Rim: from behind, to separate the figure from the dark backdrop.
         // The key is a cluster of lights a few degrees apart, each casting its own shadow: together they give the
         // shadow the soft edge of a large source, wider the farther it falls from what casts it.
-        let keyDirection = SIMD3<Float>(2.1, 4.4, 0.9)
+        let keyDirection = SIMD3<Float>(2.6, 4.2, 0.65)
         let across = simd_normalize(simd_cross(keyDirection, SIMD3(0, 1, 0))), up = simd_normalize(simd_cross(across, keyDirection))
         let spread = simd_length(keyDirection) * tan(Self.keySoftness)
         var keys: [DirectionalLight] = []
         for offset in Self.keyPattern {
             let key = DirectionalLight()
-            key.light.intensity = 3_000 / Float(Self.keyPattern.count)
-            key.light.color = StagePalette.nsColor([1.0, 0.985, 0.96])
+            key.light.intensity = 2_850 / Float(Self.keyPattern.count)
+            key.light.color = StagePalette.nsColor([1.0, 0.957, 0.893])
             var shadow = DirectionalLightComponent.Shadow(shadowProjection: .automatic(maximumDistance: 12), depthBias: 0.6)
             shadow.cascades = .automatic
             key.shadow = shadow
@@ -109,12 +109,12 @@ final class StageScene {
         }
         let fill = DirectionalLight()
         fill.light.intensity = 520
-        fill.light.color = StagePalette.nsColor([0.96, 0.98, 1])
+        fill.light.color = StagePalette.nsColor([0.73, 0.865, 1])
         fill.look(at: .zero, from: [-1.2, 1.0, -2.8], relativeTo: nil)
         let rim = DirectionalLight()
-        rim.light.intensity = 1_050
-        rim.light.color = StagePalette.nsColor([0.97, 0.99, 1])
-        rim.look(at: .zero, from: [-1.8, 2.4, 1.5], relativeTo: nil)
+        rim.light.intensity = 1_430
+        rim.light.color = StagePalette.nsColor([0.68, 0.865, 1])
+        rim.look(at: .zero, from: [-2.25, 1.5, 1.55], relativeTo: nil)
         for l in keys + [fill, rim] { lightRig.addChild(l) }
         root.addChild(lightRig)
 
@@ -149,7 +149,7 @@ final class StageScene {
     }
 
     /// The floor's material for a square `metres` wide centred on the origin, sampled at `size` pixels: its grid,
-    /// colour and radial fade into the backdrop. The floor and the terrain share it, so they read as one ground.
+    /// colour and radial fade into the backdrop. The course uses a world-aligned tile of the same grid.
     static func groundMaterial(metres: Float, pixels size: Int) -> PhysicallyBasedMaterial? {
         let pixels = StageGeometry.groundPixels(size: size, metres: metres, fadeStart: 4, fadeEnd: groundSize / 2 - 1)
         var alphaPixels = pixels
@@ -176,14 +176,15 @@ final class StageScene {
     // MARK: Building
 
     /// Draws rough ground for `field` (the run's seeded height field) on top of the floor, or removes it for nil.
-    /// The terrain draws first in the floor's group and writes depth, so the floor does not add a second layer
-    /// under it; the foot shadows draw last, on its surface.
-    func setTerrain(_ field: SimulationOptions.HeightField?) {
-        let mesh = field.flatMap(StageTerrainMesh.init(field:))
+    /// The opaque terrain writes depth before the translucent floor and the contact shadows.
+    func setTerrain(_ field: SimulationOptions.HeightField?, boxes: [SimulationOptions.TerrainBox] = []) {
+        let mesh = boxes.isEmpty ? field.flatMap(StageTerrainMesh.init(field:)) : StageTerrainMesh(boxes: boxes)
         guard mesh != terrain else { return }
         terrainEntity?.removeFromParent()
         terrainEntity = nil
         terrain = mesh
+        needsBodyPose = true  // Reproject contact shadows even if a paused pose has not changed.
+        if terrain != nil { reflection?.isEnabled = false }
         guard let entity = mesh?.makeEntity() else { return }
         entity.components.set(ModelSortGroupComponent(group: floorOrder, order: 0))
         if let imageLight { entity.components.set(ImageBasedLightReceiverComponent(imageBasedLight: imageLight)) }
@@ -379,7 +380,8 @@ final class StageScene {
             needsSkinPose = false
         }
         if !skinEntity.isEnabled { skinEntity.isEnabled = true }
-        if let reflection, !reflection.isEnabled { reflection.isEnabled = true }
+        // The mirrored figure is only correct for the flat floor at y = 0.
+        if let reflection, reflection.isEnabled != (terrain == nil) { reflection.isEnabled = terrain == nil }
     }
 
     /// With the skin shown, the collision shapes are hidden, except those of the selected body, which glow through

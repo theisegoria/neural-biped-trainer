@@ -74,6 +74,29 @@ enum MotionExample {
         #expect(try RunConfigurationMapping.configuration(.init()).ppo.network.observationCount == 126)
     }
 
+    @Test(arguments: ReferencePlayback.characters)
+    func replayAndDraftUseTheActualBody(_ name: String) throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let root = folder.url.appendingPathComponent("Library")
+        let source = try MotionExample.write(in: folder.url)
+        let replay = try MotionLibrary.importReplay(from: source, library: root, character: name)
+        let stride = try ReferenceStride(from: source)
+        let start = try ReferenceInitialisation(probability: 1).filled(from: source, character: name)
+        #expect(start.frames?.isEmpty == false)
+        let draft = try MotionLibrary.draft(for: replay, matching: stride, in: root)
+        #expect(RunConfigurationMapping.character(in: draft) == name)
+        #expect(RunConfigurationMapping.character(in: replay) == name)
+        try FileManager.default.removeItem(at: source)
+        try RunConfigurationMapping.prepareDraft(in: draft)
+        let config = try RunConfiguration.read(from: RunLayout.url(RunLayout.configuration, in: draft))
+        let expected = try RunConfiguration.defaults(character: .builtIn(name: name, options: [:]))
+        #expect(config.ppo.network.observationCount == expected.ppo.network.observationCount)
+        #expect(config.ppo.network.actionCount == expected.ppo.network.actionCount)
+        #expect(config.environment.referenceStride == stride)
+        #expect(try Recording.load(from: replay).frameCount == 62)
+    }
+
     @Test func aCutBreaksTheStrideAndTravel() throws {
         let folder = try TemporaryFolder()
         defer { folder.cleanUp() }

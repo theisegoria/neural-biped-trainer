@@ -25,6 +25,7 @@ public struct ObservationLayout: Codable, Sendable, Equatable {
         /// For each foot, the sine and cosine of its gait-clock phase, feet in `CharacterRoles.footBodies` order with
         /// a half-cycle offset between two feet (2 × feet). Present only with `BipedEnvironmentConfiguration.gaitClock`.
         case gaitClock
+        case terrainHeights
 
         /// The fields every observation has, in order. Optional fields (`optionalCases`) are left out so that a
         /// layout without them still lists exactly `allCases`.
@@ -34,7 +35,7 @@ public struct ObservationLayout: Codable, Sendable, Equatable {
         ]
 
         /// Fields that appear, after `allCases`, only when their option is on.
-        public static let optionalCases: [Field] = [.gaitClock]
+        public static let optionalCases: [Field] = [.gaitClock, .terrainHeights]
     }
 
     public struct Entry: Codable, Sendable, Equatable {
@@ -44,12 +45,14 @@ public struct ObservationLayout: Codable, Sendable, Equatable {
 
     public let entries: [Entry]
 
-    init(jointCount: Int, actionCount: Int, footCount: Int, gaitClock: Bool = false) {
-        let sizes: [(Field, Int)] = [
+    init(jointCount: Int, actionCount: Int, footCount: Int, gaitClock: Bool = false, terrainSensing: Bool = false) {
+        var sizes: [(Field, Int)] = [
             (.projectedGravity, 3), (.rootLinearVelocity, 3), (.rootAngularVelocity, 3), (.rootHeight, 1),
             (.jointPositions, jointCount), (.jointVelocities, jointCount), (.previousAction, actionCount),
             (.command, 3), (.footContacts, footCount),
-        ] + (gaitClock ? [(.gaitClock, 2 * footCount)] : [])
+        ]
+        if gaitClock { sizes.append((.gaitClock, 2 * footCount)) }
+        if terrainSensing { sizes.append((.terrainHeights, BipedEnvironmentConfiguration.TerrainSensing.count)) }
         var start = 0
         entries = sizes.map { field, size in
             defer { start += size }
@@ -77,6 +80,13 @@ public struct ObservationLayout: Codable, Sendable, Equatable {
         if clock.count == 4 {
             pairs.append(MirroredObservationPair(left: clock.lowerBound, right: clock.lowerBound + 2))
             pairs.append(MirroredObservationPair(left: clock.lowerBound + 1, right: clock.lowerBound + 3))
+        }
+        let grid = range(of: .terrainHeights)
+        let width = BipedEnvironmentConfiguration.TerrainSensing.lateral.count
+        for start in stride(from: grid.lowerBound, to: grid.upperBound, by: width) where start + width <= grid.upperBound {
+            for i in 0..<(width / 2) {
+                pairs.append(.init(left: start + i, right: start + width - 1 - i))
+            }
         }
         return pairs
     }

@@ -182,12 +182,14 @@ public struct RunConfiguration: Codable, Sendable, Equatable {
     public static func defaults(character source: CharacterSource, environmentCount: Int = RunConfiguration.defaultEnvironmentCount,
                                 threadCount: Int = ProcessorInfo.performanceCoreCount, seed: UInt64 = 0,
                                 relativeTo folder: URL? = nil,
-                                gaitClock: BipedEnvironmentConfiguration.GaitClock? = nil) throws -> RunConfiguration {
+                                gaitClock: BipedEnvironmentConfiguration.GaitClock? = nil,
+                                terrainSensing: BipedEnvironmentConfiguration.TerrainSensing? = nil) throws -> RunConfiguration {
         let character = try source.load(relativeTo: folder)
         let summary = character.summary
         var environment = BipedEnvironmentConfiguration()
         environment.actionScale = summary.suggestedActionScale
         environment.gaitClock = gaitClock
+        environment.terrainSensing = terrainSensing
         // A built-in character brings the simulation options it was designed and tested with.
         let simulation: SimulationOptions
         if case let .builtIn(name, _) = source, let builtIn = CharacterRegistry.named(name) {

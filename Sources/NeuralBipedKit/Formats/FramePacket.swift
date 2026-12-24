@@ -14,7 +14,7 @@ import Foundation
 //       f32 local position xyz, f32 local orientation wxyz
 //
 // FramePacket ('F'), one per displayed step:
-//    0  u8  kind = 0x46            1  u8 version = 1        2  u16 reserved = 0
+//    0  u8  kind = 0x46            1  u8 version = 1        2  u16 live course slot + 1 or zero
 //    4  u32 body count B           8  u32 contact count C
 //   12  u16 command count K       14  u16 reward term count R
 //   16  u64 step                  24  f64 time (seconds)
@@ -154,12 +154,12 @@ struct WireReader {
         guard remaining == 0 else { throw FrameWireErrors.oversized }
     }
 
-    mutating func preamble(_ kind: FramePacketKind) throws {
+    @discardableResult mutating func preamble(_ kind: FramePacketKind) throws -> UInt16 {
         let k = try u8()
         guard k == kind.rawValue else { throw FrameWireErrors.wrongKind(k) }
         let v = try u8()
         guard v == FrameWire.version else { throw FrameWireErrors.unknownVersion(v) }
-        _ = try u16()
+        return try u16()
     }
 }
 
@@ -286,6 +286,9 @@ public struct FrameHeader: Sendable, Equatable {
 public struct FramePacket: Sendable, Equatable {
     public static let fixedBytes = 44
 
+    /// The optional mixed-training course in the formerly reserved word. Old
+    /// readers ignore this word. Single-world runs and recordings keep zero.
+    public var liveCourseSlot: Int?
     public var step: UInt64
     public var time: Double
     public var centerOfMass: SIMD3<Float>
@@ -340,7 +343,14 @@ public struct FramePacket: Sendable, Equatable {
         w.bytes.reserveCapacity(Self.byteCount(bodies: bodies, contacts: contactsCount, commands: command.count, rewardTerms: rewardTerms.count))
         w.u8(FramePacketKind.frame.rawValue)
         w.u8(FrameWire.version)
-        w.u16(0)
+        if let slot = liveCourseSlot {
+            guard BipedEnvironmentConfiguration.Terrain.trainingOrder.indices.contains(slot) else {
+                throw BipedError("Unknown preview course.")
+            }
+            w.u16(UInt16(slot + 1))
+        } else {
+            w.u16(0)
+        }
         w.u32(UInt32(bodies))
         w.u32(UInt32(contactsCount))
         w.u16(UInt16(command.count))
@@ -370,7 +380,11 @@ public struct FramePacket: Sendable, Equatable {
     public mutating func decode(_ bytes: some ContiguousBytes) throws {
         try bytes.withUnsafeBytes { raw in
             var r = WireReader(raw: raw)
-            try r.preamble(.frame)
+            let slot = Int(try r.preamble(.frame)) - 1
+            guard slot < BipedEnvironmentConfiguration.Terrain.trainingOrder.count else {
+                throw BipedError("Unknown preview course.")
+            }
+            liveCourseSlot = slot >= 0 ? slot : nil
             let bodies = Int(try r.u32()), contactsCount = Int(try r.u32())
             let commands = Int(try r.u16()), terms = Int(try r.u16())
             guard bodies <= FrameLimits.maxBodies else { throw FrameWireErrors.limit("bodies", bodies, FrameLimits.maxBodies) }

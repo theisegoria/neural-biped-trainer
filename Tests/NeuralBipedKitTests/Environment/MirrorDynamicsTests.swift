@@ -412,6 +412,7 @@ struct MirrorProbe {
         case .previousAction: joints[actuatorJoint[offset]].name
         case .command: ["forward", "lateral", "yaw rate"][offset]
         case .footContacts: footNames[offset]
+        case .terrainHeights: "row \(offset / 5) column \(offset % 5)"
         case .gaitClock: "\(footNames[offset / 2]) \(offset % 2 == 0 ? "sin" : "cos")"
         }
     }

@@ -2,7 +2,7 @@ import Foundation
 
 extension NeuralBipedCommands {
     static let benchmarkUsage = """
-        usage: neural-biped benchmark [--character <name | file>] [--quick] [--counts N,...] [--seconds S] [--out FILE] [--json] [--save]
+        usage: neural-biped benchmark [--character <name | file>] [--quick] [--counts N,...] [--threads N,...] [--minibatch-rows N] [--seconds S] [--out FILE] [--json] [--save]
           --save stores the recommendation as this Mac's hardware preset; new training runs then use its thread count.
           GPU stages run only with NBS_GPU_TESTS=1 and Neural Engine stages only with NBS_ANE_TESTS=1 in the environment.
         """
@@ -11,7 +11,7 @@ extension NeuralBipedCommands {
     public static func benchmark(_ arguments: [String], output: CommandOutput) throws -> Int32 {
         if arguments.contains("--help") { output.line(benchmarkUsage); return 0 }
         let args = try CommandArguments(arguments, command: "benchmark",
-                                        options: ["character", "out", "counts", "seconds"], flags: ["quick", "json", "save"])
+                                        options: ["character", "out", "counts", "seconds", "threads", "minibatch-rows"], flags: ["quick", "json", "save"])
         try args.noPositionals()
         let character = try EvaluationCharacters.resolve(args.value("character") ?? "reference-humanoid")
         var seconds: Double?
@@ -22,7 +22,8 @@ extension NeuralBipedCommands {
             seconds = value
         }
         let options = ComputeBenchmark.Options(quick: args.flag("quick"), environmentCounts: try args.integerList("counts"),
-                                               secondsPerMeasurement: seconds)
+                                               secondsPerMeasurement: seconds, threadCounts: try args.integerList("threads"),
+                                               minibatchRows: try args.integer("minibatch-rows", range: 1...65536))
         let benchmark = ComputeBenchmark(character: character, options: options)
         let report = try runBlocking { try await benchmark.run() }
         if let out = args.value("out") { try CommandHelpers.writeJSON(report, to: CommandHelpers.url(out)) }
@@ -62,6 +63,11 @@ extension NeuralBipedCommands {
         CommandHelpers.table(rows).forEach(output.line)
 
         output.line("")
+        for i in report.inference where i.plannedOperations != nil {
+            let operations = i.plannedOperations ?? [:]
+            let summary = operations.keys.sorted().map { "\($0) × \(operations[$0] ?? 0)" }.joined(separator: ", ")
+            output.line("\(i.backend.label) planned operators (runtime placement may differ): \(summary)")
+        }
         output.line("Whole collection loop (samples per second, with one rebuild per \(report.rolloutSteps)-step rollout):")
         rows = [["backend", "envs", "threads", "samples/s", "with rebuild"]]
         for l in report.wholeLoop {

@@ -216,3 +216,63 @@ struct RunSessionTests {
         #expect(session.snapshot.charts.rewardTerms.count == SampleRuns.rewardTerms.count)
     }
 }
+
+import Darwin
+
+/// Main-actor queue and data-path timings. Offscreen Metal timing is reported
+/// by StagePlaybackProfileTests after the training job releases the GPU.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["NBS_INTERACTION_PATH"] != nil))
+@MainActor func timedSessionInteractions() async throws {
+    let environment = ProcessInfo.processInfo.environment
+    let report = try #require(environment["NBS_INTERACTION_PATH"])
+    let clip = try #require(environment["NBS_INTERACTION_RECORDING"])
+    let recording = try Recording.decode(Data(contentsOf:URL(fileURLWithPath:clip)))
+    try #require(recording.frameCount > 180)
+    let folder = try TemporaryFolder()
+    defer { folder.cleanUp() }
+    let run = try SampleRuns.writeRun(at:folder.url.appendingPathComponent("run"),state:.training,updates:0)
+    let url = RunLayout.url(RunLayout.metrics,in:run)
+    var data = Data()
+    for i in 0..<100_000 { data += try line(i) }
+    try data.write(to:url)
+    let session = RunSession(url:run,chartBuckets:240)
+    defer { session.close() }
+    let player = RecordingPlayer(), stage = StageModel()
+    player.show(recording,on:stage)
+    let clock = ContinuousClock()
+    let start = clock.now
+    let load = Task { await session.open(watch:false) }
+    var deadlines = [Double](), feedback = [Double]()
+    for tick in 0..<180 {
+        let due = start + .seconds(Double(tick+1)/60)
+        try await Task.sleep(until:due,clock:clock)
+        let activation = clock.now
+        stage.camera.orbit(by:.init(0.01,-0.02))
+        if tick.isMultiple(of:30) {
+            player.play()
+            player.setVisible(false)
+            session.setVisible(false)
+            player.setVisible(true)
+            session.setVisible(true)
+            player.pause()
+        }
+        let position = tick.isMultiple(of:4) ? (tick*37)%recording.frameCount : tick
+        player.seek(to:position)
+        await Task.yield()
+        try #require(player.position == position)
+        let end = clock.now
+        deadlines.append((end-due) / .milliseconds(1))
+        feedback.append((end-activation) / .milliseconds(1))
+    }
+    await load.value
+    let seconds = (clock.now-start) / .seconds(1)
+    #expect(session.snapshot.charts.updateCount == 100_000)
+    #expect(session.snapshot.charts.meanReturn.count <= 481)
+    var usage = rusage()
+    try #require(getrusage(RUSAGE_SELF,&usage) == 0)
+    func p95(_ samples: [Double]) -> Double { samples.sorted()[Int(ceil(0.95*Double(samples.count)))-1] }
+    let result: [String:Double] = ["requests":Double(feedback.count), "scheduledP95MS":p95(deadlines),
+        "dispatchP95MS":p95(feedback), "workSeconds":seconds, "peakProcessBytes":Double(usage.ru_maxrss),
+        "overFrameBudget":Double(deadlines.filter { $0 > 1000/60 }.count)]
+    try JSONEncoder().encode(result).write(to:URL(fileURLWithPath:report),options:.atomic)
+}

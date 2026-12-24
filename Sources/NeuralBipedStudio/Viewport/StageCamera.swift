@@ -170,7 +170,7 @@ struct StageCamera: Equatable, Sendable {
     /// Advances inertia, preset easing and, when `followTarget` is given, the follow glide by `dt` seconds.
     /// `snap` jumps straight to the follow target (after a teleport). Returns whether anything moved.
     @discardableResult
-    mutating func step(dt: Float, followTarget: SIMD3<Float>?, snap: Bool = false) -> Bool {
+    mutating func step(dt: Float, followTarget: SIMD3<Float>?, snap: Bool = false, ground: Float? = nil) -> Bool {
         guard dt > 0 else { return false }
         let before = self
         if orbitVelocity != .zero {
@@ -191,6 +191,12 @@ struct StageCamera: Equatable, Sendable {
             let k: Float = snap ? 1 : 1 - exp(-dt / Self.followTimeConstant)
             anchor.x += (f.x - anchor.x) * k
             anchor.z += (f.z - anchor.z) * k
+            // Move only with the supporting terrain. A crouch, jump or fall
+            // remains visible relative to that surface. Preserve the user's pan.
+            if let ground, ground.isFinite {
+                let vertical: Float = snap ? 1 : 1 - exp(-dt / 0.23)
+                anchor.y += (Self.default.anchor.y + ground - anchor.y) * vertical
+            }
         }
         return self != before
     }

@@ -7,7 +7,7 @@ extension NeuralBipedCommands {
 
     static let exportUsage = """
         usage: neural-biped export --policy <checkpoint | .nbpolicy | run folder> --character <name | file> --out <folder>
-                                   [--float16] [--batch N,...] [--allow-failing] [--json] [--threads N] [--episodes N]
+                                   [--float16] [--batch N,...] [--allow-failing] [--json] [--threads N] [--evaluation-seed N] [--layout-seed N] [--episodes N]
                                    [--prefix NAME] [--environment FILE] [--suite NAME] [--validate-units cpu | all]
           Or use --run FOLDER [--checkpoint best | latest | update-NNNNNN] --output FOLDER
           with --precision float16 | float32 and --batch 1 | flexible.
@@ -30,7 +30,7 @@ extension NeuralBipedCommands {
     public static func export(_ arguments: [String], output: CommandOutput) throws -> Int32 {
         if arguments.contains("--help") { output.line(exportUsage); return 0 }
         let args = try CommandArguments(arguments, command: "export",
-                                        options: ["policy", "character", "out", "batch", "threads", "episodes", "prefix",
+                                        options: ["policy", "character", "out", "batch", "evaluation-seed", "layout-seed", "threads", "episodes", "prefix",
                                                   "environment", "run", "checkpoint", "output", "precision", "suite", "request-id", "checkpoint-sha256", "validate-units"],
                                         flags: ["float16", "allow-failing", "json"])
         try args.noPositionals()
@@ -70,6 +70,7 @@ extension NeuralBipedCommands {
         }
         var manifest = try manifest(for: loaded, character: character, precision: precision, batch: batch)
         manifest.provenance["evaluationSuite"] = evaluator.suite.name
+        manifest.provenance["trainingSeed"] = context.trainingSeed.map(String.init)
         if let expected = args.value("checkpoint-sha256"), loaded.checkpointSHA256 != expected {
             throw BipedError("The requested checkpoint no longer matches the saved snapshot.")
         }
@@ -79,8 +80,12 @@ extension NeuralBipedCommands {
         let bundle = try PolicyBundle.write(loaded.policy, manifest: manifest, to: publication.staging)
         let packageURL = publication.staging.appendingPathComponent(PolicyBundle.coreMLName)
         let (validation, evaluation) = try runBlocking {
-            try await validateExport(bundle, allUnits: units == "all") {
-                try await evaluator.runCoreML(packageURL: packageURL, batch: batch, computeUnits: .cpuOnly)
+            try await validateExport(bundle, allUnits: units == "all", requireRoute: true) {
+                let core = try await CoreMLEvaluationPolicy.load(packageURL: packageURL, batch: batch, computeUnits: .cpuOnly)
+                let audit = try AuditedPolicy(core, reference: bundle.policy)
+                let result = try evaluator.run(using: audit)
+                try CommandHelpers.writeJSON(audit.vectors, to: bundle.url.appendingPathComponent(PolicyBundle.routeVectorsName))
+                return result
             }
         }
         let passed = validation.passed && evaluation.passed
@@ -99,6 +104,9 @@ extension NeuralBipedCommands {
             output.line("Parity (Core ML, CPU only, \(validation.sampleCount) samples): max error "
                         + "\(f(validation.coreMLMaxAbsoluteError)), tolerance \(f(validation.tolerance)), exports match: "
                         + "\(validation.exportsMatchPolicy ? "yes" : "no") — \(validation.passed ? "passed" : "FAILED").")
+            if let count = validation.routeSampleCount, let error = validation.maxRouteError {
+                output.line("Route parity over \(count) samples has a maximum error of \(f(error)).")
+            }
             output.line("Evaluation through the exported Core ML model:")
             printRun(evaluation, to: output)
             if passed {
@@ -113,24 +121,40 @@ extension NeuralBipedCommands {
     }
 
     static func clearExportVerdict(in folder: URL) throws {
-        for name in [PolicyBundle.validationName, bundleEvaluationName] {
+        for name in [PolicyBundle.validationName, bundleEvaluationName, PolicyBundle.routeVectorsName] {
             let file = folder.appendingPathComponent(name)
             if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
         }
     }
 
     /// Publish the combined verdict last, in one atomic JSON write. A parity-only pass is never visible.
-    static func validateExport(_ bundle: PolicyBundle, allUnits: Bool = false,
+    static func validateExport(_ bundle: PolicyBundle, allUnits: Bool = false, requireRoute: Bool = false,
                                evaluation: @Sendable () async throws -> EvaluationRun) async throws
         -> (PolicyValidationReport, EvaluationRun) {
         try clearExportVerdict(in: bundle.url)
         let parity = try await allUnits ? bundle.validationAcrossUnits() : bundle.validationResult(computeUnits: .cpuOnly)
         let result = try await evaluation()
         try CommandHelpers.writeJSON(result.report, to: bundle.url.appendingPathComponent(bundleEvaluationName))
-        var final = parity
-        final.passed = parity.passed && result.passed
+        // The publication decision and JSON/CLI summary must see the same
+        // route failures as the validation file, even when random vectors pass.
+        var numerical = parity
+        if requireRoute {
+            let vectors = try FormatsJSON.read(RouteVectors.self, from: bundle.url.appendingPathComponent(PolicyBundle.routeVectorsName))
+            guard vectors.rows == vectors.syntheticRows + vectors.probes.count,
+                  vectors.values.count == vectors.width * vectors.rows,
+                  vectors.expected.count == vectors.actionCount * vectors.rows,
+                  !vectors.probes.isEmpty, Set(vectors.probes.map(\.scenario)) == Set(result.scenarios.map(\.name)) else {
+                throw BipedError("Missing or incomplete route observations.")
+            }
+            numerical.routeSampleCount = vectors.probes.count
+            numerical.maxRouteError = vectors.maxRouteError
+            numerical.passed = numerical.passed && vectors.maxRouteError.isFinite
+                && (0...numerical.tolerance).contains(vectors.maxRouteError)
+        }
+        var final = numerical
+        final.passed = numerical.passed && result.passed
         try CommandHelpers.writeJSON(final, to: bundle.url.appendingPathComponent(PolicyBundle.validationName))
-        return (parity, result)
+        return (numerical, result)
     }
 
     /// The manifest for a policy exported for `character`.
@@ -156,17 +180,17 @@ extension NeuralBipedCommands {
                                       observationLayout: segments, actionNames: character.description.actuators.map(\.name),
                                       characterName: character.name, characterHash: try characterHash(character.description),
                                       provenance: provenance, coreMLPrecision: precision, coreMLBatch: batch)
-        if character.environment.gaitClock != nil {
-            let builtIn = CharacterRegistry.builtIns.first { (try? $0.make([:])) == character.description }
-            // Keep trained noise levels for robustness scenarios. The evaluator switches them
-            // off for nominal scenarios. Neither the imported stride nor an assist travels.
-            var environment = character.environment
-            environment.referenceStride = nil
-            environment.referenceInitialisation = nil
-            environment.assistStrength = 0
-            manifest.clockEvaluation = .init(builtIn: builtIn?.name, simulation: character.simulation,
-                                             environment: environment)
-        }
+        let builtIn = CharacterRegistry.builtIns.first { (try? $0.make([:])) == character.description }
+        // Keep training noise ranges for robustness tests, never training assistance.
+        var environment = character.environment
+        environment.referenceStride = nil
+        environment.referenceInitialisation = nil
+        environment.trainingCourseSeed = nil
+        environment.assistStrength = 0
+        let settings = PolicyManifest.ClockEvaluation(builtIn: builtIn?.name, simulation: character.simulation,
+                                                       environment: environment)
+        if environment.gaitClock != nil { manifest.clockEvaluation = settings }
+        else { manifest.evaluation = settings }
         return manifest
     }
 

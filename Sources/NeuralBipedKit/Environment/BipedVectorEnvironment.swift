@@ -36,9 +36,15 @@ public final class BipedVectorEnvironment: VectorEnvironment {
 
     /// Builds `environmentCount` environments of `model` (which is copied, not retained).
     /// - Parameter threadCount: worker threads; defaults to the number of performance cores.
-    public init(model: MuJoCoModel, roles: CharacterRoles,
+    public convenience init(model: MuJoCoModel, roles: CharacterRoles,
                 configuration: BipedEnvironmentConfiguration = BipedEnvironmentConfiguration(),
                 environmentCount: Int, threadCount: Int = ProcessorInfo.performanceCoreCount) throws {
+        try self.init(model: model, roles: roles, configuration: configuration, environmentCount: environmentCount,
+                      threadCount: threadCount, additionalCourses: [])
+    }
+
+    init(model: MuJoCoModel, roles: CharacterRoles, configuration: BipedEnvironmentConfiguration,
+         environmentCount: Int, threadCount: Int, additionalCourses: [(MuJoCoModel, BipedEnvironmentConfiguration)]) throws {
         guard environmentCount > 0 else { throw BipedError("environmentCount must be at least 1.") }
         let settings = try EnvironmentSettings(model: model, roles: roles, configuration: configuration)
         self.environmentCount = environmentCount
@@ -49,7 +55,19 @@ public final class BipedVectorEnvironment: VectorEnvironment {
         mirroredActionPairs = settings.topology.mirroredActionPairs
         controlTimestep = settings.controlTimestep
         assistStrength = configuration.assistStrength
-        instances = try (0..<environmentCount).map { _ in try EnvironmentInstance(settings: settings, original: model) }
+        var worlds = [(model, settings)]
+        for (course, setup) in additionalCourses {
+            let other = try EnvironmentSettings(model: course, roles: roles, configuration: setup)
+            guard other.layout == settings.layout, other.controlTimestep == settings.controlTimestep,
+                  other.topology.actuatedJoints.count == settings.topology.actuatedJoints.count else {
+                throw BipedError("The training courses have incompatible controls.")
+            }
+            worlds.append((course, other))
+        }
+        instances = try (0..<environmentCount).map { index in
+            let (original, setup) = worlds[index % worlds.count]
+            return try EnvironmentInstance(settings: setup, original: original)
+        }
         pool = WorkerPool(threadCount: min(max(1, threadCount), environmentCount))
         job = EnvironmentJob(instances: instances, observationCount: observationCount, actionCount: actionCount)
     }

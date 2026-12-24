@@ -63,7 +63,7 @@ extension CharacterDescription {
     /// description by `MJCFBuilder`) with `CharacterRoles(character:)`. Returns nil when the character declares no
     /// mirror pairs. Throws when the reflection cannot be written as a signed permutation of the observation, which
     /// needs the mirror's lateral axis to be one of the root frame's axes.
-    public func environmentMirror(model: MuJoCoModel, gaitClock: Bool = false) throws -> EnvironmentMirror? {
+    public func environmentMirror(model: MuJoCoModel, gaitClock: Bool = false, terrainSensing: Bool = false) throws -> EnvironmentMirror? {
         guard !roles.mirror.jointPairs.isEmpty else { return nil }
         let frames = CharacterGeometry.worldRotations(bodies: bodies)
         guard let rootRotation = frames[roles.up.body] else {
@@ -126,7 +126,7 @@ extension CharacterDescription {
         let footMap = feet.enumerated().map { index, foot in feet.firstIndex(of: bodyPartner[foot] ?? foot) ?? index }
 
         let layout = ObservationLayout(jointCount: jointNames.count, actionCount: actuatorJoint.count,
-                                       footCount: feet.count, gaitClock: gaitClock)
+                                       footCount: feet.count, gaitClock: gaitClock, terrainSensing: terrainSensing)
         var indices = Array(0..<layout.count)
         var signs = [Float](repeating: 1, count: layout.count)
         func polar(_ field: ObservationLayout.Field) {
@@ -160,6 +160,12 @@ extension CharacterDescription {
                 indices[clock.lowerBound + 2 * i] = clock.lowerBound + 2 * j
                 indices[clock.lowerBound + 2 * i + 1] = clock.lowerBound + 2 * j + 1
             }
+        }
+
+        let grid = layout.range(of: .terrainHeights)
+        for pair in layout.footMirrorPairs where grid.contains(pair.left) {
+            indices[pair.left] = pair.right
+            indices[pair.right] = pair.left
         }
 
         guard Set(indices).count == indices.count, Set(actionMap.map(\.0)).count == actionMap.count else {
