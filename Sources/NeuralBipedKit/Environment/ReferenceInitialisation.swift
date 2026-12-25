@@ -41,17 +41,14 @@ public struct ReferenceInitialisation: Codable, Sendable, Equatable {
     /// True when the frames still have to come from a reference.
     public var needsFrames: Bool { frames == nil || joints == nil }
 
-    /// The same setting with `joints` and `frames` taken from the first walking cycle of a reference for the bundled
+    /// The same setting with `joints` and `frames` taken from the first usable cycle of a reference for the bundled
     /// humanoid, at most `frameCount` frames spread evenly over the cycle.
     public func filled(from source: URL, character: String = CharacterRegistry.defaultName, frameCount: Int = 32) throws -> ReferenceInitialisation {
         try filled(motion: MotionReference.read(Data(contentsOf: source, options: .mappedIfSafe)), character: character, frameCount: frameCount)
     }
 
     func filled(motion ref: MotionReference, character name: String = CharacterRegistry.defaultName, frameCount: Int = 32) throws -> ReferenceInitialisation {
-        try ref.validate()
-        guard let cycle = ReferenceStride.firstCycle(in: ref) else {
-            throw BipedError("Reference needs one complete left–right–left walking cycle within a single take.")
-        }
+        let cycle = try ReferenceStride.firstUsableCycle(in: ref).frames
         guard ReferencePlayback.supports(name) else { throw BipedError("Unsupported reference body.") }
         let character = try EvaluationCharacters.resolve(name)
         let model = try character.makeModel()

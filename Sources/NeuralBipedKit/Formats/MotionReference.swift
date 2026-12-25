@@ -98,8 +98,9 @@ public enum ReferencePlayback {
             }
             distanceMetres = metres
             do {
-                stride = try ReferenceStride(motion: ref)
-                strideFrames = ReferenceStride.firstCycle(in: ref)
+                let selection = try ReferenceStride.firstUsableCycle(in: ref)
+                stride = selection.stride
+                strideFrames = selection.frames
                 strideIssue = nil
             } catch {
                 stride = nil
@@ -254,31 +255,83 @@ public struct ReferenceStride: Codable, Sendable, Equatable {
     let samples: [Sample]
     fileprivate init(samples: [Sample]) { self.samples = samples }
 
+    fileprivate static let jointNames = ["left_hip_flexion", "left_knee_flexion", "right_hip_flexion", "right_knee_flexion"]
+
+    // The draft body can change after review. Check each distinct set of bundled
+    // joint limits once per candidate, using the same ranges supplied to MuJoCo.
+    private static let nativeLimits = Result<[[CharacterDescription.Limits]], any Error> {
+        var ranges = [[CharacterDescription.Limits]]()
+        for body in CharacterRegistry.builtIns where ReferencePlayback.supports(body.name) {
+            let description = try body.make([:])
+            let limits = try jointNames.map { name in
+                guard let range = description.joints.first(where: { $0.name == name })?.range else {
+                    throw BipedError("Missing reference joint limits for \(name) on \(body.name).")
+                }
+                return range
+            }
+            if !ranges.contains(limits) { ranges.append(limits) }
+        }
+        return ranges
+    }
+
+    fileprivate func bounded(by limits: [CharacterDescription.Limits]) -> Self {
+        let mapped = samples.map { sample in
+            var a = sample.angles, s = sample.speeds
+            for (i, limit) in limits.enumerated() {
+                let next = min(limit.upper, max(limit.lower, a[i] + s[i] / 60))
+                a[i] = min(limit.upper, max(limit.lower, a[i]))
+                s[i] = (next - a[i]) * 60
+            }
+            return Sample(angles: a, speeds: s)
+        }
+        return Self(samples: mapped)
+    }
+
     public init(from source: URL) throws {
         let ref = try MotionReference.read(Data(contentsOf:source,options:.mappedIfSafe))
         try self.init(motion:ref)
     }
 
-    static func firstCycle(in ref: MotionReference) -> Range<Int>? {
+    /// Keep the review range, training guide and reference starting poses on the same step.
+    static func firstUsableCycle(in ref: MotionReference) throws -> (frames: Range<Int>, stride: Self) {
+        try ref.validate()
+        let ranges = try nativeLimits.get()
+        func touchdown(_ i: Int, _ foot: Int) -> Bool {
+            ref.contacts[i] & foot != 0 && ref.contacts[i - 1] & foot == 0
+        }
         var start = 0
+        var issue: BipedError?
         for end in ref.clipEndExclusive {
             var previous: Int?
-            for i in (start+1)..<end where ref.contacts[i] & 1 != 0 && ref.contacts[i-1] & 1 == 0 {
-                if let old = previous, (18...150).contains(i-old),
-                   ref.contacts[old..<i].contains(where:{ $0 & 2 != 0 }) {
-                    return old..<i
+            for i in (start + 1)..<end where touchdown(i, 1) {
+                defer { previous = i }
+                guard let old = previous, (18...150).contains(i - old),
+                      ((old + 1)..<i).contains(where: { touchdown($0, 2) }) else { continue }
+                do {
+                    let candidate = try Self(motion: ref, cycle: old..<i)
+                    for limits in ranges {
+                        let mapped = candidate.bounded(by: limits)
+                        try mapped.validate()
+                        try mapped.checkPhaseMovement()
+                    }
+                    return (old..<i, candidate)
+                } catch let error as BipedError {
+                    // A static lead-in or a bad sample must not hide the next usable step.
+                    issue = error
                 }
-                previous = i
             }
             start = end
         }
-        return nil
+        throw issue ?? BipedError("Reference needs one complete left–right–left walking cycle within a single take.")
     }
 
     init(motion ref: MotionReference) throws {
-        try ref.validate()
-        guard let cycle = Self.firstCycle(in: ref), let left = ref.chains["leftLeg"], let right = ref.chains["rightLeg"] else {
-            throw BipedError("Reference needs one complete left–right–left walking cycle within a single take.")
+        self = try Self.firstUsableCycle(in: ref).stride
+    }
+
+    private init(motion ref: MotionReference, cycle: Range<Int>) throws {
+        guard let left = ref.chains["leftLeg"], let right = ref.chains["rightLeg"] else {
+            throw BipedError("Both reference legs need hip, knee and ankle roles.")
         }
         func angles(at i: Int) -> SIMD4<Double> {
             let q = ref.rotations(ref.poses[i])
@@ -298,6 +351,14 @@ public struct ReferenceStride: Codable, Sendable, Equatable {
         }
         samples = rows
         try validate()
+    }
+
+    // New imports must still move after clipping. Leave saved settings on their
+    // original validation rules so a previously saved run can reopen unchanged.
+    private func checkPhaseMovement() throws {
+        guard samples.dropFirst().contains(where: { sample in
+            (0..<4).contains { abs(sample.angles[$0] - samples[0].angles[$0]) > Double(Float.ulpOfOne) }
+        }) else { throw BipedError("Reference stride has no hip or knee movement within the joint limits.") }
     }
 
     func validate() throws {
@@ -336,24 +397,17 @@ struct StrideTracking: Sendable {
 
     init(stride: ReferenceStride, model: MuJoCoModel) throws {
         try stride.validate()
-        var mapped = stride.samples
+        var limits = [CharacterDescription.Limits]()
         var p = SIMD4<Int>.zero, v = SIMD4<Int>.zero
         let m = model.pointer.pointee
-        for (i,name) in ["left_hip_flexion","left_knee_flexion","right_hip_flexion","right_knee_flexion"].enumerated() {
+        for (i,name) in ReferenceStride.jointNames.enumerated() {
             let joint = try model.requireID(of:.joint,named:name)
             try checkReferenceHinges([joint], model: model)
-            let lo = m.jnt_range[2*joint], hi = m.jnt_range[2*joint+1]
-            for k in mapped.indices {
-                var a = mapped[k].angles, s = mapped[k].speeds
-                let next = min(hi, max(lo, a[i] + s[i] / 60))
-                a[i] = min(hi, max(lo, a[i]))
-                s[i] = (next - a[i]) * 60
-                mapped[k] = .init(angles: a, speeds: s)
-            }
+            limits.append(.init(m.jnt_range[2*joint], m.jnt_range[2*joint+1]))
             p[i] = Int(m.jnt_qposadr[joint])
             v[i] = Int(m.jnt_dofadr[joint])
         }
-        self.stride = ReferenceStride(samples: mapped)
+        self.stride = stride.bounded(by: limits)
         try self.stride.validate()
         positions = p
         velocities = v

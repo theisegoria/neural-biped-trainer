@@ -161,8 +161,17 @@ The recording uses kinematic poses sampled at 60 Hz. The original contact labels
 in a replay folder. Keep the reference private when it contains a personal recording.
 
 To try stride matching during a **new** training run, add `--reference Switchback.nbref` to
-`neural-biped train` with the bundled humanoid. The importer finds a complete left–right–left
-contact cycle within one clip, samples 16 phases and saves the hip and knee guide in `run.json`.
+`neural-biped train` with the bundled humanoid. The importer looks for two left touchdowns
+18–150 frames apart with a right touchdown between them, all within one clip. A foot already
+on the ground must lift and land again to count. The importer skips cycles that freeze or
+lose the required hip separation after applying any bundled target’s joint limits. The
+first usable cycle supplies the highlighted review range, 16 phases of the hip and knee
+guide in `run.json` and any newly generated reference starting poses.
+
+When you combine `--reference` with `--config`, the new guide replaces the old one.
+Existing `referenceInitialisation.joints` and `referenceInitialisation.frames` stay in place.
+To switch both the guide and starting poses, remove both fields from a copy of the
+configuration while keeping the reference initialisation probability.
 On forward commands, the closest pose and velocity match in either support order scales the
 velocity reward by 0.7 to 1.0. This gives no physical assistance. It adds no policy inputs.
 The evaluator removes the guide. Keep the same unassisted acceptance criteria for every arm.
