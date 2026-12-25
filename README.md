@@ -147,6 +147,13 @@ While it trains:
 A run folder holds `run.json` (settings), `status.json`, `metrics.jsonl`, `interventions.jsonl`, `log.txt`,
 `preflight.json`, `checkpoints/` and `evaluations/`.
 
+Automatic checkpoint cleanup verifies each numbered archive against its recorded update and health
+before counting it toward the recovery window. Folders, links, damaged archives and nonstandard
+backup names are excluded from cleanup. The trainer still writes to its exact update filenames,
+so keep personal backups outside the checkpoints directory. When you resume an earlier update,
+snapshots ahead of the current update stay outside the recovery window and the supervisor skips
+them when rolling back.
+
 ### Replay a Neural Motion take
 
 For the same [reference workflow](#review-a-motion-and-create-a-training-draft) from the command line,

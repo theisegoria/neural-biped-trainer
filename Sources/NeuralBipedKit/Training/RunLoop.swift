@@ -452,14 +452,8 @@ final class RunLoop {
     /// run does not replay the exact rollout that went wrong.
     private func rollBack(_ decision: SupervisorDecision, toBest: Bool) throws -> RunOutcome? {
         let causes = decision.findings.filter { $0.response >= .rollBack }.map(\.signal)
-        var target: (checkpoint: Checkpoint, name: String)?
-        // `best` may have been saved in an earlier stage; going back to it would undo the promotion.
-        if toBest, let best = try? Checkpoint.read(from: store.bestURL),
-           best.progress.curriculum.stageIndex == curriculum.state.stageIndex {
-            target = (best, store.bestURL.lastPathComponent)
-        }
-        if target == nil, let healthy = store.newestHealthy() { target = (healthy.checkpoint, healthy.url.lastPathComponent) }
-        guard let target else {
+        guard let target = store.rollbackTarget(preferBest: toBest, stage: curriculum.state.stageIndex,
+                                                notAfter: progress.updatesPerformed) else {
             let diagnosis = "Training failed (\(causes.joined(separator: ", "))) and there is no healthy checkpoint to roll back to."
             return try stopForSupervisor(SupervisorDecision(response: .stop, findings: [], health: .failing, diagnosis: diagnosis))
         }

@@ -71,6 +71,190 @@ import Testing
         #expect(try Checkpoint.read(from: store.bestURL).progress.updatesPerformed == 4)
     }
 
+    @Test func rotationPreservesFoldersLinksBackupsAndDamagedFiles() throws {
+        let fm = FileManager.default, run = TrainingFixtures.folder("rotation")
+        defer { try? fm.removeItem(at: run) }
+        let store = CheckpointStore(run: run, healthyWindow: 1)
+        try store.save(Self.checkpoint(update: 2))
+        let directory = store.healthyURL(update: 1)
+        try fm.createDirectory(at: directory, withIntermediateDirectories: false)
+        let note = directory.appendingPathComponent("notes.txt")
+        let text = Data("Keep my notes".utf8)
+        try text.write(to: note)
+        let backup = store.folder.appendingPathComponent("update-3.nbcheckpoint")
+        try Self.checkpoint(update: 3).write(to: backup)
+        let external = run.appendingPathComponent("original.nbcheckpoint")
+        try Self.checkpoint(update: 5).write(to: external)
+        let link = store.healthyURL(update: 5)
+        try fm.createSymbolicLink(at: link, withDestinationURL: external)
+        let hardLink = store.healthyURL(update: 6)
+        try fm.linkItem(at: external, to: hardLink)
+        let damaged = store.healthyURL(update: 9)
+        try text.write(to: damaged)
+        try store.save(Self.checkpoint(update: 4))
+        try store.prune()
+        #expect(store.healthyCheckpoints().map(\.update) == [4])
+        #expect(!fm.fileExists(atPath: store.healthyURL(update: 2).path))
+        // A zero-size window remains valid and must remove only the real snapshot.
+        try CheckpointStore(run: run, healthyWindow: 0).prune()
+        #expect(!fm.fileExists(atPath: store.healthyURL(update: 4).path))
+        #expect(try Data(contentsOf: note) == text)
+        #expect(try Data(contentsOf: damaged) == text)
+        #expect(try Checkpoint.read(from: backup).progress.updatesPerformed == 3)
+        #expect(try fm.destinationOfSymbolicLink(atPath: link.path) == external.path)
+        #expect(try Data(contentsOf: hardLink) == Data(contentsOf: external))
+        #expect(try Checkpoint.read(from: store.latestURL).progress.updatesPerformed == 4)
+    }
+
+    @Test func rotationChecksLogicalSizeBeforeReadingASparseArchive() throws {
+        let run = TrainingFixtures.folder("sparse")
+        defer { try? FileManager.default.removeItem(at: run) }
+        let store = CheckpointStore(run: run, healthyWindow: 1)
+        try store.save(Self.checkpoint(update: 2))
+        let source = try Data(contentsOf: store.latestURL)
+        let prefix = Array(source.prefix(TensorArchive.prefixBytes))
+        _ = try TensorArchive.layout(prefix, fileBytes: source.count)
+        #expect(throws: TensorArchive.Errors.trailingBytes) {
+            try TensorArchive.layout(prefix, fileBytes: 8 << 30)
+        }
+        // Exercise the actual on-disk skip with a small sparse stand-in.
+        let sparse = store.healthyURL(update: 9)
+        try Data(prefix).write(to: sparse)
+        let file = try FileHandle(forWritingTo: sparse)
+        try file.truncate(atOffset: 1 << 20)
+        try file.close()
+        try store.prune()
+        #expect(store.healthyCheckpoints().map(\.update) == [2])
+        #expect(store.newestHealthy()?.checkpoint.progress.updatesPerformed == 2)
+        #expect(FileManager.default.fileExists(atPath: sparse.path))
+    }
+
+    @Test func rotationSkipsOverflowingTensorMetadata() throws {
+        let run = TrainingFixtures.folder("invalid-shapes")
+        defer { try? FileManager.default.removeItem(at: run) }
+        let store = CheckpointStore(run: run, healthyWindow: 1)
+        try store.save(Self.checkpoint(update: 2))
+        // The first tensor occupies 16 bytes. The next tensor's element
+        // count, byte count or end position cannot be represented.
+        let cases: [([Int], Int, String)] = [
+            ([Int.max, 2], 0, "second's shape is too large"),
+            ([Int.max], 0, "second's byte count disagrees with its shape"),
+            ([Int.max / 4], (Int.max / 4) * 4, "second is not where the layout puts it")
+        ]
+        for (index, value) in cases.enumerated() {
+            let (shape, bytes, reason) = value
+            let table = try FormatsJSON.compactEncoder().encode(TensorArchive.Table(attributes: [:], tensors: [
+                .init(name: "first", type: .float32, shape: [4], offset: 0, bytes: 16),
+                .init(name: "second", type: .float32, shape: shape, offset: 16, bytes: bytes)
+            ]))
+            var data = Data(TensorArchive.magic)
+            func append<T: FixedWidthInteger>(_ value: T) {
+                withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
+            }
+            append(TensorArchive.version)
+            append(UInt64(table.count))
+            append(UInt64(2))
+            append(UInt64(16))
+            data.append(table)
+            data.append(contentsOf: "{}".utf8)
+            data.append(Data(count: TensorArchive.padding(data.count) + 16))
+            append(TensorArchive.checksum(data))
+            #expect(throws: TensorArchive.Errors.malformedTable(reason)) { try TensorArchive(data: data) }
+            try data.write(to: store.healthyURL(update: index + 3))
+        }
+        try store.prune()
+        #expect(store.healthyCheckpoints().map(\.update) == [2])
+        #expect(store.newestHealthy()?.checkpoint.progress.updatesPerformed == 2)
+    }
+
+    @Test func rotationRejectsLinkedFoldersAndNegativeWindows() throws {
+        let fm = FileManager.default, run = TrainingFixtures.folder("linked-window")
+        defer { try? fm.removeItem(at: run) }
+        let other = run.appendingPathComponent("other-run")
+        let external = CheckpointStore(run: other, healthyWindow: 1)
+        try external.save(Self.checkpoint(update: 2))
+        let invalid = CheckpointStore(run: other, healthyWindow: -1)
+        #expect(throws: BipedError.self) { try invalid.prune() }
+        #expect(throws: BipedError.self) { try invalid.save(Self.checkpoint(update: 3)) }
+        let linked = CheckpointStore(run: run, healthyWindow: 0)
+        try fm.createSymbolicLink(at: linked.folder, withDestinationURL: external.folder)
+        #expect(throws: BipedError.self) { try linked.prune() }
+        #expect(throws: (any Error).self) { try linked.save(Self.checkpoint(update: 4)) }
+        #expect(throws: (any Error).self) { try linked.saveBest(Self.checkpoint(update: 4)) }
+        #expect(linked.healthyCheckpoints().isEmpty && linked.newestHealthy() == nil)
+        #expect(throws: BipedError.self) { try linked.checkpointForResume() }
+        let local = CheckpointStore(run: run.appendingPathComponent("local-run"), healthyWindow: 1)
+        try local.save(Self.checkpoint(update: 3))
+        try fm.removeItem(at: local.latestURL)
+        try fm.createSymbolicLink(at: local.latestURL, withDestinationURL: external.latestURL)
+        try fm.createSymbolicLink(at: local.bestURL, withDestinationURL: external.latestURL)
+        #expect(throws: BipedError.self) { try local.checkpointForResume() }
+        let safe = try #require(local.rollbackTarget(preferBest: true, stage: 0, notAfter: 5))
+        #expect(safe.name == "update-000003.nbcheckpoint")
+        #expect(external.healthyCheckpoints().map(\.update) == [2])
+        #expect(try Checkpoint.read(from: external.latestURL).progress.updatesPerformed == 2)
+        #expect(!fm.fileExists(atPath: external.bestURL.path))
+    }
+
+    @Test func fallbackRechecksTheArchiveAfterReplacingAWarmedCheckpoint() throws {
+        let run = TrainingFixtures.folder("verified-window")
+        defer { try? FileManager.default.removeItem(at: run) }
+        let store = CheckpointStore(run: run, healthyWindow: 2)
+        try store.save(Self.checkpoint(update: 2))
+        try store.save(Self.checkpoint(update: 4))
+        #expect(store.healthyCheckpoints().map(\.update) == [2, 4])
+        // A mislabeled copy must not bypass the rollback limit. An unhealthy
+        // latest copied to a numbered file must not become a recovery point.
+        try Self.checkpoint(update: 20).write(to: store.healthyURL(update: 4))
+        try Self.checkpoint(update: 6, healthy: false).write(to: store.healthyURL(update: 6))
+        #expect(store.newestHealthy(notAfter: 4)?.checkpoint.progress.updatesPerformed == 2)
+        try store.save(Self.checkpoint(update: 8))
+        #expect(store.healthyCheckpoints().map(\.update) == [2, 8])
+        try Data().write(to: store.latestURL)
+        try Data().write(to: store.healthyURL(update: 8))
+        let resumed = try store.checkpointForResume()
+        #expect(resumed.checkpoint.progress.updatesPerformed == 2)
+        #expect(resumed.fallback?.contains("update-000002") == true)
+        #expect(try Checkpoint.read(from: store.healthyURL(update: 4)).progress.updatesPerformed == 20)
+        #expect(try !Checkpoint.read(from: store.healthyURL(update: 6)).progress.healthy)
+    }
+
+    @Test func rollbackCannotJumpIntoAFutureCheckpointAfterResume() throws {
+        let run = TrainingFixtures.folder("rewind")
+        defer { try? FileManager.default.removeItem(at: run) }
+        let store = CheckpointStore(run: run, healthyWindow: 1)
+        try store.save(Self.checkpoint(update: 12))
+        try store.saveBest(Self.checkpoint(update: 12))
+        try store.save(Self.checkpoint(update: 4))
+        #expect(store.healthyCheckpoints().map(\.update) == [4, 12])
+        for preferBest in [false, true] {
+            let target = try #require(store.rollbackTarget(preferBest: preferBest, stage: 0, notAfter: 5))
+            #expect(target.checkpoint.progress.updatesPerformed == 4 && target.name == "update-000004.nbcheckpoint")
+            #expect(store.rollbackTarget(preferBest: preferBest, stage: 0, notAfter: 3) == nil)
+        }
+        // A new evaluation best can coincide with a supervisor warning.
+        // The health flag gates rolling snapshots only.
+        try store.saveBest(Self.checkpoint(update: 3, healthy: false))
+        #expect(store.rollbackTarget(preferBest: true, stage: 0, notAfter: 5)?.name == "best.nbcheckpoint")
+        #expect(store.rollbackTarget(preferBest: true, stage: 1, notAfter: 5)?.name == "update-000004.nbcheckpoint")
+    }
+
+    @Test func checkpointNamesUseTheFullUpdateCountWithoutAliases() throws {
+        let run = TrainingFixtures.folder("wide-update")
+        defer { try? FileManager.default.removeItem(at: run) }
+        let store = CheckpointStore(run: run, healthyWindow: 2)
+        for update in [1_000_000, 4_294_967_297] {
+            try store.save(Self.checkpoint(update: update))
+            let selected = try store.selectedURL(stem: "update-\(update)")
+            #expect(selected.lastPathComponent == "update-\(update).nbcheckpoint")
+        }
+        #expect(store.healthyCheckpoints().map(\.update) == [1_000_000, 4_294_967_297])
+        for stem in ["update-01000000", "update-+000001", "update-1", "update--00001"] {
+            try Data().write(to: store.folder.appendingPathComponent(stem + ".nbcheckpoint"))
+            #expect(throws: BipedError.self) { try store.selectedURL(stem: stem) }
+        }
+    }
+
     @Test func resumeFallsBackWhenLatestIsUnreadable() throws {
         let run = TrainingFixtures.folder("fallback")
         let store = CheckpointStore(run: run, healthyWindow: 5)

@@ -246,9 +246,10 @@ public struct TensorArchive: Sendable, Equatable {
 
     // MARK: Decoding
 
-    /// Reads an archive, checking magic, version, lengths, checksum and the tensor table before any value is used.
-    public init(data: Data) throws {
-        let bytes = [UInt8](data)
+    /// Also usable on the fixed prefix alone, before reading a checkpoint
+    /// candidate discovered in a directory. No tensor allocation or decoding.
+    static func layout(_ bytes: [UInt8], fileBytes: Int) throws
+        -> (tableCount: Int, headerEnd: Int, dataStart: Int, dataCount: Int) {
         guard bytes.count >= 4 else {
             throw Self.magic.starts(with: bytes) ? Errors.truncated : Errors.notAnArchive
         }
@@ -263,11 +264,19 @@ public struct TensorArchive: Sendable, Equatable {
         let headerEnd = Self.prefixBytes + Int(tableCount) + Int(headerCount)
         let dataStart = headerEnd + Self.padding(headerEnd)
         let total = dataStart + Int(dataCount) + 8
-        guard bytes.count >= total else { throw Errors.truncated }
-        guard bytes.count == total else { throw Errors.trailingBytes }
-        let stored = u64(total - 8)
+        guard fileBytes >= total else { throw Errors.truncated }
+        guard fileBytes == total else { throw Errors.trailingBytes }
+        return (Int(tableCount), headerEnd, dataStart, Int(dataCount))
+    }
+
+    /// Reads an archive, checking magic, version, lengths, checksum and the tensor table before any value is used.
+    public init(data: Data) throws {
+        let total = data.count
+        let (tableCount, headerEnd, dataStart, dataCount) = try Self.layout(Array(data.prefix(Self.prefixBytes)), fileBytes: total)
+        let stored = data.suffix(8).withUnsafeBytes { UInt64(littleEndian: $0.loadUnaligned(as: UInt64.self)) }
         guard Self.checksum(data.prefix(total - 8)) == stored else { throw Errors.badChecksum }
 
+        let bytes = [UInt8](data)
         let table: Table
         do {
             table = try FormatsJSON.decoder().decode(Table.self, from: Data(bytes[Self.prefixBytes..<Self.prefixBytes + Int(tableCount)]))
@@ -280,12 +289,21 @@ public struct TensorArchive: Sendable, Equatable {
         var expectedOffset = 0
         for entry in table.tensors {
             guard entry.shape.allSatisfy({ $0 >= 0 }) else { throw Errors.malformedTable("\(entry.name) has a negative dimension") }
-            let count = entry.shape.reduce(1, *)
-            guard entry.bytes == count * entry.type.byteWidth else {
+            var count = 1
+            for dimension in entry.shape {
+                let (product, overflow) = count.multipliedReportingOverflow(by: dimension)
+                guard !overflow else { throw Errors.malformedTable("\(entry.name)'s shape is too large") }
+                count = product
+            }
+            let (byteCount, overflow) = count.multipliedReportingOverflow(by: entry.type.byteWidth)
+            guard !overflow, entry.bytes == byteCount else {
                 throw Errors.malformedTable("\(entry.name)'s byte count disagrees with its shape")
             }
-            guard entry.offset == expectedOffset, entry.offset % Self.alignment == 0,
-                  entry.offset + entry.bytes <= Int(dataCount) else {
+            // Establish the end of this tensor and its padding by subtraction
+            // before forming any offsets or allocating the decoded values.
+            guard entry.offset >= 0, entry.offset == expectedOffset, entry.offset % Self.alignment == 0,
+                  entry.offset <= dataCount, entry.bytes <= dataCount - entry.offset,
+                  Self.padding(entry.bytes) <= dataCount - entry.offset - entry.bytes else {
                 throw Errors.malformedTable("\(entry.name) is not where the layout puts it")
             }
             guard tensors[entry.name] == nil else { throw Errors.malformedTable("\(entry.name) appears twice") }
@@ -309,7 +327,7 @@ public struct TensorArchive: Sendable, Equatable {
             }
             tensors[entry.name] = Tensor(shape: entry.shape, values: values)
         }
-        guard expectedOffset == Int(dataCount) else { throw Errors.malformedTable("the data section has unaccounted bytes") }
+        guard expectedOffset == dataCount else { throw Errors.malformedTable("the data section has unaccounted bytes") }
     }
 
     public init(contentsOf url: URL) throws {
