@@ -122,6 +122,19 @@ import SwiftUI
     @ObservationIgnored private(set) var terrainRevision = 0
     /// Increments on every `frame` assignment.
     @ObservationIgnored private(set) var frameRevision = 0
+    /// A new take can reuse the character, ground and even frame times.
+    @ObservationIgnored private(set) var replayRevision = 0
+    @ObservationIgnored private var replayEndpointRevision: Int?
+    var isReplayEndpoint: Bool { replayEndpointRevision == frameRevision }
+
+    func markReplayEndpoint() {
+        replayEndpointRevision = frameRevision
+    }
+
+    func beginReplaySegment() {
+        history.removeAll()
+        replayRevision &+= 1
+    }
 
     /// What the stage shows, in words, for VoiceOver: refreshed about once a second while frames arrive.
     var accessibilitySummary = "No character loaded."

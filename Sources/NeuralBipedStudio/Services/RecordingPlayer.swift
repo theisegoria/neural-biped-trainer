@@ -12,6 +12,8 @@ struct Recording: Sendable, Equatable {
 
     var segments: [Segment]
     var scenarios: [RecordingIndex.Segment] = []
+    /// Flat packet offsets for the fallback when the optional index is absent.
+    var clockResets: [Int] = []
 
     var frameCount: Int { segments.reduce(0) { $0 + $1.frames.count } }
     var isEmpty: Bool { frameCount == 0 }
@@ -33,14 +35,22 @@ struct Recording: Sendable, Equatable {
         var reader = FrameStreamReader()
         reader.append(data)
         var segments: [Segment] = []
+        var clockResets: [Int] = []
+        var packet = 0
         while let bytes = try reader.next() {
             switch FramePacketKind.of(bytes) {
             case .header: segments.append(Segment(header: try FrameHeader(decoding: bytes), frames: []))
-            case .frame where !segments.isEmpty: segments[segments.count - 1].frames.append(try FramePacket(decoding: bytes))
+            case .frame where !segments.isEmpty:
+                let frame = try FramePacket(decoding: bytes)
+                if let previous = segments.last?.frames.last, frame.time <= previous.time {
+                    clockResets.append(packet)
+                }
+                segments[segments.count - 1].frames.append(frame)
+                packet += 1
             default: continue
             }
         }
-        return Recording(segments: segments.filter { !$0.frames.isEmpty })
+        return Recording(segments: segments.filter { !$0.frames.isEmpty }, clockResets: clockResets)
     }
 
     static func load(from run: URL) throws -> Recording {
@@ -79,7 +89,7 @@ struct Recording: Sendable, Equatable {
     @ObservationIgnored private weak var stage: StageModel?
     @ObservationIgnored private var playback: Task<Void, Never>?
     @ObservationIgnored private var shownSegment: Int?
-    @ObservationIgnored private var shownScenario: Int?
+    @ObservationIgnored private var shownStart: Int?
 
     @ObservationIgnored private var loadGeneration = 0
     /// The run's seeded height field, shown under the rough-ground scenario only: every other evaluation scenario is
@@ -88,8 +98,35 @@ struct Recording: Sendable, Equatable {
 
     init() {}
 
+    /// Motion references can contain many short clips sharing a single header.
+    private func upperBound(_ count: Int, offset: (Int) -> Int) -> Int {
+        var low = 0, high = count
+        while low < high {
+            let mid = low + (high - low) / 2
+            if offset(mid) <= position { low = mid + 1 } else { high = mid }
+        }
+        return low
+    }
+
     var currentScenario: RecordingIndex.Segment? {
-        recording.scenarios.last { $0.firstPacket <= position }
+        let entries = recording.scenarios
+        let end = upperBound(entries.count) { entries[$0].firstPacket }
+        return end == 0 ? nil : entries[end - 1]
+    }
+
+    /// Clip the scenario to its header. The index, when valid, takes
+    /// precedence over inferred clock resets.
+    private func takeRange(segment: Int, frame: Int, scenario: RecordingIndex.Segment?) -> Range<Int> {
+        let start = position - frame
+        let end = start + recording.segments[segment].frames.count
+        if let scenario {
+            let first = scenario.firstPacket
+            return max(start, first)..<min(end, first + scenario.packetCount)
+        }
+        let resets = recording.clockResets
+        let next = upperBound(resets.count) { resets[$0] }
+        let first = next == 0 ? start : max(start, resets[next - 1])
+        return first..<(next == resets.count ? end : min(end, resets[next]))
     }
 
     /// Invalidate a background decode before switching the stage to another live run.
@@ -101,18 +138,19 @@ struct Recording: Sendable, Equatable {
         recording = Recording(segments: [])
         position = 0
         shownSegment = nil
-        shownScenario = nil
+        shownStart = nil
         terrain = nil
         stage = nil
     }
 
     var frameCount: Int { recording.frameCount }
 
-    /// The time of the current frame within its segment, in seconds.
+    /// Elapsed time since the current take began.
     var currentTime: Double {
         guard let (s, f) = recording.locate(position) else { return 0 }
         let frames = recording.segments[s].frames
-        return frames[f].time - (frames.first?.time ?? 0)
+        let first = takeRange(segment: s, frame: f, scenario: currentScenario).lowerBound - (position - f)
+        return frames[f].time - frames[first].time
     }
 
     /// Loads `run`'s recording and shows its first frame on `stage`.
@@ -147,7 +185,7 @@ struct Recording: Sendable, Equatable {
             self.stage?.frame = nil
         }
         shownSegment = nil
-        shownScenario = nil
+        shownStart = nil
         position = 0
         seek(to: 0)
     }
@@ -156,13 +194,15 @@ struct Recording: Sendable, Equatable {
         guard frameCount > 0, let stage else { position = 0; return }
         position = min(max(index, 0), frameCount - 1)
         guard let (s, f) = recording.locate(position) else { return }
+        let scenario = currentScenario
+        let range = takeRange(segment: s, frame: f, scenario: scenario)
         if shownSegment != s {
             stage.header = recording.segments[s].header
             shownSegment = s
         }
-        let scenario = currentScenario
-        if shownScenario != scenario?.firstPacket || scenario == nil {
-            shownScenario = scenario?.firstPacket
+        if shownStart != range.lowerBound {
+            stage.beginReplaySegment()
+            shownStart = range.lowerBound
             if let route = scenario?.terrain {
                 stage.showSurface(try? TerrainSurface(route))
             } else {
@@ -171,6 +211,7 @@ struct Recording: Sendable, Equatable {
             }
         }
         stage.frame = recording.segments[s].frames[f]
+        if position == range.upperBound - 1 { stage.markReplayEndpoint() }
     }
 
     func step(by delta: Int) {
@@ -207,14 +248,9 @@ struct Recording: Sendable, Equatable {
                 // duration of UI work on every tick. At 120 Hz present the
                 // newest due sample at display rate, never blend across cuts.
                 let start = self.position
-                var target = start
-                let nextPresentation = deadline + .seconds(1.0 / 60)
-                repeat {
-                    deadline += .seconds(self.interval(after: target) / max(self.speed, 0.05))
-                    target += 1
-                } while target < self.frameCount - 1 && target-start < 16 &&
-                        deadline + .microseconds(1) < nextPresentation &&
-                        self.recording.locate(target)?.frame != 0
+                let (target, delay) = self.nextPresentation()
+                if self.stage?.isReplayEndpoint == true { deadline = .now }
+                deadline += delay
                 try? await Task.sleep(until: deadline, clock: .continuous)
                 guard self.isPlaying, !Task.isCancelled else { return }
                 if self.position == start { self.seek(to: target) }
@@ -232,10 +268,30 @@ struct Recording: Sendable, Equatable {
 
     func togglePlayback() { isPlaying ? pause() : play() }
 
-    /// Seconds between frame `index` and the next, from their recorded times (bounded, for frames across segments).
-    private func interval(after index: Int) -> Double {
-        guard let (s, f) = recording.locate(index), let (s2, f2) = recording.locate(index + 1), s == s2 else { return 1.0 / 60 }
-        let dt = recording.segments[s2].frames[f2].time - recording.segments[s].frames[f].time
-        return dt.isFinite ? min(max(dt, 1.0 / 240), 0.25) : 1.0 / 60
+    /// Present both sides of a cut. Scenario clocks can restart, continue
+    /// or jump even when a single header covers the entire recording.
+    func nextPresentation() -> (index: Int, delay: Duration) {
+        guard let (s, f) = recording.locate(position) else { return (position, .zero) }
+        let frames = recording.segments[s].frames
+        let range = takeRange(segment: s, frame: f, scenario: currentScenario)
+        let remaining = range.upperBound - position
+        let speed = max(self.speed, 0.05)
+        if remaining == 1 {
+            guard position + 1 < frameCount else { return (position, .zero) }
+            // Reserve a full 60 Hz tick even for a one-packet take at 2×.
+            return (position + 1, .seconds(1.0 / 60 / min(speed, 1)))
+        }
+        var advance = 0
+        var delay = Duration.zero
+        repeat {
+            let i = f + advance
+            let dt = frames[i + 1].time - frames[i].time
+            let interval = dt.isFinite ? min(max(dt, 1.0 / 240), 0.25) : 1.0 / 60
+            delay += .seconds(interval / speed)
+            advance += 1
+        } while advance < min(16, remaining - 1) &&
+                delay + .microseconds(1) < .seconds(1.0 / 60)
+        if position == range.lowerBound { delay = max(delay, .seconds(1.0 / 60)) }
+        return (position + advance, delay)
     }
 }

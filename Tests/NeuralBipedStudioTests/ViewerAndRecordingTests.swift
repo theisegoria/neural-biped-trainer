@@ -138,13 +138,107 @@ struct ViewerAndRecordingTests {
         let stage = StageModel()
         await player.load(run: folder.url, into: stage)
         #expect(player.currentScenario?.scenario == "stand")
+        stage.history.record(clip.frames[2])
         player.seek(to: 3)
         #expect(player.currentScenario?.scenario == "turn")
         #expect(stage.frame?.step == 3)
+        #expect(player.currentTime == 0)
+        #expect(stage.history.count == 0)
+        stage.history.record(clip.frames[3])
+        player.step(by: 1)
+        #expect(abs(player.currentTime - 1.0 / 60) < 1e-9)
+        #expect(stage.history.count == 1)
+        player.seek(to: 2)
+        #expect(stage.history.count == 0)
         try Data(index.replacingOccurrences(of: #""packetCount":5"#, with: #""packetCount":6"#).utf8).write(to: indexURL)
         await player.load(run: folder.url, into: stage)
         #expect(player.frameCount == 8)
         #expect(player.currentScenario == nil)
+    }
+
+    @Test("Jumping between indexed scenarios resets the displayed motion even on the same ground")
+    func replayCutsWithSharedHeader() throws {
+        let source = StageSyntheticSource()
+        var segment = SampleRuns.recording(frames: 12).segments[0]
+        segment.header = source.header
+        segment.frames = (0..<12).map { source.frame(time: Double($0) / 60, step: UInt64($0)) }
+        let json = #"{"path":"recording.nbframes","segments":[{"scenario":"walk","firstPacket":0,"packetCount":6},{"scenario":"turn","firstPacket":6,"packetCount":6}]}"#
+        let index = try JSONDecoder().decode(RecordingIndex.self, from: Data(json.utf8))
+        let stage = StageModel()
+        let player = RecordingPlayer()
+        let driver = StageDriver()
+        player.show(Recording(segments: [segment], scenarios: index.segments), on: stage)
+        for frame in 0..<6 {
+            player.seek(to: frame)
+            driver.tick(stage, dt: 1.0 / 60)
+        }
+        #expect(stage.rootSpeed > 0)
+        #expect(stage.history.count == 6)
+        #expect(!driver.interpolator.smoothing)
+        #expect(abs((stage.rootPosition?.x ?? -1) - Float(5.0 / 60)) < 0.0001)
+        let entity = try #require(driver.scene.shapeEntities.first)
+        // An indexed jump can land *inside* the next scenario, at a later
+        // timestamp and with a small enough displacement to look continuous.
+        player.seek(to: 9)
+        driver.tick(stage, dt: 1.0 / 60)
+        #expect(stage.history.count == 1)
+        #expect(stage.history.newest?.step == 9)
+        #expect(stage.rootSpeed == 0)
+        #expect(driver.interpolator.smoothing == stage.smoothing)
+        #expect(stage.motionReading == nil)
+        #expect(driver.interpolator.playhead == segment.frames[9].time)
+        #expect(driver.scene.shapeEntities.first === entity)
+        #expect(abs(player.currentTime - 0.05) < 1e-9)
+    }
+
+    @Test("Fast playback keeps both sides of each cut, including a one-frame take")
+    func preservesScenarioEndpoints() throws {
+        var clip = SampleRuns.recording(frames: 12).segments[0]
+        for i in clip.frames.indices {
+            clip.frames[i].time = Double(i < 4 ? i : max(0, i - 5)) / 120
+        }
+        let json = #"{"path":"recording.nbframes","segments":[{"scenario":"walk","firstPacket":0,"packetCount":4},{"scenario":"stop","firstPacket":4,"packetCount":1},{"scenario":"walk","firstPacket":5,"packetCount":7}]}"#
+        let index = try JSONDecoder().decode(RecordingIndex.self, from: Data(json.utf8))
+        let stage = StageModel()
+        let player = RecordingPlayer()
+        let indexed = Recording(segments: [clip], scenarios: index.segments)
+        let unindexed = try Recording.decode(DemoRecording.encoded(header: clip.header, packets: clip.frames))
+        #expect(unindexed.clockResets == [4, 5])
+        player.speed = 2
+        for recording in [indexed, unindexed] {
+            player.show(recording, on: stage)
+            var sequence: [Int] = []
+            for _ in 0..<12 {
+                sequence.append(player.position)
+                let next = player.nextPresentation()
+                if next.index == player.position {
+                    #expect(next.delay == .zero)
+                    break
+                }
+                if player.position <= 5 {
+                    #expect(next.delay >= .seconds(1.0 / 60))
+                }
+                if player.position == 4 || player.position == 5 {
+                    #expect(player.currentTime == 0)
+                    #expect(stage.history.count == 0)
+                }
+                stage.history.record(try #require(stage.frame))
+                player.seek(to: next.index)
+            }
+            #expect(sequence == [0, 3, 4, 5, 9, 11])
+        }
+
+        // Two copies of the same rig can have different headers in the
+        // stream but identical content and no scenario index.
+        player.show(Recording(segments: [clip, clip]), on: stage)
+        player.seek(to: 10)
+        #expect(player.nextPresentation().index == 11)
+        player.seek(to: 11)
+        #expect(player.nextPresentation().index == 12)
+        stage.history.record(clip.frames[11])
+        player.seek(to: 12)
+        #expect(stage.history.count == 0)
+        #expect(player.currentTime == 0)
     }
 
     @Test("A recording with two segments switches headers as playback crosses them")

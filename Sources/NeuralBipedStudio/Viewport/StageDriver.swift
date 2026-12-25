@@ -16,6 +16,7 @@ final class StageDriver {
     private(set) var trail = StageTrail(capacity: StageOverlayEntities.trailCapacity)
     private var headerRevision = -1
     private var terrainRevision = -1
+    private var replayRevision = -1
     private var frameRevision = -1
     private var sampledFrameRevision = -1
     private var sampledTime: Double?
@@ -35,18 +36,24 @@ final class StageDriver {
         let dt = dt.isFinite ? min(max(dt, 0), 0.25) : 0
         clock += dt
         if stage.headerRevision != headerRevision { rebuild(stage) }
-        if stage.terrainRevision != terrainRevision {
-            terrainRevision = stage.terrainRevision
+        let changedGround = stage.terrainRevision != terrainRevision
+        if changedGround || stage.replayRevision != replayRevision {
+            replayRevision = stage.replayRevision
             interpolator.reset()
             frameRevision = -1
             sampledTime = nil
+            latestRoot = nil
             previousRoot = nil
             velocity = nil
+            readoutClock = -1
             stage.motionReading = nil
             stage.rootSpeed = 0
             trail.removeAll()
             snapFollow = true
-            scene.setTerrain(stage.terrain, boxes: stage.stairBoxes)
+            if changedGround {
+                terrainRevision = stage.terrainRevision
+                scene.setTerrain(stage.terrain, boxes: stage.stairBoxes)
+            }
         }
         scene.bodyStyle = stage.bodyStyle
         guard let plan = scene.plan else { return }
@@ -56,9 +63,10 @@ final class StageDriver {
             receive(frame, plan: plan, stage: stage)
         }
 
-        interpolator.smoothing = stage.smoothing
+        // A cut has no next sample to absorb the interpolation delay.
+        interpolator.smoothing = stage.smoothing && !stage.isReplayEndpoint
         interpolator.advance(dt: dt, paused: stage.isPaused)
-        let time = stage.smoothing ? interpolator.playhead : interpolator.newestTime
+        let time = interpolator.smoothing ? interpolator.playhead : interpolator.newestTime
         let sampled = sampledTime == nil || (!stage.isPaused && (time != sampledTime || sampledFrameRevision != frameRevision))
         if sampled && !interpolator.sample(into: &pose) {
             scene.apply(stage.camera)
