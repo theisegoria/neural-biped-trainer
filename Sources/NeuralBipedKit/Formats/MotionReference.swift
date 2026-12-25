@@ -85,7 +85,12 @@ public enum ReferencePlayback {
         public var duration: Double { Double(contacts.count) / Double(fps) }
 
         public init(source: URL) throws {
-            let ref = try MotionReference.read(Data(contentsOf: source, options: .mappedIfSafe))
+            try self.init(data: Data(contentsOf: source, options: .mappedIfSafe))
+        }
+
+        /// Inspect the exact bytes verified against a replay without reopening the path.
+        public init(data: Data) throws {
+            let ref = try MotionReference.read(data)
             fps = ref.fps
             contacts = ref.contacts.map(UInt8.init)
             cuts = ref.clipEndExclusive

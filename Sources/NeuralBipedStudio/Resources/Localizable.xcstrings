@@ -1,7 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-
+    "The replay and its motion reference do not match. Import the original .nbref file again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リプレイと参照モーションが一致しません。元の .nbref ファイルをもう一度読み込んでください。"
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }

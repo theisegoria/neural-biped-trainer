@@ -54,13 +54,21 @@ struct Recording: Sendable, Equatable {
     }
 
     static func load(from run: URL) throws -> Recording {
-        let url = RunLayout.url(RunLayout.recording, in: run)
-        guard FileManager.default.fileExists(atPath: url.path) else { return Recording(segments: []) }
-        let frames = try Data(contentsOf: url, options: .mappedIfSafe)
+        let frames: Data
+        let index: RecordingIndex?
+        if TrainingRun.isReferencePlayback(in: run) {
+            let replay = try MotionLibrary.Replay(in: run)
+            frames = replay.recording
+            index = replay.index
+        } else {
+            let url = RunLayout.url(RunLayout.recording, in: run)
+            guard FileManager.default.fileExists(atPath: url.path) else { return Recording(segments: []) }
+            frames = try Data(contentsOf: url, options: .mappedIfSafe)
+            index = try? FormatsJSON.read(RecordingIndex.self, from: url.appendingPathExtension("index.json"))
+            try index?.validateSource(frames)
+        }
         var recording = try decode(frames)
-        if let data = try? Data(contentsOf: url.appendingPathExtension("index.json")),
-           let index = try? JSONDecoder().decode(RecordingIndex.self, from: data) {
-            try index.validateSource(frames)
+        if let index {
             let count = recording.frameCount
             var next = 0
             for scenario in index.segments {

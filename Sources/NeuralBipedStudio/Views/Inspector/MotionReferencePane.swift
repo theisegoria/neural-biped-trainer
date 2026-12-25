@@ -35,9 +35,15 @@ struct MotionReview: Sendable {
     let bands: [[Range<Int>]]
 
     init(source: URL) throws {
-        let summary = try ReferencePlayback.Summary(source: source)
+        let folder = source.deletingLastPathComponent()
+        let summary: ReferencePlayback.Summary
+        if source.lastPathComponent == "reference.nbref" {
+            summary = try MotionLibrary.summary(in: folder)
+        } else {
+            summary = try ReferencePlayback.Summary(source: source)
+        }
         self.summary = summary
-        character = RunConfigurationMapping.character(in: source.deletingLastPathComponent()) ?? CharacterRegistry.defaultName
+        character = RunConfigurationMapping.character(in: folder) ?? CharacterRegistry.defaultName
         bands = [UInt8(1), UInt8(2)].map { bit in
             var runs = [Range<Int>]()
             var i = 0

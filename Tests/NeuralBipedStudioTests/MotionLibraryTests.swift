@@ -30,6 +30,112 @@ enum MotionExample {
 }
 
 @Suite struct MotionLibraryTests {
+    private func expectRejected(_ replay: URL, matching stride: ReferenceStride, library: URL) {
+        #expect(throws: BipedError.self) { try Recording.load(from: replay) }
+        #expect(throws: BipedError.self) { try MotionReview(source: replay.appendingPathComponent("reference.nbref")) }
+        #expect(throws: BipedError.self) { try MotionLibrary.draft(for: replay, matching: stride, in: library) }
+        #expect(throws: BipedError.self) { try TrainingRun.validateDraft(in: replay) }
+        #expect(LibraryScanner.scan(library).flatMap(\.runs).map(\.state) == [.reference])
+    }
+
+    @MainActor @Test func swappedEqualLengthTakeCannotDriveTheStageInspectorOrDraft() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let root = folder.url.appendingPathComponent("Library")
+        let split = try MotionExample.write(in: folder.url, split: true)
+        let replay = try MotionLibrary.importReplay(from: split, library: root)
+        let local = replay.appendingPathComponent("reference.nbref")
+        let original = try Data(contentsOf: local)
+        let player = RecordingPlayer(), stage = StageModel()
+        await player.load(run: replay, into: stage)
+        #expect(player.frameCount == 62 && stage.frame != nil)
+        // Changing the external source alone never invalidates the private copy.
+        let other = try MotionExample.write(in: folder.url)
+        let stride = try ReferenceStride(from: other)
+        let review = try MotionReview(source: local)
+        #expect(review.summary.contacts.count == 62 && review.summary.cuts == [31, 62])
+        #expect(review.summary.stride == nil)
+        try Data(contentsOf: other).write(to: local, options: .atomic)
+        let raw = try ReferencePlayback.Summary(source: local)
+        #expect(raw.contacts.count == 62 && raw.cuts == [62] && raw.stride == stride)
+        expectRejected(replay, matching: stride, library: root)
+        await player.load(run: replay, into: stage)
+        #expect(player.frameCount == 0 && player.loadError != nil && stage.frame == nil)
+        try original.write(to: local, options: .atomic)
+        await player.load(run: replay, into: stage)
+        #expect(player.frameCount == 62 && player.loadError == nil)
+    }
+
+    @Test func referenceChecksBothFilesAndTheRoleAgainAtDraftTime() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let root = folder.url.appendingPathComponent("Library")
+        let source = try MotionExample.write(in: folder.url)
+        let replay = try MotionLibrary.importReplay(from: source, library: root)
+        let local = replay.appendingPathComponent("reference.nbref")
+        let stride = try #require(try MotionReview(source: local).summary.stride)
+        let frames = RunLayout.url(RunLayout.recording, in: replay)
+        let sidecar = frames.appendingPathExtension("index.json")
+        let index = try FormatsJSON.read(RecordingIndex.self, from: sidecar)
+        try #require(index.evidence != nil)
+        for field in ["role", "engine", "source", "recording"] {
+            var wrong = index
+            switch field {
+            case "role": wrong.evidence?.role = "policy"
+            case "engine": wrong.evidence?.engine = "physics"
+            case "source": wrong.evidence?.sourceSHA256 = String(repeating: "0", count: 64)
+            default: wrong.evidence?.recordingSHA256 = nil
+            }
+            try FormatsJSON.write(wrong, to: sidecar)
+            expectRejected(replay, matching: stride, library: root)
+        }
+        try Data("broken".utf8).write(to: sidecar)
+        expectRejected(replay, matching: stride, library: root)
+        try FileManager.default.removeItem(at: sidecar)
+        try FileManager.default.createSymbolicLink(at: sidecar, withDestinationURL: replay.appendingPathComponent("missing.json"))
+        expectRejected(replay, matching: stride, library: root)
+        try FileManager.default.removeItem(at: sidecar)
+        try FormatsJSON.write(index, to: sidecar)
+        // The guide alone does not identify the reviewed source.
+        let original = try Data(contentsOf: source)
+        try (original + Data([10])).write(to: local, options: .atomic)
+        #expect(try ReferenceStride(from: local) == stride)
+        expectRejected(replay, matching: stride, library: root)
+        try original.write(to: local, options: .atomic)
+        let recording = try Data(contentsOf: frames)
+        try (recording + Data([0])).write(to: frames, options: .atomic)
+        expectRejected(replay, matching: stride, library: root)
+        try recording.write(to: frames, options: .atomic)
+        try FileManager.default.removeItem(at: local)
+        expectRejected(replay, matching: stride, library: root)
+    }
+
+    @Test func legacyReplaysWithoutEvidenceRemainPortable() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let root = folder.url.appendingPathComponent("Library")
+        let source = try MotionExample.write(in: folder.url)
+        let original = try MotionLibrary.importReplay(from: source, library: root)
+        let replay = original.deletingLastPathComponent().appendingPathComponent("Moved")
+        try FileManager.default.moveItem(at: original, to: replay)
+        let local = replay.appendingPathComponent("reference.nbref")
+        let stride = try ReferenceStride(from: source)
+        let sidecar = RunLayout.url(RunLayout.recording, in: replay).appendingPathExtension("index.json")
+        var index = try FormatsJSON.read(RecordingIndex.self, from: sidecar)
+        for state in ["moved", "legacy", "unindexed"] {
+            if state == "legacy" {
+                index.evidence = nil
+                try FormatsJSON.write(index, to: sidecar)
+            } else if state == "unindexed" {
+                try FileManager.default.removeItem(at: sidecar)
+            }
+            #expect(try Recording.load(from: replay).frameCount == 62)
+            #expect(try MotionReview(source: local).summary.stride == stride)
+            let draft = try MotionLibrary.draft(for: replay, matching: stride, in: root)
+            #expect(RunConfigurationMapping.read(from: draft)?.referenceStride == stride)
+        }
+    }
+
     @Test func portableDraftKeepsTheReplayIntact() throws {
         let folder = try TemporaryFolder()
         defer { folder.cleanUp() }

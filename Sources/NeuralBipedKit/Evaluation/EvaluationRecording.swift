@@ -35,6 +35,14 @@ public struct RecordingIndex: Codable, Sendable, Equatable {
             throw BipedError("The recording and its index describe different frames. Reopen the matching pair.")
         }
     }
+
+    /// The two hashes cover different files. A correctly indexed recording
+    /// alone cannot establish that its contact labels belong to those poses.
+    public func matchesReference(_ source: Data, recording: Data) -> Bool {
+        guard let evidence, evidence.role == "reference", evidence.engine == "kinematic",
+              let expected = evidence.recordingSHA256 else { return false }
+        return evidence.sourceSHA256 == Self.digest(source) && expected == Self.digest(recording)
+    }
 }
 
 /// Records one episode per scenario as a `FrameStream` file: a `FrameHeader` followed by `FramePacket`s, every one

@@ -157,8 +157,12 @@ leg chain onto the bundled humanoid. It projects rotation onto the target hinges
 respects their limits, starts each take at the origin and keeps the vertical movement relative
 to the humanoid’s standing height. Source +Z forward and +Y up become +X forward and +Z up.
 The recording uses kinematic poses sampled at 60 Hz. The original contact labels stay in
-`reference.nbref`. The stage’s contact marks come from the posed model. The app blocks training
-in a replay folder. Keep the reference private when it contains a personal recording.
+`reference.nbref`. The stage’s contact marks come from the posed model. Keep the reference,
+recording and recording index together when moving a replay. Studio checks both files against
+the index before playback, inspection and draft creation. If they differ, import the original
+`.nbref` again to create a separate replay. Older replays without recorded hashes still open,
+but Studio cannot verify that their files belong together. The app blocks training in a replay
+folder. Keep the reference private when it contains a personal recording.
 
 To try stride matching during a **new** training run, add `--reference Switchback.nbref` to
 `neural-biped train` with the bundled humanoid. The importer looks for two left touchdowns

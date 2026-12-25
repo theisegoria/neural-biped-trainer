@@ -3,6 +3,43 @@ import NeuralBipedKit
 
 /// Import into a new project. Nothing appears in the library until all files are readable.
 enum MotionLibrary {
+    /// Read the local pair together. Never follow an index's original absolute
+    /// path, since a user can move a library or restore a project elsewhere.
+    struct Replay {
+        let source: Data
+        let recording: Data
+        let index: RecordingIndex?
+
+        init(in folder: URL) throws {
+            let sourceURL = folder.appendingPathComponent("reference.nbref")
+            let framesURL = RunLayout.url(RunLayout.recording, in: folder)
+            let sidecar = framesURL.appendingPathExtension("index.json")
+            let mismatch = BipedError(String(localized: "The replay and its motion reference do not match. Import the original .nbref file again."))
+            guard let bytes = try? Data(contentsOf: sourceURL, options: .mappedIfSafe),
+                  let frames = try? Data(contentsOf: framesURL, options: .mappedIfSafe) else { throw mismatch }
+            if let metadata = try? FormatsJSON.read(RecordingIndex.self, from: sidecar) {
+                guard metadata.evidence == nil || metadata.matchesReference(bytes, recording: frames) else {
+                    throw mismatch
+                }
+                index = metadata
+            } else {
+                // Only absent indexes are legacy. A dangling link still has a
+                // directory entry, even though fileExists reports false.
+                guard let entries = try? FileManager.default.contentsOfDirectory(atPath: folder.path),
+                      !entries.contains(where: { $0.caseInsensitiveCompare(sidecar.lastPathComponent) == .orderedSame }) else {
+                    throw mismatch
+                }
+                index = nil
+            }
+            source = bytes
+            recording = frames
+        }
+    }
+
+    static func summary(in replay: URL) throws -> ReferencePlayback.Summary {
+        try ReferencePlayback.Summary(data: Replay(in: replay).source)
+    }
+
     static func importReplay(from source: URL, library: URL, character: String = CharacterRegistry.defaultName) throws -> URL {
         let fm = FileManager.default
         let accessed = source.startAccessingSecurityScopedResource()
@@ -40,7 +77,7 @@ enum MotionLibrary {
         let owner = LibraryScanner.canonical(project)
         guard owner.path == root.path || LibraryScanner.canonical(owner.deletingLastPathComponent()).path == root.path,
               TrainingRun.isReferencePlayback(in: replay),
-              try ReferenceStride(from: replay.appendingPathComponent("reference.nbref")) == stride else {
+              try summary(in: replay).stride == stride else {
             throw BipedError(String(localized: "Select the reference again before creating a draft."))
         }
         var settings = StudioRunSettings()

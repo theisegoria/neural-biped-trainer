@@ -93,7 +93,16 @@ public final class TrainingRun: Sendable {
     /// A converted Motion take has a run.json for the stage, but its recording
     /// is an input. Never let a training evaluation replace the reference.
     public static func isReferencePlayback(in folder: URL) -> Bool {
-        FileManager.default.fileExists(atPath: RunLayout.url("reference.nbref", in: folder).path)
+        if FileManager.default.fileExists(atPath: RunLayout.url("reference.nbref", in: folder).path) { return true }
+        // A removed or renamed source must not turn the surviving replay into
+        // a trainable draft. Read only the role during library scans.
+        struct Marker: Decodable {
+            struct Evidence: Decodable { let role: String }
+            let evidence: Evidence
+        }
+        let index = RunLayout.url(RunLayout.recording, in: folder).appendingPathExtension("index.json")
+        guard FileManager.default.fileExists(atPath: index.path) else { return false }
+        return (try? FormatsJSON.read(Marker.self, from: index))?.evidence.role == "reference"
     }
 
     private static func requireTrainingFolder(_ folder: URL) throws {
