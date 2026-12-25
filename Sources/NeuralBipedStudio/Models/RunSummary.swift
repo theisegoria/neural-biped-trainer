@@ -102,10 +102,13 @@ struct RunSummary: Identifiable, Hashable, Sendable {
 
 /// A project: a folder of runs in the library.
 struct ProjectGroup: Identifiable, Hashable, Sendable {
-    var id: String { name }
+    // "/" cannot be a folder component. A rescan that changes the label of
+    // the root group must never move its selection to a different project.
+    var id: String { isLibraryRoot ? "/" : name }
     var name: String
     var url: URL
     var runs: [RunSummary]
+    var isLibraryRoot = false
 }
 
 /// How the sidebar orders runs within a project.

@@ -4,7 +4,7 @@ import NeuralBipedKit
 /// Reads a library folder into projects and runs. Pure file reading with no state, called off the main thread.
 ///
 /// Layout: `<library>/<project>/<run>/`, where a run folder is any folder holding `run.json` or `status.json`.
-/// A run folder directly in the library belongs to the project named `LibraryScanner.looseProjectName`.
+/// Run folders directly in the library share one group, separate from real projects.
 enum LibraryScanner {
     /// The project name for run folders placed directly in the library.
     static var looseProjectName: String { String(localized: "Unfiled") }
@@ -19,18 +19,31 @@ enum LibraryScanner {
     /// Every project and run in `root`. Projects with no runs are kept (a new project starts empty); hidden folders
     /// are skipped. A missing library reads as empty.
     static func scan(_ root: URL, now: Date = Date()) -> [ProjectGroup] {
-        var projects: [String: ProjectGroup] = [:]
+        var projects: [ProjectGroup] = []
+        var loose: [URL] = []
         for child in subfolders(of: root) {
             if isRunFolder(child) {
-                let name = looseProjectName
-                projects[name, default: ProjectGroup(name: name, url: root, runs: [])].runs.append(summarize(child, project: name, now: now))
+                loose.append(child)
             } else {
                 let name = child.lastPathComponent
                 let runs = subfolders(of: child).filter(isRunFolder).map { summarize($0, project: name, now: now) }
-                projects[name] = ProjectGroup(name: name, url: child, runs: runs)
+                projects.append(ProjectGroup(name: name, url: child, runs: runs))
             }
         }
-        return projects.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        if !loose.isEmpty {
+            // The localized label may already be a folder name. Pick it only
+            // after seeing every project, independent of enumeration order.
+            let names = Set(projects.map(\.name))
+            let base = looseProjectName
+            var name = base, suffix = 2
+            while names.contains(name) {
+                name = "\(base) \(suffix)"
+                suffix += 1
+            }
+            let runs = loose.map { summarize($0, project: name, now: now) }
+            projects.append(ProjectGroup(name: name, url: root, runs: runs, isLibraryRoot: true))
+        }
+        return projects.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     /// The summary of one run folder, or nil if it no longer is one.

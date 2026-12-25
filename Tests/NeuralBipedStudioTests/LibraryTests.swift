@@ -6,6 +6,47 @@ import Testing
 @MainActor
 @Suite("Run library")
 struct LibraryTests {
+    @Test("A project named Unfiled cannot absorb loose runs or redirect the current selection")
+    func unfiledProjectCollision() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let root = folder.url
+        let loose = root.appendingPathComponent("loose run")
+        try SampleRuns.writeRun(at: loose, state: .finished, updates: 10)
+        let library = RunLibrary(root: root, watch: false)
+        let studio = StudioModel(library: library, settings: AppSettings(defaults: scratchDefaults()),
+                                 queue: TrainingQueue(), helper: HelperClient(executable: { nil }, launcher: FakeLauncher()),
+                                 viewerTransport: { _ in FakeViewerTransport([]) })
+        await library.rescan()
+        let initial = try #require(library.projects.first)
+        let name = LibraryScanner.looseProjectName
+        #expect(initial.name == name)
+        studio.selection = [.project(initial.id)]
+        defer { studio.selection = [] }
+
+        // The group label is localized. A library copied from another Mac can
+        // already contain that name, including the first disambiguating suffix.
+        let named = root.appendingPathComponent(name, isDirectory: true)
+        let another = root.appendingPathComponent(name + " 2", isDirectory: true)
+        try ProjectDocument(name: name).write(to: named)
+        try ProjectDocument(name: another.lastPathComponent).write(to: another)
+        try SampleRuns.writeRun(at: named.appendingPathComponent("inside"), state: .finished, updates: 10)
+        await library.rescan()
+        #expect(Set(library.visibleProjects.map(\.id)).count == 3)
+        #expect(Set(library.visibleProjects.map(\.name)).count == 3)
+        #expect(studio.currentProject?.url == root)
+        #expect(studio.currentProject?.runs.map(\.name) == ["loose run"])
+        let project = try #require(library.projects.first { $0.url == named })
+        #expect(project.name == name && project.runs.map(\.name) == ["inside"])
+        studio.selection = [.project(project.id)]
+        #expect(studio.currentProject?.url == named)
+        let looseRun = try #require(library.runs.first { $0.name == "loose run" })
+        studio.selection = [.run(looseRun.id)]
+        #expect(studio.currentProject?.url == root)
+        await library.refresh(paths: [loose.appendingPathComponent("status.json").path])
+        #expect(studio.currentProject?.runs.map(\.name) == ["loose run"])
+    }
+
     @Test("Scanning groups runs by project, with loose runs under Unfiled")
     func scanGroups() throws {
         let folder = try TemporaryFolder()

@@ -125,7 +125,10 @@ import Observation
         for (path, summary) in updates {
             guard let p = projects.firstIndex(where: { $0.runs.contains { $0.url.path == path } }),
                   let r = projects[p].runs.firstIndex(where: { $0.url.path == path }) else { continue }
-            if let summary {
+            if var summary {
+                // A full scan can change the loose group's display name while
+                // the background read is in flight. Keep its current owner.
+                summary.project = projects[p].name
                 if projects[p].runs[r] != summary { projects[p].runs[r] = summary }
             } else {
                 projects[p].runs.remove(at: r)

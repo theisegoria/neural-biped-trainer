@@ -14,7 +14,7 @@ struct SidebarView: View {
             ForEach(projects) { project in
                 // The project's own row is its heading: a section header above it would say the name twice.
                 Section {
-                    ProjectRow(project: project).tag(SidebarItem.project(project.name))
+                    ProjectRow(project: project).tag(SidebarItem.project(project.id))
                     ForEach(project.runs) { run in
                         RunRow(run: run)
                             .padding(.leading, Theme.Space.medium)

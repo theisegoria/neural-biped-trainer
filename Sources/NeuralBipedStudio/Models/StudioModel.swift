@@ -197,7 +197,7 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
 
     /// The selected project, or the project of the selected run.
     var currentProject: ProjectGroup? {
-        if selection.count == 1, case .project(let name)? = selection.first { return library.projects.first { $0.name == name } }
+        if selection.count == 1, case .project(let id)? = selection.first { return library.projects.first { $0.id == id } }
         if let run = currentRun { return library.projects.first { $0.name == run.project } }
         return nil
     }
