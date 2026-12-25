@@ -64,8 +64,9 @@ struct ExperimentView: View {
         var parts: [String] = []
         if let arm = pair.arm { parts.append(String(localized: "Arm \(Formatting.plainWords(arm))")) }
         if let project = pair.project { parts.append(String(localized: "in \(project)")) }
-        let summarised = ExperimentPair.expectedSeeds.filter { pair.seed($0)?.summary != nil }.count
-        parts.append(String(localized: "\(summarised) of \(ExperimentPair.expectedSeeds.count) seeds summarised"))
+        let seeds = pair.tableSeeds
+        let summarised = seeds.filter { pair.seed($0)?.summary != nil }.count
+        parts.append(String(localized: "\(summarised) of \(seeds.count) seeds summarised"))
         if let control = pair.currentComparison?.controlURL {
             parts.append(String(localized: "compared with \(control.lastPathComponent)"))
         }
@@ -118,7 +119,7 @@ private struct TrialGrid: View {
     struct Row: Identifiable {
         let id: String
         let side: TrialTable.Side
-        let seed: Int
+        let seed: UInt64
         let cells: [String]
     }
 
@@ -181,7 +182,7 @@ private struct SeedsSection: View {
             ForEach(pair.tableSeeds, id: \.self) { index in
                 let seed = pair.seed(index)
                 VStack(alignment: .leading, spacing: Theme.Space.hairline) {
-                    Text("Seed \(index): \(state(seed))").font(.callout.weight(.medium))
+                    Text("Seed \(String(index)): \(state(seed))").font(.callout.weight(.medium))
                     if let detail = detail(seed?.summary) {
                         Text(verbatim: detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }

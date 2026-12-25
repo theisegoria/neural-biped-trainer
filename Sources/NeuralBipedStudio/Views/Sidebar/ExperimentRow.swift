@@ -46,8 +46,9 @@ struct ExperimentRow: View {
         } else if let verdict {
             parts.append(verdict.title)
         } else {
-            let summarised = ExperimentPair.expectedSeeds.filter { pair.seed($0)?.summary != nil }.count
-            parts.append(String(localized: "\(summarised) of \(ExperimentPair.expectedSeeds.count) seeds"))
+            let seeds = pair.tableSeeds
+            let summarised = seeds.filter { pair.seed($0)?.summary != nil }.count
+            parts.append(String(localized: "\(summarised) of \(seeds.count) seeds"))
         }
         return parts.joined(separator: " · ")
     }

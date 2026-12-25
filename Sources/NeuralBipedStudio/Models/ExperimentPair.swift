@@ -103,7 +103,7 @@ struct TrialProvenance: Decodable, Sendable, Equatable {
 
 /// One seed's outcome: `summary-N.json`.
 struct TrialSummary: Decodable, Sendable, Equatable {
-    var seed: Int?
+    var seed: UInt64?
     var arm: String?
     /// `neural-biped train`'s exit status: 0 passed, finished or stopped; 1 failed; 2 stopped by the supervisor.
     var trainExitStatus: Int?
@@ -124,7 +124,7 @@ struct TrialSummary: Decodable, Sendable, Equatable {
     var latest: TrialCheckpointResult?
     var provenance: TrialProvenance?
 
-    init(seed: Int? = nil, arm: String? = nil, trainExitStatus: Int? = nil, best: TrialCheckpointResult? = nil,
+    init(seed: UInt64? = nil, arm: String? = nil, trainExitStatus: Int? = nil, best: TrialCheckpointResult? = nil,
          latest: TrialCheckpointResult? = nil, reviewError: String? = nil) {
         self.seed = seed
         self.arm = arm
@@ -136,7 +136,7 @@ struct TrialSummary: Decodable, Sendable, Equatable {
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: LenientKey.self)
-        seed = c.lenient("seed")
+        seed = try c.decodeIfPresent(UInt64.self, forKey: LenientKey("seed"))
         arm = c.lenient("arm")
         trainExitStatus = c.lenient("trainExitStatus")
         seconds = c.lenient("seconds")
@@ -187,8 +187,8 @@ struct ExperimentSeed: Identifiable, Sendable, Equatable {
         case reviewed
     }
 
-    var id: Int { index }
-    var index: Int
+    var id: UInt64 { index }
+    var index: UInt64
     /// `seed-N.json`.
     var configuration: URL?
     /// `seed-N/`, the run folder.
@@ -210,7 +210,13 @@ struct ExperimentSeed: Identifiable, Sendable, Equatable {
 /// control.
 struct ExperimentPair: Identifiable, Hashable, Sendable {
     /// The seeds walk-trials.py trains (`SEEDS`); compare-trials.py reports both, missing or not.
-    static let expectedSeeds = [0, 1]
+    static let expectedSeeds: [UInt64] = [0, 1]
+
+    /// The scripts write one decimal spelling per seed in both filenames and report keys.
+    static func seedIndex(_ text: some StringProtocol) -> UInt64? {
+        guard let index = UInt64(text), String(index) == text else { return nil }
+        return index
+    }
 
     var id: String { url.path }
     var url: URL
@@ -235,13 +241,17 @@ struct ExperimentPair: Identifiable, Hashable, Sendable {
     /// The arm, from the summaries (or the comparison when no seed has finished).
     var arm: String? { seeds.lazy.compactMap { $0.summary?.arm }.first ?? comparison?.armName }
 
-    func seed(_ index: Int) -> ExperimentSeed? { seeds.first { $0.index == index } }
+    func seed(_ index: UInt64) -> ExperimentSeed? { seeds.first { $0.index == index } }
 
-    /// The seeds a table shows: the expected two, plus any other found.
-    var tableSeeds: [Int] { Set(Self.expectedSeeds + seeds.map(\.index)).sorted() }
+    /// Keep a reported confirmation seed visible even if its files disappear.
+    var tableSeeds: [UInt64] {
+        var indices = Set(Self.expectedSeeds + seeds.map(\.index))
+        if let comparison { indices.formUnion(comparison.seeds.keys) }
+        return indices.sorted()
+    }
 
     /// Every expected seed has a summary.
-    var isFinished: Bool { Self.expectedSeeds.allSatisfy { seed($0)?.summary != nil } }
+    var isFinished: Bool { tableSeeds.allSatisfy { seed($0)?.summary != nil } }
 
     /// Show current summaries when the comparison no longer applies. An offline
     /// control leaves its saved rows available for inspection without a verdict.
@@ -275,12 +285,12 @@ struct ExperimentPair: Identifiable, Hashable, Sendable {
         guard !LibraryScanner.isRunFolder(url),
               let children = try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey],
                                                          options: [.skipsHiddenFiles]) else { return nil }
-        var seeds: [Int: ExperimentSeed] = [:]
+        var seeds: [UInt64: ExperimentSeed] = [:]
         var problems: [String] = []
         var comparison: TrialComparison?
         var modified: Date?
         var isPair = false
-        func update(_ index: Int, _ change: (inout ExperimentSeed) -> Void) {
+        func update(_ index: UInt64, _ change: (inout ExperimentSeed) -> Void) {
             var seed = seeds[index] ?? ExperimentSeed(index: index)
             change(&seed)
             seeds[index] = seed
@@ -289,17 +299,17 @@ struct ExperimentPair: Identifiable, Hashable, Sendable {
             let name = child.lastPathComponent
             let values = try? child.resourceValues(forKeys: [.isDirectoryKey, .contentModificationDateKey])
             if values?.isDirectory == true {
-                if let m = name.wholeMatch(of: seedFolder), let index = Int(m.1) {
+                if let m = name.wholeMatch(of: seedFolder), let index = seedIndex(m.1) {
                     update(index) { $0.run = child }
-                } else if let m = name.wholeMatch(of: reviewFolder), let index = Int(m.1) {
+                } else if let m = name.wholeMatch(of: reviewFolder), let index = seedIndex(m.1) {
                     update(index) { $0.review = child }
                 }
                 continue
             }
-            if let m = name.wholeMatch(of: seedFile), let index = Int(m.1) {
+            if let m = name.wholeMatch(of: seedFile), let index = seedIndex(m.1) {
                 isPair = true
                 update(index) { $0.configuration = child }
-            } else if let m = name.wholeMatch(of: summaryFile), let index = Int(m.1) {
+            } else if let m = name.wholeMatch(of: summaryFile), let index = seedIndex(m.1) {
                 isPair = true
                 do {
                     let bytes = try Data(contentsOf: child)

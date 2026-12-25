@@ -114,6 +114,7 @@ struct TrialDecision: Decodable, Sendable, Equatable {
     }
 
     var verdict: Verdict?
+    var confirmed: Bool?
     /// The rule metric that decided it ("flat pass", "scenarios passed"...), if one did.
     var metric: String?
     var reason: String?
@@ -123,6 +124,7 @@ struct TrialDecision: Decodable, Sendable, Equatable {
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: LenientKey.self)
         verdict = c.lenient("verdict", as: String.self).map(Verdict.init)
+        confirmed = try c.decodeIfPresent(Bool.self, forKey: LenientKey("confirmed"))
         metric = c.lenient("metric")
         reason = c.lenient("reason")
         observations = c.lenient("observations") ?? []
@@ -174,7 +176,7 @@ struct TrialComparison: Decodable, Sendable, Equatable {
     var arm: String?
     var armName: String?
     /// By seed index.
-    var seeds: [Int: Seed] = [:]
+    var seeds: [UInt64: Seed] = [:]
     var decision: TrialDecision?
     /// The rule metrics in order, as labels.
     var rule: [String] = []
@@ -220,9 +222,22 @@ struct TrialComparison: Decodable, Sendable, Equatable {
         control = c.lenient("control")
         arm = c.lenient("arm")
         armName = c.lenient("armName")
-        let bySeed: [String: Seed] = c.lenient("seeds") ?? [:]
-        seeds = Dictionary(bySeed.compactMap { key, value in Int(key).map { ($0, value) } }, uniquingKeysWith: { a, _ in a })
+        let key = LenientKey("seeds")
+        let bySeed = try c.decode([String: Seed].self, forKey: key)
+        for (text, seed) in bySeed {
+            guard let index = ExperimentPair.seedIndex(text) else {
+                throw DecodingError.dataCorruptedError(forKey: key, in: c, debugDescription: "Invalid comparison seed: \(text)")
+            }
+            seeds[index] = seed
+        }
         decision = c.lenient("decision")
+        if decision?.verdict == .beatsControl {
+            guard ExperimentPair.expectedSeeds.allSatisfy({ seeds[$0] != nil }),
+                  decision?.confirmed != true || seeds.count == 3,
+                  seeds.values.allSatisfy({ $0.control != nil && $0.arm != nil }) else {
+                throw DecodingError.dataCorruptedError(forKey: key, in: c, debugDescription: "Incomplete winning comparison")
+            }
+        }
         rule = c.lenient("rule") ?? []
         ruleCheckpoint = c.lenient("ruleCheckpoint")
     }
@@ -260,7 +275,7 @@ struct TrialTable: Sendable, Equatable {
     struct CheckpointRow: Identifiable, Sendable, Equatable {
         var id: String { "\(seed)-\(checkpoint.rawValue)-\(side.rawValue)" }
         var side: Side
-        var seed: Int
+        var seed: UInt64
         var checkpoint: TrialCheckpoint
         var figures: TrialCheckpointFigures?
         /// Set when `figures` is nil.
@@ -284,7 +299,7 @@ struct TrialTable: Sendable, Equatable {
     struct RunRow: Identifiable, Sendable, Equatable {
         var id: String { "\(seed)-\(side.rawValue)" }
         var side: Side
-        var seed: Int
+        var seed: UInt64
         /// nil when that pair has no summary for the seed.
         var run: TrialRunFigures?
 
@@ -324,7 +339,7 @@ struct TrialTable: Sendable, Equatable {
     /// The table compare-trials.py wrote.
     init(comparison: TrialComparison) {
         let seeds = Set(ExperimentPair.expectedSeeds + comparison.seeds.keys).sorted()
-        func entry(_ seed: Int, _ side: Side) -> TrialComparison.Entry? {
+        func entry(_ seed: UInt64, _ side: Side) -> TrialComparison.Entry? {
             side == .control ? comparison.seeds[seed]?.control : comparison.seeds[seed]?.arm
         }
         for seed in seeds {
@@ -347,7 +362,7 @@ struct TrialTable: Sendable, Equatable {
     /// `comparison.json` when that comparison was made against `control` (or `control` is nil), and is nil otherwise.
     init(control: ExperimentPair?, arm: ExperimentPair) {
         let seeds = Set(arm.tableSeeds + (control?.tableSeeds ?? [])).sorted()
-        func summary(_ seed: Int, _ side: Side) -> TrialSummary? {
+        func summary(_ seed: UInt64, _ side: Side) -> TrialSummary? {
             (side == .control ? control : arm)?.seed(seed)?.summary
         }
         for seed in seeds {

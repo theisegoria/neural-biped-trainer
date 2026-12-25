@@ -134,7 +134,10 @@ and requires an additional `--reference Switchback.nbref`. Avoid carrying a modi
 into the other experiments. Results in `summary-0.json` and `summary-1.json` include both checkpoints,
 wall time and samples per second. Each evaluation uses eight episodes per scenario.
 
-The experiment view checks each compared seed against the summaries in the current library. New
+The experiment view checks each compared seed against the summaries in the current library.
+This includes the optional confirmation seed through 18446744073709551615. Report keys and
+filenames must use the same unsigned decimal spelling the scripts write, without leading zeros
+or signs. An invalid key prevents Studio from showing a verdict. New
 `comparison.json` files identify the exact bytes of each `summary-N.json` with `summarySHA256`.
 Older reports use the saved run and checkpoint figures. If a summary changes or goes missing,
 Studio shows the current arm rows and hides the old verdict. Run `Scripts/compare-trials.py` again

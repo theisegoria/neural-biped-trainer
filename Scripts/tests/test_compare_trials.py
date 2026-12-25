@@ -151,6 +151,16 @@ class CompareTests(unittest.TestCase):
             self.write(self.arm, 1, row)
             self.assertEqual(self.compare()[0]["verdict"], "no result", change)
 
+    def test_confirmation_preserves_the_full_unsigned_seed(self):
+        self.pairs([checkpoint()] * 2, [checkpoint(flat=True)] * 2)
+        for seed in (2**63, 2**64 - 1):
+            for folder, name, flat in ((self.control, "control", False), (self.arm, "natural", True)):
+                self.write(folder, seed, summary(seed, name, checkpoint(flat=flat), trainExitStatus=0,
+                                                updates=100, samples=39_000_000))
+            self.assertTrue(self.compare("--confirmation-seed", str(seed))[0]["confirmed"])
+            report = json.loads((self.arm / "comparison.json").read_bytes())
+            self.assertEqual(set(report["seeds"]), {"0", "1", str(seed)})
+
     def test_confirmation_needs_unused_matched_seed(self):
         self.pairs([checkpoint()]*3, [checkpoint(flat=True)]*3)
         self.assertFalse(self.compare()[0]["confirmed"])

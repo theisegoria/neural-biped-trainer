@@ -229,6 +229,83 @@ struct ExperimentTests {
         #expect(try Data(contentsOf: arm.appendingPathComponent("comparison.json")) == report)
     }
 
+    @Test("Unsigned confirmation seeds participate in the table and both sides of the verdict")
+    func unsignedConfirmationSeedsStayInTheComparison() throws {
+        for key in ["9223372036854775808", "18446744073709551615"] {
+            let folder = try TemporaryFolder()
+            defer { folder.cleanUp() }
+            let control = folder.url.appendingPathComponent("control", isDirectory: true)
+            let arm = folder.url.appendingPathComponent("recovery", isDirectory: true)
+            try TrialFixtures.writePair(at: control, summaries: controlSummaries())
+            try TrialFixtures.writePair(at: arm, summaries: recoverySummaries())
+            let raw = Data(comparison(control: control, arm: arm).utf8)
+            var report = try #require(JSONSerialization.jsonObject(with: raw) as? [String: Any])
+            var seeds = try #require(report["seeds"] as? [String: [String: [String: Any]]])
+            seeds[key] = seeds["0"]
+            let name = "summary-\(key).json"
+            for (side, root) in [("arm", arm), ("control", control)] {
+                let fixture = side == "arm" ? TrialFixtures.recoverySummary : TrialFixtures.controlSummary
+                let bytes = Data(fixture.replacingOccurrences(of: #""seed": 0"#, with: "\"seed\": \(key)").utf8)
+                try bytes.write(to: root.appendingPathComponent(name))
+                seeds[key]?[side]?["summarySHA256"] = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+            }
+            report["seeds"] = seeds
+            try JSONSerialization.data(withJSONObject: report).write(to: arm.appendingPathComponent("comparison.json"))
+            func displayed() throws -> ExperimentPair {
+                try #require(LibraryScanner.experiments(in: folder.url).first { $0.name == "recovery" })
+            }
+            let pair = try displayed()
+            #expect(pair.table.decision?.verdict == .beatsControl)
+            #expect(pair.table.runRows.filter { String($0.seed) == key }.count == 2)
+            #expect(pair.table.rows(.final).filter { String($0.seed) == key }.count == 2)
+            #expect(pair.seeds.last?.summary?.seed.map(String.init) == key)
+            let summary = arm.appendingPathComponent(name)
+            let saved = try Data(contentsOf: summary)
+            try (saved + Data("\n".utf8)).write(to: summary)
+            #expect(try displayed().table.decision == nil)
+            try saved.write(to: summary)
+            #expect(try displayed().table.decision?.verdict == .beatsControl)
+            try FileManager.default.removeItem(at: control.appendingPathComponent(name))
+            #expect(try displayed().table.decision == nil)
+            try FileManager.default.removeItem(at: summary)
+            let incomplete = try displayed()
+            #expect(!incomplete.isFinished)
+            #expect(incomplete.tableSeeds.map(String.init) == ["0", "1", key])
+        }
+    }
+
+    @Test("Noncanonical or out-of-range seed identifiers cannot validate a saved win")
+    func invalidSeedAliasesNeverAuthorizeWins() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let control = folder.url.appendingPathComponent("control", isDirectory: true)
+        let arm = folder.url.appendingPathComponent("recovery", isDirectory: true)
+        try TrialFixtures.writePair(at: control, summaries: controlSummaries())
+        try TrialFixtures.writePair(at: arm, summaries: recoverySummaries())
+        let raw = Data(comparison(control: control, arm: arm).utf8)
+        var report = try #require(JSONSerialization.jsonObject(with: raw) as? [String: Any])
+        let valid = try #require(report["seeds"] as? [String: Any])
+        let destination = arm.appendingPathComponent("comparison.json")
+        for key in ["01", "+1", "-0", "-1", "bad", "18446744073709551616"] {
+            var seeds = valid
+            seeds[key] = valid["1"]
+            report["seeds"] = seeds
+            try JSONSerialization.data(withJSONObject: report).write(to: destination)
+            #expect(ExperimentPair.read(from: arm)?.table.decision == nil, "Unexpected win for key \(key)")
+        }
+        var decision = try #require(report["decision"] as? [String: Any])
+        decision["confirmed"] = true
+        report["decision"] = decision
+        report["seeds"] = valid
+        try JSONSerialization.data(withJSONObject: report).write(to: destination)
+        #expect(ExperimentPair.read(from: arm)?.table.decision == nil)
+        try raw.write(to: destination)
+        #expect(ExperimentPair.read(from: arm)?.table.decision?.verdict == .beatsControl)
+        try FileManager.default.moveItem(at: arm.appendingPathComponent("summary-1.json"),
+                                         to: arm.appendingPathComponent("summary-01.json"))
+        #expect(ExperimentPair.read(from: arm)?.table.decision == nil)
+    }
+
     @Test("Summary hashes distinguish a different checkpoint with identical measurements")
     func replacedCheckpointSuppressesPriorVerdict() throws {
         let folder = try TemporaryFolder()
