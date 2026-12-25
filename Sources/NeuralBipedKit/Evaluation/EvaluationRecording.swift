@@ -1,5 +1,6 @@
 import CMuJoCo
 import CryptoKit
+import Darwin
 import Foundation
 
 /// Where each scenario's recorded episode lies in a recording file.
@@ -42,6 +43,64 @@ public struct RecordingIndex: Codable, Sendable, Equatable {
         guard let evidence, evidence.role == "reference", evidence.engine == "kinematic",
               let expected = evidence.recordingSHA256 else { return false }
         return evidence.sourceSHA256 == Self.digest(source) && expected == Self.digest(recording)
+    }
+}
+
+/// Evaluation writes several files, including an index whose name the user never selects.
+/// Only replace a previous output of the same kind or an empty placeholder.
+enum EvaluationOutput {
+    case recording, index, report
+
+    static func validateRecording(at file: URL) throws {
+        // Legacy Motion imports have no evidence field, or no index at all.
+        // The sibling reference reserves only the canonical replay filename.
+        let folder = file.deletingLastPathComponent()
+        let name = file.lastPathComponent
+        if name.caseInsensitiveCompare(RunLayout.recording) == .orderedSame {
+            let volume = try? folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+            if name == RunLayout.recording || volume?.volumeSupportsCaseSensitiveNames != true,
+               try existingSize(at: folder.appendingPathComponent("reference.nbref")) != nil {
+                throw BipedError("The recording belongs to a motion reference.",
+                                 recovery: "Choose a different recording filename or folder.")
+            }
+        }
+        let frames = try recording.validate(file)
+        try index.validate(file.appendingPathExtension("index.json"), frames: frames)
+    }
+
+    static func existingSize(at file: URL) throws -> Int64? {
+        var info = stat()
+        if lstat(file.path, &info) != 0 {
+            if errno == ENOENT { return nil }
+            throw BipedError("Could not inspect the evaluation destination \(file.path).")
+        }
+        guard info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1 else {
+            throw BipedError("Choose a regular file for evaluation. \(file.path) is a folder, link or special file.")
+        }
+        return info.st_size
+    }
+
+    @discardableResult
+    func validate(_ file: URL, frames: Data? = nil) throws -> Data? {
+        guard let size = try Self.existingSize(at: file), size > 0 else { return nil }
+        let conflict = BipedError("Evaluation would replace another file at \(file.path).",
+                                  recovery: "Choose a new path or move the existing file first.")
+        guard let bytes = try? Data(contentsOf: file, options: .mappedIfSafe) else { throw conflict }
+        switch self {
+        case .recording:
+            var reader = FrameFileReader(bytes)
+            guard let first = try? reader.next(), (try? FrameHeader(decoding: first)) != nil else { throw conflict }
+        case .index:
+            // Validate the adjacent file already inspected above. The absolute
+            // path stored in an index can predate a library move or restore.
+            guard let frames,
+                  let previous = try? FormatsJSON.decoder().decode(RecordingIndex.self, from: bytes),
+                  previous.evidence?.role != "reference" else { throw conflict }
+            try previous.validateSource(frames)
+        case .report:
+            guard (try? FormatsJSON.decoder().decode(EvaluationReport.self, from: bytes)) != nil else { throw conflict }
+        }
+        return bytes
     }
 }
 
@@ -120,8 +179,14 @@ final class EvaluationRecorder {
                 throw BipedError("Could not reserve the recording folder.")
             }
             defer { withExtendedLifetime(lock) {} }
+            // A long evaluation can finish after another writer has populated the output paths.
+            if report != nil { try EvaluationOutput.validateRecording(at: url) }
             let sidecar = url.appendingPathExtension("index.json")
-            if FileManager.default.fileExists(atPath: sidecar.path) { try FileManager.default.removeItem(at: sidecar) }
+            // Invalidate the old labels before replacing the frames. Never recursively
+            // remove a folder, even if the path changed after the initial checks.
+            if try EvaluationOutput.existingSize(at: sidecar) != nil, unlink(sidecar.path) != 0 {
+                throw BipedError("Could not invalidate the previous recording index.")
+            }
             try data.write(to: url, options: .atomic)
             try FormatsJSON.write(index, to: sidecar)
         } catch {

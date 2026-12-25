@@ -66,6 +66,7 @@ public struct PolicyEvaluator: PolicyEvaluating {
     public func run(using policy: some EvaluationPolicy, stage: String? = nil) throws -> EvaluationRun {
         let clock = ContinuousClock(), started = clock.now
         let scenarios = try suite.scenarios(forStage: stage)
+        if let recording = options.recordingURL { try EvaluationOutput.validateRecording(at: recording) }
         let runner = ScenarioRunner(character: character, threadCount: max(1, options.threadCount))
         let recorder = options.recordingURL.map { EvaluationRecorder(url: $0, episode: options.recordingEpisode) }
         var results: [EvaluationReport.ScenarioResult] = []

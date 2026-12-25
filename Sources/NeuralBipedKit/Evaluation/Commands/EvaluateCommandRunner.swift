@@ -23,6 +23,15 @@ public enum NeuralBipedCommands {
         let loaded = context.loaded, character = context.character
         let recordingURL = args.value("record").map(CommandHelpers.url)
             ?? (args.value("run") != nil ? context.run.map { RunLayout.url(RunLayout.recording, in: $0) } : nil)
+        let evaluations = context.run.map { RunLayout.url(RunLayout.evaluations, in: $0) }
+        let reportURL = args.value("out").map(CommandHelpers.url) ?? evaluations.map { folder in
+            let stamp = String(format: "%.6f", Date().timeIntervalSince1970)
+            return folder.appendingPathComponent("manual-\(stamp)-\(UUID().uuidString).json")
+        }
+        let latest = evaluations?.appendingPathComponent("latest.json")
+        let reports = [reportURL, latest].compactMap { $0 }
+        try checkEvaluationPaths(recording: recordingURL, reports: reports)
+        for file in reports { try EvaluationOutput.report.validate(file) }
         let engine = args.value("engine") ?? "native"
         var evidence: RecordingIndex.Evidence?
         if recordingURL != nil {
@@ -60,16 +69,9 @@ public enum NeuralBipedCommands {
             }
         default: throw BipedError("Use --engine native or coreml.")
         }
-        var reportURL = args.value("out").map(CommandHelpers.url)
-        if reportURL == nil, let folder = context.run {
-            let stamp = String(format: "%.6f", Date().timeIntervalSince1970)
-            reportURL = RunLayout.url(RunLayout.evaluations, in: folder)
-                .appendingPathComponent("manual-\(stamp)-\(UUID().uuidString).json")
-        }
-        if let reportURL { try CommandHelpers.writeJSON(run.report, to: reportURL) }
-        if let folder = context.run {
-            try CommandHelpers.writeJSON(run.report, to: RunLayout.url(RunLayout.evaluations, in: folder)
-                .appendingPathComponent("latest.json"))
+        for file in reports {
+            try EvaluationOutput.report.validate(file)
+            try CommandHelpers.writeJSON(run.report, to: file)
         }
         if args.flag("json") {
             output.line(try CommandHelpers.json(run))
@@ -79,6 +81,33 @@ public enum NeuralBipedCommands {
             if let reportURL { output.line("Report written to \(reportURL.path).") }
         }
         return run.passed ? 0 : 1
+    }
+
+    /// The recording and its index are written before the reports. Catch overlaps even
+    /// when none of the outputs exists yet, including paths through a directory alias.
+    private static func checkEvaluationPaths(recording: URL?, reports: [URL]) throws {
+        func components(_ file: URL) -> [String] {
+            var parent = file.deletingLastPathComponent()
+            var suffix = [file.lastPathComponent]
+            while parent.path != "/", !FileManager.default.fileExists(atPath: parent.path) {
+                suffix.append(parent.lastPathComponent)
+                parent.deleteLastPathComponent()
+            }
+            let path = parent.resolvingSymlinksInPath().pathComponents + suffix.reversed()
+            let volume = try? parent.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+            return volume?.volumeSupportsCaseSensitiveNames == true ? path : path.map { $0.lowercased() }
+        }
+        var files = reports.map(components)
+        if files.count == 2, files[0] == files[1] { files.removeLast() } // --out may be latest.json
+        if let recording {
+            files.append(components(recording))
+            files.append(components(recording.appendingPathExtension("index.json")))
+        }
+        for (i, path) in files.enumerated() {
+            for other in files.prefix(i) where path.starts(with: other) || other.starts(with: path) {
+                throw BipedError("The evaluation report, recording and recording index need separate file paths.")
+            }
+        }
     }
 
     /// The character from `--character`, or from a bundle manifest naming a built-in character.

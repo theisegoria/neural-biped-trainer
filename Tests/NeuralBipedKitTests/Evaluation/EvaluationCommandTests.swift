@@ -93,6 +93,14 @@ import Testing
         #expect(throws: BipedError.self) { try index.validateSource(Data([0, 1])) }
         let report = RunLayout.url(RunLayout.evaluations, in: run).appendingPathComponent("latest.json")
         #expect(try source.reportSHA256 == RecordingIndex.digest(Data(contentsOf: report)))
+        let original = try Data(contentsOf: recordingURL)
+        #expect(throws: BipedError.self) {
+            try NeuralBipedCommands.evaluate(["--run", run.path, "--record", report.path,
+                                              "--stage", "stand", "--episodes", "1"], output: output)
+        }
+        #expect(try Data(contentsOf: recordingURL) == original)
+        #expect(try source.reportSHA256 == RecordingIndex.digest(Data(contentsOf: report)))
+        #expect(!FileManager.default.fileExists(atPath: report.appendingPathExtension("index.json").path))
     }
 
     @Test func evaluatePassesStandAndWritesTheReport() throws {
@@ -134,6 +142,152 @@ import Testing
         try Data([2]).write(to: index)
         #expect(throws: BipedError.self) { try EvaluationRecorder(url: recording).finish() }
         #expect(!FileManager.default.fileExists(atPath: index.path))
+    }
+
+    @Test func recordingIndexInvalidationCannotRemoveFoldersOrLinks() throws {
+        let fm = FileManager.default
+        let root = try EvaluationTesting.temporaryFolder()
+        defer { try? fm.removeItem(at: root) }
+        let recording = root.appendingPathComponent("take.nbframes")
+        let index = recording.appendingPathExtension("index.json")
+        let keep = index.appendingPathComponent("keep.txt")
+        try fm.createDirectory(at: index, withIntermediateDirectories: false)
+        try Data("notes".utf8).write(to: keep)
+        #expect(throws: BipedError.self) { try EvaluationRecorder(url: recording).finish() }
+        #expect(try Data(contentsOf: keep) == Data("notes".utf8))
+        #expect(!fm.fileExists(atPath: recording.path))
+        let other = root.appendingPathComponent("other.nbframes")
+        let link = other.appendingPathExtension("index.json")
+        try fm.createSymbolicLink(at: link, withDestinationURL: keep)
+        #expect(throws: BipedError.self) { try EvaluationRecorder(url: other).finish() }
+        #expect(try fm.destinationOfSymbolicLink(atPath: link.path) == keep.path)
+        #expect(!fm.fileExists(atPath: other.path))
+    }
+
+    @Test func evaluateRejectsOverlappingPathsBeforeWritingEvenThroughDirectoryAliases() throws {
+        let f = try Fixture()
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: f.folder) }
+        let alias = f.folder.appendingPathComponent("alias")
+        try fm.createSymbolicLink(at: alias, withDestinationURL: f.folder)
+        let recording = f.folder.appendingPathComponent("new/take.nbframes")
+        let indirect = alias.appendingPathComponent("new/take.nbframes")
+        for report in [recording, recording.appendingPathExtension("index.json"), indirect,
+                       indirect.appendingPathExtension("index.json"), indirect.appendingPathComponent("nested.json")] {
+            #expect(throws: BipedError.self) {
+                try NeuralBipedCommands.evaluate(
+                    ["--policy", f.checkpointURL.path, "--character", f.characterURL.path, "--stage", "stand",
+                     "--episodes", "1", "--record", recording.path, "--out", report.path], output: CommandOutput())
+            }
+            #expect(!fm.fileExists(atPath: recording.deletingLastPathComponent().path))
+        }
+    }
+
+    @Test func evaluationPreservesInputsAndUnknownFilesButCanRefreshItsOwnOutputs() throws {
+        let f = try Fixture()
+        defer { try? FileManager.default.removeItem(at: f.folder) }
+        let args = ["--policy", f.checkpointURL.path, "--character", f.characterURL.path,
+                    "--stage", "stand", "--episodes", "1"]
+        for source in [f.checkpointURL, f.characterURL] {
+            let original = try Data(contentsOf: source)
+            for option in ["--out", "--record"] {
+                #expect(throws: BipedError.self) {
+                    try NeuralBipedCommands.evaluate(args + [option, source.path], output: CommandOutput())
+                }
+                #expect(try Data(contentsOf: source) == original)
+            }
+        }
+        let frames = f.folder.appendingPathComponent("take.nbframes")
+        let report = f.folder.appendingPathComponent("result.json")
+        let index = frames.appendingPathExtension("index.json")
+        let save = args + ["--record", frames.path, "--out", report.path]
+        for seed in ["1", "2"] {
+            _ = try NeuralBipedCommands.evaluate(save + ["--evaluation-seed", seed], output: CommandOutput())
+            let saved = try FormatsJSON.read(RecordingIndex.self, from: index)
+            #expect(saved.evidence?.evaluationSeed == UInt64(seed))
+            try saved.validateSource(Data(contentsOf: frames))
+            #expect(try saved.evidence?.reportSHA256 == RecordingIndex.digest(Data(contentsOf: report)))
+        }
+        let previous = try Data(contentsOf: frames)
+        var reference = try FormatsJSON.read(RecordingIndex.self, from: index)
+        reference.evidence?.role = "reference"
+        try FormatsJSON.write(reference, to: index)
+        #expect(throws: BipedError.self) { try NeuralBipedCommands.evaluate(save, output: CommandOutput()) }
+        #expect(try FormatsJSON.read(RecordingIndex.self, from: index) == reference)
+        let unrelated = Data("private notes".utf8)
+        try unrelated.write(to: index)
+        #expect(throws: BipedError.self) { try NeuralBipedCommands.evaluate(save, output: CommandOutput()) }
+        // The file could also appear after the command's preflight, during a long simulation.
+        #expect(throws: BipedError.self) {
+            try EvaluationRecorder(url: frames).finish(report: EvaluationReport(suite: "stand", scenarios: []))
+        }
+        #expect(try Data(contentsOf: index) == unrelated)
+        #expect(try Data(contentsOf: frames) == previous)
+    }
+
+    @Test func evaluationOnlyRefreshesAnIndexBesideItsMatchingRecording() throws {
+        let f = try Fixture()
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: f.folder) }
+        let args = ["--policy", f.checkpointURL.path, "--character", f.characterURL.path,
+                    "--stage", "stand", "--episodes", "1", "--record"]
+        let original = f.folder.appendingPathComponent("original/take.nbframes")
+        _ = try NeuralBipedCommands.evaluate(args + [original.path], output: CommandOutput())
+        let frames = try Data(contentsOf: original)
+        let moved = f.folder.appendingPathComponent("moved/take.nbframes")
+        try fm.moveItem(at: original.deletingLastPathComponent(), to: moved.deletingLastPathComponent())
+        let index = moved.appendingPathExtension("index.json")
+        let originalIndex = try Data(contentsOf: index)
+        let refresh = args + [moved.path, "--evaluation-seed", "42"]
+        try fm.removeItem(at: moved)
+        #expect(throws: BipedError.self) { try NeuralBipedCommands.evaluate(refresh, output: CommandOutput()) }
+        #expect(!fm.fileExists(atPath: moved.path))
+        try Data().write(to: moved)
+        #expect(throws: BipedError.self) { try NeuralBipedCommands.evaluate(refresh, output: CommandOutput()) }
+        #expect(try Data(contentsOf: moved).isEmpty)
+        let changed = frames + Data([1])
+        try changed.write(to: moved)
+        #expect(throws: BipedError.self) { try NeuralBipedCommands.evaluate(refresh, output: CommandOutput()) }
+        #expect(try Data(contentsOf: moved) == changed)
+        #expect(try Data(contentsOf: index) == originalIndex)
+        try frames.write(to: moved)
+        _ = try NeuralBipedCommands.evaluate(refresh, output: CommandOutput())
+        let refreshed = try FormatsJSON.read(RecordingIndex.self, from: index)
+        #expect(refreshed.evidence?.evaluationSeed == 42)
+        try refreshed.validateSource(Data(contentsOf: moved))
+    }
+
+    @Test func evaluationProtectsLegacyReferenceWithOrWithoutAnIndex() throws {
+        let f = try Fixture()
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: f.folder) }
+        let recording = RunLayout.url(RunLayout.recording, in: f.folder)
+        let sidecar = recording.appendingPathExtension("index.json")
+        let marker = f.folder.appendingPathComponent("reference.nbref")
+        let args = ["--policy", f.checkpointURL.path, "--character", f.characterURL.path,
+                    "--stage", "stand", "--episodes", "1", "--record"]
+        _ = try NeuralBipedCommands.evaluate(args + [recording.path], output: CommandOutput())
+        let frames = try Data(contentsOf: recording)
+        var legacy = try FormatsJSON.read(RecordingIndex.self, from: sidecar)
+        legacy.evidence = nil
+        try FormatsJSON.write(legacy, to: sidecar)
+        try Data("reference".utf8).write(to: marker)
+        #expect(throws: BipedError.self) {
+            try NeuralBipedCommands.evaluate(args + [recording.path], output: CommandOutput())
+        }
+        #expect(try FormatsJSON.read(RecordingIndex.self, from: sidecar) == legacy)
+        try fm.removeItem(at: sidecar)
+        let alias = f.folder.appendingPathComponent(RunLayout.recording.uppercased())
+        for path in [recording, alias] where fm.fileExists(atPath: path.path) {
+            #expect(throws: BipedError.self) {
+                try NeuralBipedCommands.evaluate(args + [path.path], output: CommandOutput())
+            }
+        }
+        let other = f.folder.appendingPathComponent("trial.nbframes")
+        _ = try NeuralBipedCommands.evaluate(args + [other.path], output: CommandOutput())
+        #expect(fm.fileExists(atPath: other.path))
+        #expect(try Data(contentsOf: recording) == frames)
+        #expect(!fm.fileExists(atPath: sidecar.path))
     }
 
     @Test func evaluateGivesHelpfulErrors() throws {

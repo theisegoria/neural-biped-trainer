@@ -42,6 +42,7 @@
 
 ### Fixed
 
+- Evaluate checks the recording, its index and the report paths before simulation. It protects imported reference takes and unrelated files, including folders at the automatic index path. Choose new destinations for damaged outputs.
 - Train starts a draft, Resume continues a checkpoint, and Start Over moves an interrupted checkpoint-free run’s runtime files to the Trash. New Run remains available from a finished run. Setup preserves the draft’s saved thread count and built-in character.
 - Studio distinguishes supervisor stops from dry-run failures. Reachability polls share results briefly and perform socket probes off the helper actor. Failed recording replacements invalidate the previous scenario index before publication.
 - Debug builds no longer overflow a thread's stack with the natural-motion terms on. Ten per-step functions copied MuJoCo's 162 KB data struct onto the stack, and `swift test` stopped with SIGBUS before the kit tests finished.
