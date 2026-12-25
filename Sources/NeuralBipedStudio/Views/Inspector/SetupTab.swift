@@ -64,7 +64,7 @@ struct SetupForm: View {
                         TextField("Layout seed", value: Binding(
                             get: { s.task.layoutSeed ?? (s.task.terrain == .rough ? s.seed : 0) },
                             set: { value in studio.updateSettings { $0.task.layoutSeed = value } }
-                        ), format: .number.grouping(.never))
+                        ), format: Formatting.seed)
                         .disabled(!canEdit)
                     }
                 }
@@ -120,7 +120,7 @@ struct SetupForm: View {
                 rows(.budget, s, issues, canEdit)
                 Toggle("Stop when the policy passes evaluation", isOn: binding(\.budget.stopOnPass)).disabled(!canEdit)
                 LabeledContent("Seed") {
-                    TextField("Seed", value: binding(\.seed), format: .number.grouping(.never))
+                    TextField("Seed", value: binding(\.seed), format: Formatting.seed)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                         .multilineTextAlignment(.trailing)

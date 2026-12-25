@@ -101,10 +101,10 @@ struct CharacterPickerTests {
 @MainActor
 @Suite("Project safeguards")
 struct ProjectSafetyTests {
-    private func studio(_ root: URL, launcher: FakeLauncher) -> StudioModel {
+    private func studio(_ root: URL, launcher: FakeLauncher, storage: URL? = nil) -> StudioModel {
         let helper = HelperClient(executable: { root.appendingPathComponent("fake-helper") }, launcher: launcher)
         return StudioModel(library: RunLibrary(root: root, watch: false), settings: AppSettings(defaults: scratchDefaults()),
-                           queue: TrainingQueue(), helper: helper, viewerTransport: { _ in FakeViewerTransport([]) })
+                           queue: TrainingQueue(storage: storage), helper: helper, viewerTransport: { _ in FakeViewerTransport([]) })
     }
 
     @Test("Project files with unknown fields or unsupported versions survive editing and launch attempts")
@@ -182,6 +182,106 @@ struct ProjectSafetyTests {
         #expect(started == nil && launcher.launches.isEmpty)
         #expect(try FileManager.default.contentsOfDirectory(atPath: project.path) == ["project.json"])
         #expect(try ProjectDocument.read(from: project) == changed)
+    }
+
+    @Test("Legacy jobs missing project.json stay on hold while the next valid project uses its own character")
+    func legacyQueueMissingDocument() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let storage = folder.url.appendingPathComponent("queue.json")
+        let first = try RunFolders.createProject(named: "Lost settings", in: folder.url)
+        let second = try RunFolders.createProject(named: "Heavy", in: folder.url)
+        var saved = try ProjectDocument.read(from: second)
+        saved.character = "humanoid-heavy"
+        try FormatsJSON.write(saved, to: ProjectDocument.url(in: second))
+        let jobs = [QueueJob(project: first, overrides: JobOverrides(seed: 42), state: .running),
+                    QueueJob(project: second, overrides: JobOverrides(seed: 87))]
+        let data = try JSONEncoder().encode(jobs)
+        #expect(!String(decoding: data, as: UTF8.self).contains("requiresProjectFile"))
+        try data.write(to: storage)
+        try FileManager.default.removeItem(at: ProjectDocument.url(in: first))
+        let launcher = FakeLauncher(), model = studio(folder.url, launcher: launcher, storage: storage)
+        defer { launcher.launches.forEach { $0.process.finish(0) } }
+        await model.queue.load()
+        model.queue.isProcessing = true
+        await model.advanceQueue()
+        #expect(model.queue.jobs.map(\.state) == [.waiting, .running])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: first.path).isEmpty)
+        #expect(model.queue.jobs.first?.overrides.seed == 42)
+        #expect(model.queue.running?.requiresProjectFile == true)
+        let run = try #require(model.queue.running?.run)
+        #expect(launcher.launches.count == 1)
+        #expect(RunConfigurationMapping.character(in: run) == "humanoid-heavy")
+        #expect(RunConfigurationMapping.read(from: run)?.seed == 87)
+        await model.queue.waitForPendingSave()
+        let reopened = TrainingQueue(storage: storage)
+        await reopened.load()
+        #expect(reopened.jobs.map(\.needsProjectReview) == [true, false])
+        #expect(reopened.next?.id == jobs[1].id)
+    }
+
+    @Test("Reviewing a legacy queue keeps job overrides and never starts a run on its own")
+    func legacyReview() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let storage = folder.url.appendingPathComponent("queue.json")
+        let project = try RunFolders.createProject(named: "Loose", in: folder.url)
+        let file = ProjectDocument.url(in: project)
+        let stored = try Data(contentsOf: file)
+        try FileManager.default.removeItem(at: file)
+        let jobs = [QueueJob(project: project, overrides: JobOverrides(seed: 49)),
+                    QueueJob(project: project, overrides: JobOverrides(seed: 79))]
+        try JSONEncoder().encode(jobs).write(to: storage)
+        let launcher = FakeLauncher(), model = studio(folder.url, launcher: launcher, storage: storage)
+        defer { launcher.launches.forEach { $0.process.finish(0) } }
+        await model.queue.load()
+        model.queue.isProcessing = true
+        model.queue.resolveProject(jobs[0].id, requireFile: false)
+        await model.advanceQueue()
+        #expect(!model.queue.isProcessing && model.queue.next == nil)
+        model.queue.clearCompleted()
+        #expect(model.queue.jobs == jobs)
+        model.queue.resolveProject(jobs[0].id, requireFile: true)
+        model.queue.resolveProject(jobs[0].id, requireFile: false)
+        model.queue.resolveProject(jobs[1].id, requireFile: false)
+        await model.queue.waitForPendingSave()
+        let resumed = studio(folder.url, launcher: launcher, storage: storage)
+        await resumed.queue.load()
+        #expect(resumed.queue.jobs.map(\.id) == jobs.map(\.id))
+        #expect(resumed.queue.jobs.map(\.requiresProjectFile) == [true, false])
+        #expect(launcher.launches.isEmpty)
+        resumed.queue.isProcessing = true
+        await resumed.advanceQueue()
+        await resumed.queue.waitForPendingSave()
+        #expect(resumed.queue.jobs.map(\.state) == [.failed, .running])
+        let run = try #require(resumed.queue.running?.run)
+        #expect(launcher.launches.count == 1)
+        #expect(RunConfigurationMapping.read(from: run)?.seed == 79)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        try stored.write(to: file)
+        let reopened = TrainingQueue(storage: storage)
+        await reopened.load()
+        #expect(reopened.next?.requiresProjectFile == true)
+    }
+
+    @Test("Legacy jobs pin a project seen when loading and reject a later deletion")
+    func legacyPinning() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let storage = folder.url.appendingPathComponent("queue.json")
+        let project = try RunFolders.createProject(named: "Original", in: folder.url)
+        try JSONEncoder().encode([QueueJob(project: project)]).write(to: storage)
+        let launcher = FakeLauncher(), model = studio(folder.url, launcher: launcher, storage: storage)
+        defer { launcher.launches.forEach { $0.process.finish(0) } }
+        await model.queue.load()
+        #expect(model.queue.next?.requiresProjectFile == true)
+        try FileManager.default.removeItem(at: ProjectDocument.url(in: project))
+        model.queue.isProcessing = true
+        await model.advanceQueue()
+        await model.queue.waitForPendingSave()
+        #expect(model.queue.jobs.map(\.state) == [.failed])
+        #expect(launcher.launches.isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: project.path).isEmpty)
     }
 
     @Test("Missing queued projects fail in order and the next job uses the newly saved character")

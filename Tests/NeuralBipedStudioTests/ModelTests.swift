@@ -282,29 +282,70 @@ struct QueueTests {
         #expect(JobOverrides().isEmpty)
     }
 
-    @Test("The queue is saved and loads back, with a running job marked failed", .timeLimit(.minutes(1)))
+    @Test("Seed overrides keep every bit through the field format, queue and training settings")
+    func fullWidthSeed() throws {
+        let style = Formatting.seed
+        for text in ["18446744073709551616", "-1", "1.2", "NaN", ""] {
+            #expect(throws: CocoaError.self) { try style.parseStrategy.parse(text) }
+        }
+        for seed in [0, 9_007_199_254_740_993, UInt64.max] {
+            #expect(style.format(seed) == String(seed))
+            let parsed = try style.parseStrategy.parse(style.format(seed))
+            let original = QueueJob(project: a, overrides: JobOverrides(seed: parsed))
+            let jobs = try QueueJob.decodeQueue(JSONEncoder().encode([original]))
+            var settings = StudioRunSettings()
+            try #require(jobs.first).overrides.apply(to: &settings)
+            #expect(settings.seed == seed)
+        }
+    }
+
+    @Test("An unreadable queue survives edits until a valid replacement is loaded")
+    func preserveUnreadableQueue() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let storage = folder.url.appendingPathComponent("queue.json")
+        let job = QueueJob(project: a, overrides: JobOverrides(seed: 7))
+        let valid = try JSONEncoder().encode([job])
+        var rows = try #require(JSONSerialization.jsonObject(with: valid) as? [[String: Any]])
+        rows[0]["future"] = true
+        let newer = try JSONSerialization.data(withJSONObject: rows)
+        rows[0].removeValue(forKey: "future")
+        rows[0]["overrides"] = ["seed": 7, "future": 123]
+        let nested = try JSONSerialization.data(withJSONObject: rows)
+        let duplicates = try JSONEncoder().encode([job, job])
+        for data in [Data("[".utf8), newer, nested, duplicates] {
+            try data.write(to: storage)
+            let queue = TrainingQueue(storage: storage)
+            queue.add(project: b)
+            #expect(!queue.canEdit && queue.jobs.isEmpty)
+            await queue.load()
+            #expect(queue.cannotLoad)
+            queue.add(project: c)
+            queue.clearCompleted()
+            await queue.waitForPendingSave()
+            #expect(try Data(contentsOf: storage) == data)
+            try valid.write(to: storage)
+            await queue.load()
+            #expect(queue.canEdit && queue.jobs == [job])
+        }
+    }
+
+    @Test("The queue is saved and loads back, with a running job waiting", .timeLimit(.minutes(1)))
     func persistence() async throws {
         let folder = try TemporaryFolder()
         defer { folder.cleanUp() }
         let storage = folder.url.appendingPathComponent("queue.json")
         let queue = TrainingQueue(storage: storage)
+        await queue.load()
         queue.add(project: a, overrides: JobOverrides(seed: 3))
         queue.add(project: b)
         queue.update(queue.jobs[0].id) { $0.state = .running }
-        // Each change saves in the background, so wait for the save that holds both jobs and the running state.
-        var reloaded = TrainingQueue(storage: storage)
-        let saved = await eventually {
-            reloaded = TrainingQueue(storage: storage)
-            await reloaded.load()
-            return reloaded.jobs.count == 2
-        }
-        #expect(saved)
-        try await Task.sleep(for: .milliseconds(200))
-        reloaded = TrainingQueue(storage: storage)
+        await queue.waitForPendingSave()
+        let reloaded = TrainingQueue(storage: storage)
         await reloaded.load()
         #expect(reloaded.jobs.map(\.project) == [a, b])
         #expect(reloaded.jobs[0].overrides.seed == 3)
-        #expect(reloaded.jobs[0].state != .running, "A job that was running when the app quit is not running now")
+        #expect(reloaded.jobs[0].state == .waiting)
     }
 }
 

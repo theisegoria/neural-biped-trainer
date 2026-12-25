@@ -223,7 +223,7 @@ struct ProjectReadyCard: View {
                     .glassButton()
                 Button { studio.enqueueCurrentProject() } label: { Label("Add to Queue", systemImage: "text.badge.plus") }
                     .glassButton()
-                    .disabled(!studio.canUseCurrentProject)
+                    .disabled(!studio.canUseCurrentProject || !studio.queue.canEdit)
             }
             .controlSize(.regular)
         }

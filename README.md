@@ -66,6 +66,11 @@ Neural Biped Studio shows projects and their runs in a sidebar, the character on
 the run's setup, training charts and run health, evaluation results and export. Runs can be queued. The app starts
 and controls training through the `neural-biped` helper, so a run keeps going if the app is closed.
 
+If an older queued job has no `project.json`, Studio marks it **Needs Review** and runs the other
+jobs in order. Pause the queue and choose **Review…** to require the restored settings or allow the
+default character and settings for that folder. Both choices keep the job’s overrides. An unreadable
+project file still blocks training.
+
 The default **Studio mannequin** marks the character’s left side in orange and right side in blue.
 **Settings → Viewport → Body** also offers Blender Studio’s male and female meshes and a procedural
 mannequin. Studio remembers your choice. Body styles affect only the display. Other skeletons use their

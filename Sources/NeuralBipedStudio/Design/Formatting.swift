@@ -2,6 +2,21 @@ import Foundation
 
 /// Short, localised text for numbers that recur in the interface.
 enum Formatting {
+    /// A seed is an exact decimal identifier. Parsing a formatted number via
+    /// floating point can round the top of the UInt64 range up to 2^64.
+    struct Seed: ParseableFormatStyle, ParseStrategy, Sendable {
+        var parseStrategy: Self { self }
+        func format(_ value: UInt64) -> String { String(value) }
+        func parse(_ value: String) throws -> UInt64 {
+            guard let seed = UInt64(value.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+                throw CocoaError(.formatting)
+            }
+            return seed
+        }
+    }
+
+    static let seed = Seed()
+
     /// "4 min 10 s", "1 h 5 min".
     static func duration(_ seconds: Double) -> String {
         guard seconds.isFinite else { return "—" }

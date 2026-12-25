@@ -1,6 +1,106 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Cannot Open Training Queue" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トレーニングキューを開けません"
+          }
+        }
+      }
+    },
+    "The saved queue is unchanged. Restore queue.json or open it in the version that saved it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存済みのキューは変更されていません。queue.json を復元するか、保存時のバージョンで開いてください。"
+          }
+        }
+      }
+    },
+    "Try Again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再試行"
+          }
+        }
+      }
+    },
+    "Needs Review" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要確認"
+          }
+        }
+      }
+    },
+    "Review…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確認…"
+          }
+        }
+      }
+    },
+    "Pause the queue to review this job’s missing settings." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューを一時停止して、このジョブの不足している設定を確認してください。"
+          }
+        }
+      }
+    },
+    "Missing project settings" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロジェクト設定が見つかりません"
+          }
+        }
+      }
+    },
+    "Require Restored Settings" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "復元した設定のみを使用"
+          }
+        }
+      }
+    },
+    "Allow Defaults If Missing" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定がない場合はデフォルトを許可"
+          }
+        }
+      }
+    },
+    "This older job has no project.json. Restore the file or allow the default character and settings if the file is still missing. Your job overrides will be kept.\n\n%@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旧バージョンで追加したこのジョブには project.json がありません。ファイルを復元するか、ファイルがない場合にデフォルトのキャラクターと設定を使用できるようにしてください。ジョブごとに上書きした設定は保持されます。\n\n%@"
+          }
+        }
+      }
+    },
     "This project cannot be edited or used for training. Check project.json or open it in the version that saved it." : {
       "localizations" : {
         "ja" : {

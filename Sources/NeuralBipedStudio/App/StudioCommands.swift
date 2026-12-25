@@ -37,7 +37,7 @@ struct StudioCommands: Commands {
             Button("Evaluate Now") { studio.evaluate() }.keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(!studio.availability(.evaluate).isEnabled)
             Divider()
-            Button("Add Project to Queue") { studio.enqueueCurrentProject() }.disabled(!studio.canUseCurrentProject)
+            Button("Add Project to Queue") { studio.enqueueCurrentProject() }.disabled(!studio.canUseCurrentProject || !studio.queue.canEdit)
             Button("Training Queue") { openWindow(id: StudioWindows.queue) }
         }
         CommandMenu("Playback") {

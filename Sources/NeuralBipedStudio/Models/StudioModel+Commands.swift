@@ -244,7 +244,7 @@ extension StudioModel {
         let requireFile: Bool
         do {
             let stored = try result.get()
-            guard stored != nil || current.requiresProjectFile != true else { throw ProjectDocument.changed }
+            guard stored != nil || current.requiresProjectFile == false else { throw ProjectDocument.changed }
             requireFile = stored != nil
             document = stored ?? ProjectDocument(name: project.lastPathComponent)
         } catch {
@@ -255,7 +255,11 @@ extension StudioModel {
         }
         var settings = document.settings
         current.overrides.apply(to: &settings)
-        queue.update(job.id) { $0.state = .running }
+        queue.update(job.id) {
+            $0.requiresProjectFile = requireFile
+            $0.run = nil
+            $0.state = .running
+        }
         if let run = await execute(.newRun(project: project, settings: settings, expected: document, requireFile: requireFile)) {
             queue.update(job.id) { $0.run = run }
         } else {

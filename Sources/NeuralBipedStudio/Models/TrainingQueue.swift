@@ -64,6 +64,24 @@ struct QueueJob: Identifiable, Codable, Sendable, Equatable {
 
     var projectName: String { project.lastPathComponent }
     var isActive: Bool { state == .waiting || state == .running }
+    /// Older queues didn't distinguish a missing document from an intentional loose folder.
+    var needsProjectReview: Bool { state == .waiting && requiresProjectFile == nil }
+
+    /// Refuse to discard fields that this version would lose on the next save.
+    static func decodeQueue(_ data: Data) throws -> [Self] {
+        let jobs = try JSONDecoder().decode([Self].self, from: data)
+        guard Set(jobs.map(\.id)).count == jobs.count, jobs.allSatisfy({ $0.project.isFileURL }),
+              let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let fields: Set<String> = ["id", "project", "requiresProjectFile", "overrides", "state", "run", "added"]
+        let overrides: Set<String> = ["totalSteps", "seed", "learningRate", "environmentCount"]
+        for row in rows {
+            guard fields.isSuperset(of: row.keys), let values = row["overrides"] as? [String: Any],
+                  overrides.isSuperset(of: values.keys) else { throw CocoaError(.fileReadCorruptFile) }
+        }
+        return jobs
+    }
 }
 
 /// Jobs run one at a time, in order. Waiting jobs can be reordered and cancelled. Saved to a JSON file so the queue
@@ -74,10 +92,15 @@ struct QueueJob: Identifiable, Codable, Sendable, Equatable {
     var isProcessing = false
 
     @ObservationIgnored private let storage: URL?
+    private enum LoadState { case initial, loading, ready, unreadable }
+    private var loadState: LoadState
+    var canEdit: Bool { loadState == .ready }
+    var cannotLoad: Bool { loadState == .unreadable }
 
     /// - Parameter storage: where the queue is saved, or nil to keep it in memory (tests, previews).
     init(storage: URL? = nil) {
         self.storage = storage
+        loadState = storage == nil ? .ready : .initial
     }
 
     nonisolated static var defaultStorage: URL {
@@ -86,24 +109,48 @@ struct QueueJob: Identifiable, Codable, Sendable, Equatable {
 
     /// Loads the saved queue. A job that was running when the app quit goes back to waiting.
     func load() async {
-        guard let storage else { return }
-        let loaded = await Task.detached { () -> [QueueJob] in
-            guard let data = try? Data(contentsOf: storage) else { return [] }
-            return (try? JSONDecoder().decode([QueueJob].self, from: data)) ?? []
-        }.value
-        jobs = loaded.map { job in
-            var job = job
-            if job.state == .running { job.state = .waiting }
-            return job
+        guard let storage, loadState == .initial || loadState == .unreadable else { return }
+        loadState = .loading
+        do {
+            jobs = try await Task.detached { () throws -> [QueueJob] in
+                let fm = FileManager.default
+                let attributes: [FileAttributeKey: Any]
+                do {
+                    attributes = try fm.attributesOfItem(atPath: storage.path)
+                } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+                    return []
+                }
+                guard attributes[.type] as? FileAttributeType == .typeRegular else { throw CocoaError(.fileReadUnknown) }
+                var loaded = try QueueJob.decodeQueue(Data(contentsOf: storage))
+                for i in loaded.indices where loaded[i].isActive {
+                    loaded[i].state = .waiting
+                    // Remember a document seen here even if it disappears before the job starts.
+                    if loaded[i].requiresProjectFile != true,
+                       fm.fileExists(atPath: ProjectDocument.url(in: loaded[i].project).path) {
+                        loaded[i].requiresProjectFile = true
+                    }
+                }
+                return loaded
+            }.value
+            loadState = .ready
+        } catch {
+            loadState = .unreadable
         }
     }
 
     var waiting: [QueueJob] { jobs.filter { $0.state == .waiting } }
     var running: QueueJob? { jobs.first { $0.state == .running } }
     /// The job that starts next.
-    var next: QueueJob? { waiting.first }
+    var next: QueueJob? { jobs.first { $0.state == .waiting && !$0.needsProjectReview } }
+
+    /// The decision applies only to this job. The launch path still validates any file it finds.
+    func resolveProject(_ id: QueueJob.ID, requireFile: Bool) {
+        guard !isProcessing, jobs.first(where: { $0.id == id })?.needsProjectReview == true else { return }
+        update(id) { $0.requiresProjectFile = requireFile }
+    }
 
     func add(project: URL, overrides: JobOverrides = JobOverrides(), requireFile: Bool = false) {
+        guard canEdit else { return }
         let hasFile = requireFile || FileManager.default.fileExists(atPath: ProjectDocument.url(in: project).path)
         jobs.append(QueueJob(project: project, requiresProjectFile: hasFile, overrides: overrides))
         save()
@@ -148,10 +195,12 @@ struct QueueJob: Identifiable, Codable, Sendable, Equatable {
 
     /// The save in flight. Each save waits for the one before it, so an older snapshot can never land on top of a
     /// newer one.
-    private var pendingSave: Task<Void, Never>?
+    @ObservationIgnored private var pendingSave: Task<Void, Never>?
+
+    func waitForPendingSave() async { await pendingSave?.value }
 
     private func save() {
-        guard let storage else { return }
+        guard canEdit, let storage else { return }
         let snapshot = jobs
         let previous = pendingSave
         pendingSave = Task.detached {
