@@ -107,6 +107,130 @@ extension FormatsTests {
             #expect(throws: BipedError.self) { try PolicyBundle.read(from: url) }
         }
 
+        enum ExistingItem: CaseIterable, Sendable {
+            case notes, onnxFolder, validationFolder, hardLinkedModel, symbolicModel, hardLinkedONNX, symbolicONNX
+        }
+
+        /// Compare the old tree in place, including the identity of hard links and the target of symlinks.
+        private struct SavedItem: Equatable {
+            let fileNumber: UInt64
+            let bytes: Data?
+            let link: String?
+        }
+
+        private static func snapshot(_ root: URL) throws -> [String: SavedItem] {
+            let fm = FileManager.default
+            var items = [String: SavedItem]()
+            for name in try fm.subpathsOfDirectory(atPath: root.path) {
+                let url = root.appendingPathComponent(name)
+                let attributes = try fm.attributesOfItem(atPath: url.path)
+                let number = try #require(attributes[.systemFileNumber] as? NSNumber)
+                let type = try #require(attributes[.type] as? FileAttributeType)
+                items[name] = SavedItem(fileNumber: number.uint64Value,
+                                        bytes: type == .typeRegular ? try Data(contentsOf: url) : nil,
+                                        link: type == .typeSymbolicLink ? try fm.destinationOfSymbolicLink(atPath: url.path) : nil)
+            }
+            return items
+        }
+
+        private static func sample(_ seed: UInt64) -> PolicySnapshot {
+            FormatsTestSupport.policy(observations: 10, hidden: [8], actions: 3, activation: .relu, seed: seed)
+        }
+
+        /// Include a previous verdict so that checking too late, after invalidating it, also fails.
+        private static func existingBundle(in root: URL, with item: ExistingItem) throws -> URL {
+            let fm = FileManager.default
+            let url = root.appendingPathComponent("Export", isDirectory: true)
+            let old = sample(81)
+            try PolicyBundle.write(old, manifest: manifest(for: old), to: url)
+            let validation = url.appendingPathComponent(PolicyBundle.validationName)
+            let report = PolicyValidationReport(precision: .float32, computeUnits: "cpuOnly", sampleCount: 8,
+                                               seed: 81, coreMLMaxAbsoluteError: 0, tolerance: 1e-4, exportsMatchPolicy: true)
+            try FormatsJSON.write(report, to: validation)
+            let nested = url.appendingPathComponent(PolicyBundle.coreMLName).appendingPathComponent("Data/com.apple.CoreML")
+            let onnx = url.appendingPathComponent(PolicyBundle.onnxName)
+            let notes = Data("Keep the gait review".utf8)
+            switch item {
+            case .notes:
+                try notes.write(to: nested.appendingPathComponent("notes.txt"))
+            case .onnxFolder, .validationFolder:
+                let folder = item == .onnxFolder ? onnx : validation
+                try fm.removeItem(at: folder)
+                try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+                try notes.write(to: folder.appendingPathComponent("notes.txt"))
+            case .hardLinkedModel, .symbolicModel, .hardLinkedONNX, .symbolicONNX:
+                let file = item == .hardLinkedModel || item == .symbolicModel
+                    ? nested.appendingPathComponent("model.mlmodel") : onnx
+                let outside = root.appendingPathComponent("Original")
+                try fm.moveItem(at: file, to: outside)
+                if item == .hardLinkedModel || item == .hardLinkedONNX {
+                    try fm.linkItem(at: outside, to: file)
+                } else {
+                    try fm.createSymbolicLink(at: file, withDestinationURL: outside)
+                }
+            }
+            return url
+        }
+
+        @Test(arguments: [false, true], ExistingItem.allCases)
+        func unsafePolicyDestinationsStayIntact(publish: Bool, item: ExistingItem) throws {
+            let root = try FormatsTestSupport.temporaryDirectory()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let url = try Self.existingBundle(in: root, with: item)
+            let before = try Self.snapshot(root)
+            let next = Self.sample(82)
+            if publish {
+                let publication = try ExportPublication(destination: url)
+                defer { try? FileManager.default.removeItem(at: publication.staging) }
+                try PolicyBundle.write(next, manifest: Self.manifest(for: next), to: publication.staging)
+                #expect(throws: BipedError.self) {
+                    _ = try publication.publish(passed: true, allowFailing: false, request: UUID())
+                }
+            } else {
+                #expect(throws: BipedError.self) { _ = try PolicyBundle.write(next, manifest: Self.manifest(for: next), to: url) }
+            }
+            #expect(try Self.snapshot(root) == before)
+        }
+
+        @Test(arguments: [ExistingItem.notes, .hardLinkedModel, .symbolicModel])
+        func unsafeStandaloneCoreMLPackageStaysIntact(item: ExistingItem) throws {
+            let root = try FormatsTestSupport.temporaryDirectory()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let url = try Self.existingBundle(in: root, with: item)
+            let before = try Self.snapshot(root)
+            #expect(throws: BipedError.self) {
+                try CoreMLPolicyExporter.write(Self.sample(82), to: url.appendingPathComponent(PolicyBundle.coreMLName))
+            }
+            #expect(try Self.snapshot(root) == before)
+        }
+
+        @Test func normalPolicyRewritesPreserveFinderMetadata() throws {
+            let root = try FormatsTestSupport.temporaryDirectory()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let url = root.appendingPathComponent("Export", isDirectory: true)
+            let first = Self.sample(81), second = Self.sample(82)
+            try PolicyBundle.write(first, manifest: Self.manifest(for: first), to: url)
+            let finder = url.appendingPathComponent(".DS_Store")
+            let original = Data("Finder metadata".utf8)
+            try original.write(to: finder)
+
+            let package = url.appendingPathComponent(PolicyBundle.coreMLName)
+            try CoreMLPolicyExporter.write(second, to: package)
+            let model = package.appendingPathComponent("Data/com.apple.CoreML/model.mlmodel")
+            #expect(try Data(contentsOf: model) == CoreMLPolicyExporter.modelSpecification(for: second))
+            #expect(try Data(contentsOf: finder) == original)
+            try PolicyBundle.write(second, manifest: Self.manifest(for: second), to: url)
+            #expect(try PolicyBundle.read(from: url).policy == second)
+            #expect(try Data(contentsOf: finder) == original)
+
+            let publication = try ExportPublication(destination: url)
+            defer { try? FileManager.default.removeItem(at: publication.staging) }
+            try PolicyBundle.write(first, manifest: Self.manifest(for: first), to: publication.staging)
+            _ = try publication.publish(passed: true, allowFailing: false, request: UUID())
+            #expect(try PolicyBundle.read(from: url).policy == first)
+            #expect(try Data(contentsOf: finder) == original)
+        }
+
         @Test func batchPlanCoversEveryRow() {
             #expect(PolicyBundle.batchPlan(.fixed(5), remaining: 3) == (3, 5))
             #expect(PolicyBundle.batchPlan(.enumerated([4, 16]), remaining: 20) == (16, 16))

@@ -184,6 +184,10 @@ fails, the bundle is marked failed and the command exits 1 unless `--allow-faili
 normalisation, the character) and `validation.json`. Only the actor is exported; the critic is used in training
 alone.
 
+Keep personal files outside the policy bundle. Re-export checks the contents of the Core ML package
+and refuses to replace unexpected folders, links or extra files. Choose a new output folder if you
+have added notes, a separate weights file or other assets to the bundle.
+
 ### Characters
 
 Built-in characters: `humanoid`, `humanoid-realistic` (rolling feet, shoe contact, self-collision, soft joint

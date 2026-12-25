@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Writes a `PolicySnapshot` as a Core ML package (`.mlpackage`) holding an ML Program, the model type the Neural
@@ -235,8 +236,14 @@ public enum CoreMLPolicyExporter {
                                                                                  path: "com.apple.CoreML/model.mlmodel")],
                                     rootModelIdentifier: modelItemIdentifier)
             try FormatsJSON.prettyEncoder().encode(manifest).write(to: staging.appendingPathComponent("Manifest.json"))
-            if fm.fileExists(atPath: url.path) { try fm.removeItem(at: url) }
-            try fm.moveItem(at: staging, to: url)
+            if renamex_np(staging.path, url.path, UInt32(RENAME_EXCL)) == 0 { return }
+            guard errno == EEXIST else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            try PolicyExportContents.checkPackage(at: url)
+            guard renamex_np(staging.path, url.path, UInt32(RENAME_SWAP)) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            // Staging now contains the old, checked package.
+            try fm.removeItem(at: staging)
         } catch {
             try? fm.removeItem(at: staging)
             throw BipedError("Could not write the Core ML package \(url.lastPathComponent): \(error.localizedDescription)")

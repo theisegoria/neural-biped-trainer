@@ -46,13 +46,8 @@ struct ExportPublication {
             if renameatx_np(AT_FDCWD, staging.path, AT_FDCWD, destination.path, UInt32(RENAME_EXCL)) == 0 { return destination }
             guard errno == EEXIST else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         }
-        let allowed: Set<String> = [PolicyBundle.manifestName, PolicyBundle.archiveName, PolicyBundle.coreMLName,
-                                    PolicyBundle.onnxName, PolicyBundle.validationName, PolicyBundle.routeVectorsName,
-                                    NeuralBipedCommands.bundleEvaluationName]
-        let names = try fm.contentsOfDirectory(atPath: destination.path)
-        guard !((try destination.resourceValues(forKeys: [.isSymbolicLinkKey])).isSymbolicLink ?? false),
-              Set(names).subtracting([".DS_Store"]).isSubset(of: allowed),
-              names.allSatisfy({ $0 == ".DS_Store" }) ||
+        let names = try PolicyExportContents.checkBundle(at: destination, replacingFolder: true)
+        guard names.allSatisfy({ $0 == ".DS_Store" }) ||
                 (try? FormatsJSON.read(PolicyManifest.self, from: destination.appendingPathComponent(PolicyBundle.manifestName))) != nil else {
             throw BipedError("Choose an empty folder or an existing policy bundle. This folder contains other files.")
         }

@@ -1,4 +1,5 @@
 import CoreML
+import Darwin
 import Foundation
 
 /// `policy.json`: what a consumer of an exported policy needs to feed it and read it, and where it came from.
@@ -233,6 +234,7 @@ public struct PolicyBundle: Sendable {
         do { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) } catch {
             throw BipedError("Could not create the export folder \(url.lastPathComponent).", recovery: "Check that the location is writable.")
         }
+        try PolicyExportContents.checkBundle(at: url, replacingFolder: false)
         let oldValidation = url.appendingPathComponent(validationName)
         if FileManager.default.fileExists(atPath: oldValidation.path) {
             try FileManager.default.removeItem(at: oldValidation)
@@ -397,5 +399,67 @@ public struct PolicyBundle: Sendable {
         case .all: "all"
         @unknown default: "unknown"
         }
+    }
+}
+
+/// Both writers can remove a whole tree. Check every entry that will be
+/// replaced, even when the enclosing folder has a familiar export name.
+enum PolicyExportContents {
+    private static var unexpected: BipedError {
+        BipedError("The export contains other files, folders or links.",
+                   recovery: "Choose a new destination to keep the existing files.")
+    }
+
+    private static func require(_ url: URL, directory: Bool) throws {
+        var info = stat()
+        guard lstat(url.path, &info) == 0,
+              info.st_mode & S_IFMT == (directory ? S_IFDIR : S_IFREG),
+              directory || info.st_nlink == 1 else { throw unexpected }
+    }
+
+    private static func entries(_ url: URL) throws -> Set<String> {
+        try require(url, directory: true)
+        return Set(try FileManager.default.contentsOfDirectory(atPath: url.path))
+    }
+
+    /// CoreMLPolicyExporter writes an inline model with no external weights.
+    /// A package from another exporter may have a different layout.
+    static func checkPackage(at package: URL) throws {
+        let names = try entries(package)
+        if names.isEmpty { return }
+        let data = package.appendingPathComponent("Data")
+        let model = data.appendingPathComponent("com.apple.CoreML")
+        guard names == ["Manifest.json", "Data"],
+              try entries(data) == ["com.apple.CoreML"],
+              try entries(model) == ["model.mlmodel"] else { throw unexpected }
+        try require(package.appendingPathComponent("Manifest.json"), directory: false)
+        try require(model.appendingPathComponent("model.mlmodel"), directory: false)
+    }
+
+    /// Direct library writes leave sibling files in place. A queued export
+    /// swaps the entire folder, so it can keep only known files and Finder metadata.
+    @discardableResult
+    static func checkBundle(at folder: URL, replacingFolder: Bool) throws -> Set<String> {
+        let names = try entries(folder)
+        var files: Set<String> = [PolicyBundle.manifestName, PolicyBundle.archiveName,
+                                  PolicyBundle.onnxName, PolicyBundle.validationName]
+        if replacingFolder {
+            files.formUnion([PolicyBundle.routeVectorsName, NeuralBipedCommands.bundleEvaluationName, ".DS_Store"])
+            guard names.subtracting([PolicyBundle.coreMLName]).isSubset(of: files) else { throw unexpected }
+        }
+        // Check the actual paths the writer opens, including case variants
+        // on case-insensitive volumes and dangling links.
+        for name in files.union([PolicyBundle.coreMLName]) {
+            let item = folder.appendingPathComponent(name)
+            var info = stat()
+            guard lstat(item.path, &info) == 0 else {
+                if errno == ENOENT && !names.contains(name) { continue }
+                throw unexpected
+            }
+            guard names.contains(name) else { throw unexpected }
+            if name == PolicyBundle.coreMLName { try checkPackage(at: item) }
+            else { try require(item, directory: false) }
+        }
+        return names
     }
 }
