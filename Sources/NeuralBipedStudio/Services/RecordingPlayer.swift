@@ -32,8 +32,7 @@ struct Recording: Sendable, Equatable {
     /// Decodes a `FrameStream` file. Frames before the first header are skipped; a torn last packet (the helper was
     /// still writing) is ignored.
     static func decode(_ data: Data) throws -> Recording {
-        var reader = FrameStreamReader()
-        reader.append(data)
+        var reader = FrameFileReader(data)
         var segments: [Segment] = []
         var clockResets: [Int] = []
         var packet = 0

@@ -54,9 +54,7 @@ public enum DemoRecording {
     /// Reads a recording file back: its header and frames. Throws if the first packet is not a header or any later
     /// packet is not a frame.
     public static func read(_ url: URL) throws -> (FrameHeader, [FramePacket]) {
-        let data = try Data(contentsOf: url)
-        var reader = FrameStreamReader()
-        reader.append(data)
+        var reader = FrameFileReader(try Data(contentsOf: url, options: .mappedIfSafe))
         guard let first = try reader.next(), FramePacketKind.of(first) == .header else {
             throw BipedError("\(url.lastPathComponent) does not start with a frame header.")
         }

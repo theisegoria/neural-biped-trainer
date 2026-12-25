@@ -124,6 +124,30 @@ struct ViewerAndRecordingTests {
         #expect(stage.frame?.step == 59)
     }
 
+    @Test func fileReplayKeepsCompletePosesAcrossCutsAndTornWrites() throws {
+        let sample = SampleRuns.recording(frames: 4).segments[0]
+        var bytes = [UInt8](repeating: 0xff, count: 3)
+        try FrameStream.append(sample.frames[3].encoded(), to: &bytes) // Before the first header.
+        try FrameStream.append(sample.header.encoded(), to: &bytes)
+        try FrameStream.append([], to: &bytes)
+        try FrameStream.append([0xff], to: &bytes)
+        for frame in sample.frames { try FrameStream.append(frame.encoded(), to: &bytes) }
+        try FrameStream.append(sample.frames[0].encoded(), to: &bytes)
+        try FrameStream.append(sample.header.encoded(), to: &bytes)
+        try FrameStream.append(sample.frames[2].encoded(), to: &bytes)
+        try FrameStream.append(sample.frames[3].encoded(), to: &bytes)
+        let data = Data(bytes).dropFirst(3).dropLast()
+        let recording = try Recording.decode(data)
+        #expect(recording.segments.count == 2)
+        #expect(recording.segments.first?.frames == sample.frames + [sample.frames[0]])
+        #expect(recording.segments.last?.frames == [sample.frames[2]])
+        #expect(recording.clockResets == [4])
+        #expect(recording.frameCount == 6)
+        var corrupt = Data(bytes.dropFirst(3))
+        corrupt.append(contentsOf: [0xff, 0xff, 0xff, 0xff])
+        #expect(throws: BipedError.self) { try Recording.decode(corrupt) }
+    }
+
     @Test("A recording exposes indexed scenarios and drops an index from a different recording")
     func indexedReplay() async throws {
         let folder = try TemporaryFolder()

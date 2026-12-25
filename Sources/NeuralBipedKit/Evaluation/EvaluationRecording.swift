@@ -159,8 +159,7 @@ final class EvaluationRecorder {
 
     /// Reads a recording file back: its header and packets.
     static func read(_ url: URL) throws -> (header: FrameHeader, packets: [FramePacket]) {
-        var reader = FrameStreamReader()
-        reader.append(try Data(contentsOf: url))
+        var reader = FrameFileReader(try Data(contentsOf: url, options: .mappedIfSafe))
         guard let first = try reader.next() else { throw BipedError("The recording \(url.lastPathComponent) is empty.") }
         let header = try FrameHeader(decoding: first)
         var packets: [FramePacket] = []

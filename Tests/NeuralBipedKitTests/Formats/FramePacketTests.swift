@@ -123,5 +123,46 @@ extension FormatsTests {
             partial.append(try FrameStream.framed([1, 2, 3]).prefix(5))
             #expect(try partial.next() == nil)
         }
+
+        @Test func filePacketsMatchTheStreamAtEveryCut() throws {
+            // The recording is a view into a larger buffer with a nonzero,
+            // unaligned start. Exercise partial prefixes as well as partial poses.
+            let prefix = 5
+            var storage = [UInt8](repeating: 0xff, count: prefix)
+            let packets = [try Self.header.encoded(), [], [0xab], try Self.frame.encoded()]
+            for packet in packets { try FrameStream.append(packet, to: &storage) }
+            let bytes = Data(storage)
+            for end in prefix...bytes.endIndex {
+                let chunk = bytes[prefix..<end]
+                var file = FrameFileReader(chunk)
+                var stream = FrameStreamReader()
+                stream.append(chunk)
+                var count = 0
+                while let expected = try stream.next() {
+                    let payload = try #require(try file.next())
+                    #expect(payload.elementsEqual(expected))
+                    count += 1
+                }
+                #expect(try file.next() == nil)
+                #expect(file.bufferedByteCount == stream.bufferedByteCount)
+                if end == bytes.endIndex { #expect(count == packets.count) }
+            }
+            var corrupt = FrameFileReader(Data([0, 0, 0, 0, 1, 0, 0, 1]))
+            #expect(try corrupt.next() == Data())
+            #expect(throws: BipedError.self) { try corrupt.next() }
+            #expect(corrupt.bufferedByteCount == 4)
+        }
+
+        @Test func fileReadersStillRequireACompleteRecording() throws {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: url) }
+            let complete = try DemoRecording.encoded(header: Self.header, packets: [Self.frame])
+            try complete.write(to: url)
+            #expect(try DemoRecording.read(url).1 == [Self.frame])
+            #expect(try EvaluationRecorder.read(url).packets == [Self.frame])
+            try complete.dropLast().write(to: url)
+            #expect(throws: BipedError.self) { try DemoRecording.read(url) }
+            #expect(throws: BipedError.self) { try EvaluationRecorder.read(url) }
+        }
     }
 }
