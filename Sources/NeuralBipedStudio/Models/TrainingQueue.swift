@@ -54,6 +54,8 @@ struct QueueJob: Identifiable, Codable, Sendable, Equatable {
 
     var id = UUID()
     var project: URL
+    /// Nil for queues written before this check. Loose run groups can have no document.
+    var requiresProjectFile: Bool?
     var overrides = JobOverrides()
     var state: State = .waiting
     /// The run folder, once the job has started.
@@ -101,8 +103,9 @@ struct QueueJob: Identifiable, Codable, Sendable, Equatable {
     /// The job that starts next.
     var next: QueueJob? { waiting.first }
 
-    func add(project: URL, overrides: JobOverrides = JobOverrides()) {
-        jobs.append(QueueJob(project: project, overrides: overrides))
+    func add(project: URL, overrides: JobOverrides = JobOverrides(), requireFile: Bool = false) {
+        let hasFile = requireFile || FileManager.default.fileExists(atPath: ProjectDocument.url(in: project).path)
+        jobs.append(QueueJob(project: project, requiresProjectFile: hasFile, overrides: overrides))
         save()
     }
 

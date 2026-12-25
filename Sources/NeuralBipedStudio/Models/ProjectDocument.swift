@@ -28,21 +28,119 @@ struct ProjectDocument: Codable, Sendable, Equatable {
 
     static func url(in project: URL) -> URL { project.appendingPathComponent(fileName) }
 
-    /// The project document in `project`, or a default one named after the folder if there is none (or it cannot
-    /// be read).
-    static func read(from project: URL) -> ProjectDocument {
-        let fallback = ProjectDocument(name: project.lastPathComponent)
-        guard let data = try? Data(contentsOf: url(in: project)),
-              let document = try? FormatsJSON.decoder().decode(ProjectDocument.self, from: data),
-              document.schema == schema else { return fallback }
+    static var unreadable: BipedError {
+        BipedError(String(localized: "This project cannot be edited or used for training. Check project.json or open it in the version that saved it."))
+    }
+
+    static var changed: BipedError {
+        BipedError(String(localized: "The project settings changed. Select the project again before editing or starting a run."))
+    }
+
+    /// A loose run group or a folder made outside Studio may have no project.json.
+    /// A missing project folder, an unreadable file and a newer schema are different.
+    static func stored(in project: URL) throws -> ProjectDocument? {
+        let fm = FileManager.default
+        guard let folder = try? fm.attributesOfItem(atPath: project.path),
+              folder[.type] as? FileAttributeType == .typeDirectory else { throw unreadable }
+        let file = url(in: project)
+        let attributes: [FileAttributeKey: Any]
+        do {
+            attributes = try fm.attributesOfItem(atPath: file.path)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return nil
+        } catch { throw unreadable }
+        guard attributes[.type] as? FileAttributeType == .typeRegular,
+              let data = try? Data(contentsOf: file),
+              let document = try? FormatsJSON.decoder().decode(Self.self, from: data),
+              document.schema == schema,
+              document.character.map({ CharacterRegistry.named($0) != nil }) ?? true,
+              let encoded = try? FormatsJSON.compactEncoder().encode(document),
+              let source = try? JSONSerialization.jsonObject(with: data),
+              let output = try? JSONSerialization.jsonObject(with: encoded),
+              represented(source, by: output) else { throw unreadable }
         return document
     }
 
+    /// Codable silently skips unfamiliar fields, including inside a stride or settings.
+    /// Check keys recursively without comparing JSON formatting or floating-point spellings.
+    private static let nullableFields: Set<[String]> = [
+        ["character"], ["settings", "referenceStride"], ["settings", "gaitClock"],
+        ["settings", "task", "senseTerrain"], ["settings", "task", "layoutSeed"],
+        ["settings", "curriculum", "restoreStageBest"]
+    ]
+
+    private static func represented(_ source: Any, by output: Any, path: [String] = []) -> Bool {
+        if let fields = source as? [String: Any] {
+            guard let saved = output as? [String: Any] else { return false }
+            return fields.allSatisfy { key, value in
+                // Synthesized encoders omit nil optionals even when the input spelled out null.
+                let child = path + [key]
+                guard let counterpart = saved[key] else { return value is NSNull && nullableFields.contains(child) }
+                return represented(value, by: counterpart, path: child)
+            }
+        }
+        if let elements = source as? [Any] {
+            guard let saved = output as? [Any], saved.count == elements.count else { return false }
+            return zip(elements, saved).allSatisfy { represented($0.0, by: $0.1, path: path) }
+        }
+        return true
+    }
+
+    static func read(from project: URL, requireFile: Bool = false) throws -> ProjectDocument {
+        if let document = try stored(in: project) { return document }
+        guard !requireFile else { throw unreadable }
+        return ProjectDocument(name: project.lastPathComponent)
+    }
+
+    /// Compare the canonical saved values. Swift equality treats an unchanged
+    /// NaN as a conflict and considers differently encoded Unicode strings equal.
+    static func matches(_ lhs: ProjectDocument?, _ rhs: ProjectDocument?) throws -> Bool {
+        let encoder = FormatsJSON.compactEncoder()
+        return try encoder.encode(lhs) == encoder.encode(rhs)
+    }
+
+    /// Only new projects create a directory. An editor must never recreate a
+    /// folder removed by the user while a debounced write was waiting.
     func write(to project: URL) throws {
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        guard try Self.stored(in: project) == nil else { throw Self.changed }
+        try save(to: project, creating: true)
+    }
+
+    fileprivate func save(to project: URL, creating: Bool) throws {
         var data = try FormatsJSON.prettyEncoder().encode(self)
         data.append(0x0A)
-        try FormatsJSON.writeAtomically(data, to: Self.url(in: project))
+        if creating {
+            try data.write(to: Self.url(in: project), options: .withoutOverwriting)
+        } else {
+            try FormatsJSON.writeAtomically(data, to: Self.url(in: project))
+        }
+    }
+}
+
+/// One selection's saved state. Serializing saves keeps an earlier in-flight
+/// edit from replacing a later one, even if the user changes selection.
+actor ProjectEditor {
+    nonisolated let project: URL
+    nonisolated let initial: ProjectDocument
+    nonisolated let hadFile: Bool
+    private var saved: ProjectDocument?
+
+    init(project: URL) throws {
+        let stored = try ProjectDocument.stored(in: project)
+        self.project = project
+        self.saved = stored
+        self.hadFile = stored != nil
+        self.initial = stored ?? ProjectDocument(name: project.lastPathComponent)
+    }
+
+    func save(_ settings: StudioRunSettings, character: String?) throws {
+        var document = initial
+        document.settings = settings
+        try document.setCharacter(character)
+        guard try ProjectDocument.matches(ProjectDocument.stored(in: project), saved) else { throw ProjectDocument.changed }
+        try document.save(to: project, creating: saved == nil)
+        saved = document
     }
 }
 
@@ -50,8 +148,17 @@ struct ProjectDocument: Codable, Sendable, Equatable {
 enum RunFolders {
     /// A new run folder in `project`, named by date ("2026-12-07 14.32.05"), holding `run.json` for `settings`.
     static func createRun(in project: URL, settings: StudioRunSettings, now: Date = Date(),
-                          character override: String? = nil) throws -> URL {
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+                          character override: String? = nil, expected: ProjectDocument? = nil,
+                          requireFile: Bool = true) throws -> URL {
+        let character: String
+        if let override {
+            // Motion drafts and duplicates have an explicit character and settings.
+            character = override
+        } else {
+            let document = try ProjectDocument.read(from: project, requireFile: expected != nil && requireFile)
+            if let expected, try !ProjectDocument.matches(expected, document) { throw ProjectDocument.changed }
+            character = document.character ?? RunConfigurationMapping.defaultCharacter
+        }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
@@ -64,7 +171,6 @@ enum RunFolders {
         }
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
         do {
-            let character = override ?? ProjectDocument.read(from: project).character ?? RunConfigurationMapping.defaultCharacter
             try RunConfigurationMapping.write(settings, to: url, character: character)
         } catch {
             try? FileManager.default.removeItem(at: url)

@@ -51,7 +51,7 @@ struct CharacterPickerTests {
         #expect(studio.editable?.shownCharacter == RunConfigurationMapping.defaultCharacter)
         studio.setCharacter("humanoid-heavy")
         #expect(studio.editable?.character == "humanoid-heavy")
-        #expect(await eventually { ProjectDocument.read(from: project).character == "humanoid-heavy" })
+        #expect(await eventually { (try? ProjectDocument.read(from: project))?.character == "humanoid-heavy" })
 
         let run = try #require(studio.library.runs.first { LibraryScanner.canonical($0.url) == LibraryScanner.canonical(draft) })
         studio.selection = [.run(run.id)]
@@ -95,5 +95,202 @@ struct CharacterPickerTests {
         #expect(sizes.estimatedMemoryBytes <= sizes.memoryBudgetBytes)
         let checks = await LocalPreflight(helper: { nil }, physicalMemory: 24 << 30).check(settings, library: folder.url)
         #expect(checks.first { $0.id == "memory" }?.outcome == .pass)
+    }
+}
+
+@MainActor
+@Suite("Project safeguards")
+struct ProjectSafetyTests {
+    private func studio(_ root: URL, launcher: FakeLauncher) -> StudioModel {
+        let helper = HelperClient(executable: { root.appendingPathComponent("fake-helper") }, launcher: launcher)
+        return StudioModel(library: RunLibrary(root: root, watch: false), settings: AppSettings(defaults: scratchDefaults()),
+                           queue: TrainingQueue(), helper: helper, viewerTransport: { _ in FakeViewerTransport([]) })
+    }
+
+    @Test("Project files with unknown fields or unsupported versions survive editing and launch attempts")
+    func unsupportedProjectFiles() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let project = try RunFolders.createProject(named: "Walking", in: folder.url)
+        let file = ProjectDocument.url(in: project)
+        let original = try Data(contentsOf: file)
+        let fields = try #require(JSONSerialization.jsonObject(with: original) as? [String: Any])
+        var settings = try #require(fields["settings"] as? [String: Any])
+        var task = try #require(settings["task"] as? [String: Any])
+        task["newSensor"] = ["count": 9]
+        settings["task"] = task
+        func adding(_ key: String, _ value: Any) throws -> Data {
+            var copy = fields
+            copy[key] = value
+            return try JSONSerialization.data(withJSONObject: copy)
+        }
+        let cases = try [Data("{".utf8), adding("schema", "neural-biped-studio-project/2"),
+                         adding("character", "unknown-future-body"), adding("author", "User notes"), adding("settings", settings)]
+        let launcher = FakeLauncher(), model = studio(folder.url, launcher: launcher)
+        defer { model.selection = []; launcher.launches.forEach { $0.process.finish(0) } }
+        await model.library.rescan()
+        for data in cases {
+            try data.write(to: file, options: .atomic)
+            model.selection = [.project("Walking")]
+            #expect(await eventually { model.projectIssue != nil || model.editable != nil })
+            #expect(model.projectIssue != nil && model.editable == nil)
+            #expect(!model.availability(.train).isEnabled && !model.canCreateRun)
+            model.updateSettings { $0.seed = 88 }
+            model.setCharacter("humanoid-heavy")
+            model.train()
+            model.newRun()
+            model.enqueueCurrentProject()
+            await model.settingsSave?.value
+            #expect(model.preflight == nil && model.queue.jobs.isEmpty)
+            #expect(throws: BipedError.self) { try RunFolders.createRun(in: project, settings: StudioRunSettings()) }
+            #expect(throws: BipedError.self) { try ProjectDocument(name: "Walking").write(to: project) }
+            #expect(try Data(contentsOf: file) == data)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: project.path) == ["project.json"])
+            model.selection = []
+        }
+        #expect(launcher.launches.isEmpty)
+        // A duplicate or motion draft with a specified character consumes no project defaults.
+        let before = try Data(contentsOf: file)
+        let run = try RunFolders.createRun(in: project, settings: StudioRunSettings(), character: "humanoid-heavy")
+        #expect(RunConfigurationMapping.character(in: run) == "humanoid-heavy")
+        #expect(try Data(contentsOf: file) == before)
+    }
+
+    @Test("Changed metadata blocks the pending write and an earlier training plan")
+    func projectChangesAfterSelection() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let project = try RunFolders.createProject(named: "Walking", in: folder.url)
+        let original = try ProjectDocument.read(from: project)
+        let launcher = FakeLauncher(), model = studio(folder.url, launcher: launcher)
+        defer { model.selection = []; launcher.launches.forEach { $0.process.finish(0) } }
+        await model.library.rescan()
+        model.selection = [.project("Walking")]
+        try #require(await eventually { model.canCreateRun })
+        let file = ProjectDocument.url(in: project)
+        model.updateSettings { $0.seed = 85 }
+        // Main-actor synchronous replacement precedes the save task's first opportunity to run.
+        let replacement = Data(#"{"schema":"neural-biped-studio-project/2","notes":"keep"}"#.utf8)
+        try replacement.write(to: file, options: .atomic)
+        await model.settingsSave?.value
+        #expect(model.projectIssue != nil && !model.availability(.train).isEnabled)
+        #expect(try Data(contentsOf: file) == replacement)
+        var changed = original
+        changed.settings.seed = 17
+        try FormatsJSON.write(changed, to: file)
+        let started = await model.execute(.newRun(project: project, settings: original.settings, expected: original))
+        #expect(started == nil && launcher.launches.isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: project.path) == ["project.json"])
+        #expect(try ProjectDocument.read(from: project) == changed)
+    }
+
+    @Test("Missing queued projects fail in order and the next job uses the newly saved character")
+    func queuedProjectSafety() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let launcher = FakeLauncher(), model = studio(folder.url, launcher: launcher)
+        defer { model.selection = []; launcher.launches.forEach { $0.process.finish(0) } }
+        let missing = try RunFolders.createProject(named: "Moved", in: folder.url)
+        let stripped = try RunFolders.createProject(named: "No Settings", in: folder.url)
+        let corrupt = try RunFolders.createProject(named: "Broken", in: folder.url)
+        let good = try RunFolders.createProject(named: "Walking", in: folder.url)
+        for url in [missing, stripped, corrupt] { model.queue.add(project: url) }
+        let fm = FileManager.default
+        try fm.moveItem(at: missing, to: folder.url.appendingPathComponent("Renamed"))
+        try fm.removeItem(at: ProjectDocument.url(in: stripped))
+        try Data("{".utf8).write(to: ProjectDocument.url(in: corrupt))
+        await model.library.rescan()
+        model.selection = [.project("Walking")]
+        try #require(await eventually { model.canCreateRun })
+        model.updateSettings { $0.seed = 33 }
+        model.setCharacter("humanoid-heavy")
+        model.enqueueCurrentProject(overrides: JobOverrides(seed: 77))
+        model.queue.isProcessing = true
+        await model.advanceQueue()
+        #expect(model.queue.jobs.map(\.state) == [.failed, .failed, .failed, .running])
+        #expect(!fm.fileExists(atPath: missing.path))
+        #expect(try fm.contentsOfDirectory(atPath: stripped.path).isEmpty)
+        #expect(try fm.contentsOfDirectory(atPath: corrupt.path) == ["project.json"])
+        #expect(try Data(contentsOf: ProjectDocument.url(in: corrupt)) == Data("{".utf8))
+        #expect(try ProjectDocument.read(from: good).settings.seed == 33)
+        let run = try #require(model.queue.running?.run)
+        #expect(launcher.launches.count == 1)
+        #expect(RunConfigurationMapping.character(in: run) == "humanoid-heavy")
+        #expect(RunConfigurationMapping.read(from: run)?.seed == 77)
+    }
+
+    @Test("Removing a default project file cannot turn its preflight or queued job into a loose run")
+    func removedAfterSelection() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let launcher = FakeLauncher(), model = studio(folder.url, launcher: launcher)
+        defer { model.selection = []; launcher.launches.forEach { $0.process.finish(0) } }
+        let project = try RunFolders.createProject(named: "Walking", in: folder.url)
+        await model.library.rescan()
+        model.selection = [.project("Walking")]
+        try #require(await eventually { model.canCreateRun })
+        let before = try ProjectDocument.read(from: project)
+        try FileManager.default.removeItem(at: ProjectDocument.url(in: project))
+        model.enqueueCurrentProject()
+        #expect(model.queue.next?.requiresProjectFile == true)
+        model.queue.isProcessing = true
+        await model.advanceQueue()
+        #expect(model.queue.jobs.map(\.state) == [.failed])
+        let started = await model.execute(.newRun(project: project, settings: before.settings, expected: before))
+        #expect(started == nil && launcher.launches.isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: project.path).isEmpty)
+    }
+
+    @Test("A saved NaN can be corrected without losing external edits to notes")
+    func repairNonfiniteProject() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        var project = ProjectDocument(name: "Walk", notes: "Caf\u{00e9}")
+        project.settings.task.targetSpeed = .nan
+        try project.write(to: folder.url)
+        let editor = try ProjectEditor(project: folder.url)
+        var corrected = editor.initial.settings
+        corrected.task.targetSpeed = 1
+        try await editor.save(corrected, character: nil)
+        var external = try ProjectDocument.read(from: folder.url)
+        #expect(external.settings.task.targetSpeed == 1)
+        external.notes = "Cafe\u{0301}"
+        let file = ProjectDocument.url(in: folder.url)
+        try FormatsJSON.write(external, to: file)
+        let updated = try Data(contentsOf: file)
+        await #expect(throws: BipedError.self) { try await editor.save(corrected, character: nil) }
+        #expect(try Data(contentsOf: file) == updated)
+    }
+
+    @Test("Existing loose folders and explicit null project options remain editable")
+    func looseAndNullableProjects() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let file = ProjectDocument.url(in: folder.url)
+        let editor = try ProjectEditor(project: folder.url)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        try await editor.save(StudioRunSettings(), character: nil)
+        let original = try Data(contentsOf: file)
+        var fields = try #require(JSONSerialization.jsonObject(with: original) as? [String: Any])
+        var settings = try #require(fields["settings"] as? [String: Any])
+        var task = try #require(settings["task"] as? [String: Any])
+        var curriculum = try #require(settings["curriculum"] as? [String: Any])
+        fields["notes"] = "歩行"
+        fields["character"] = NSNull()
+        settings["gaitClock"] = NSNull()
+        settings["referenceStride"] = NSNull()
+        task["senseTerrain"] = NSNull()
+        task["layoutSeed"] = NSNull()
+        curriculum["restoreStageBest"] = NSNull()
+        settings["task"] = task
+        settings["curriculum"] = curriculum
+        fields["settings"] = settings
+        try JSONSerialization.data(withJSONObject: fields).write(to: file, options: .atomic)
+        let reopened = try ProjectEditor(project: folder.url)
+        var edited = reopened.initial.settings
+        edited.seed = 99
+        try await reopened.save(edited, character: "humanoid-heavy")
+        let saved = try ProjectDocument.read(from: folder.url)
+        #expect(saved.notes == "歩行" && saved.character == "humanoid-heavy" && saved.settings == edited)
     }
 }

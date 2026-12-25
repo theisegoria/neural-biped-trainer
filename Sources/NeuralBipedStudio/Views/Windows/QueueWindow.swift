@@ -18,7 +18,7 @@ struct QueueWindow: View {
                     Text("Add a project to the queue to train it after the current run, with a different seed or budget if you like. Jobs run one after another.")
                 } actions: {
                     Button("Add Selected Project") { studio.enqueueCurrentProject() }
-                        .disabled(studio.currentProject == nil)
+                        .disabled(!studio.canUseCurrentProject)
                 }
             } else {
                 List(selection: $selection) {
@@ -65,7 +65,7 @@ struct QueueWindow: View {
         ToolbarSpacer(.fixed, placement: .primaryAction)
         ToolbarItemGroup(placement: .primaryAction) {
             Button { studio.enqueueCurrentProject() } label: { Label("Add Job", systemImage: "plus") }
-                .disabled(studio.currentProject == nil)
+                .disabled(!studio.canUseCurrentProject)
                 .keyboardShortcut("n", modifiers: [.command, .option])
                 .help(String(localized: "Add the selected project as a job (⌥⌘N)"))
             let job = selection.flatMap { id in queue.jobs.first { $0.id == id } }

@@ -9,6 +9,12 @@ struct SetupTab: View {
     var body: some View {
         if let run = studio.currentRun, run.state == .reference {
             MotionReferencePane(replay: run.url).id(run.id)
+        } else if let issue = studio.projectIssue {
+            ContentUnavailableView {
+                Label("Setup", systemImage: "lock.fill")
+            } description: {
+                Text(verbatim: issue)
+            }
         } else if let editable = studio.editable {
             SetupForm(editable: editable)
         } else {

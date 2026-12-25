@@ -208,7 +208,7 @@ struct MappingRoundTripTests {
         document.settings.seed = 42
         let project = folder.url.appendingPathComponent("Walking")
         try document.write(to: project)
-        #expect(ProjectDocument.read(from: project).settings.seed == 42)
+        #expect(try ProjectDocument.read(from: project).settings.seed == 42)
 
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let first = try RunFolders.createRun(in: project, settings: document.settings, now: now)

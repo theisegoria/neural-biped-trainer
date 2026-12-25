@@ -4,11 +4,36 @@ import NeuralBipedKit
 extension StudioModel {
     // MARK: Train
 
+    var canUseCurrentProject: Bool {
+        guard let project = currentProject else { return false }
+        if currentRun != nil { return true } // Queue jobs read their own project at execution.
+        return editable?.target == .project(project.url) && projectIssue == nil
+    }
+
+    var canCreateRun: Bool {
+        canUseCurrentProject && !isBusy && (currentRun == nil || session?.settings != nil)
+    }
+
     /// New Run always creates a sibling, including when the selected run has finished.
     func newRun() {
-        guard let project = currentProject, !isBusy else { return }
-        let settings = editable?.settings ?? session?.settings ?? ProjectDocument.read(from: project.url).settings
-        requestTraining(.newRun(project: project.url, settings: settings))
+        guard canCreateRun, let project = currentProject else { return }
+        if currentRun != nil, let settings = editable?.settings ?? session?.settings {
+            requestTraining(.newRun(project: project.url, settings: settings))
+        } else if let plan = projectPlan() {
+            requestTraining(plan)
+        }
+    }
+
+    /// Bind confirmation to the setup the user actually inspected. A queued
+    /// job supplies its own checked project snapshot before applying overrides.
+    private func projectPlan() -> PreflightRequest.Plan? {
+        guard let project = currentProject, let editable, editable.target == .project(project.url),
+              let editor = projectEditor, editor.project == project.url else { return nil }
+        var expected = editor.initial
+        expected.settings = editable.settings
+        expected.character = editable.character
+        return .newRun(project: project.url, settings: editable.settings, expected: expected,
+                       requireFile: editable.requiresProjectFile)
     }
 
     /// Train starts a draft or a new project run. Resume alone reopens a checkpoint.
@@ -52,16 +77,13 @@ extension StudioModel {
                 return nil
             }
         }
-        if let project = currentProject, case .project = editable?.target {
-            return .newRun(project: project.url, settings: editable?.settings ?? StudioRunSettings())
-        }
-        return nil
+        return projectPlan()
     }
 
     private func planSettings(_ plan: PreflightRequest.Plan) -> StudioRunSettings {
         switch plan {
         case .draft, .resume: session?.settings ?? editable?.settings ?? StudioRunSettings()
-        case .newRun(_, let settings): settings
+        case .newRun(_, let settings, _, _): settings
         }
     }
 
@@ -70,16 +92,21 @@ extension StudioModel {
     func execute(_ plan: PreflightRequest.Plan) async -> URL? {
         var started: URL?
         await busy {
+            // Run creation reads the character from project.json. Finish the
+            // pending save first so it sees the character selected in Setup.
+            await settingsSave?.value
             let run: URL
             switch plan {
             case .draft(let url), .resume(let url):
                 run = url
-            case .newRun(let project, let settings):
+            case .newRun(let project, let settings, let expected, let requireFile):
                 guard !settings.hasErrors else {
                     report(StudioAlert(message: String(localized: "Training could not start."), recovery: String(localized: "Fix the settings marked in Setup first.")))
                     return
                 }
-                let result = await Task.detached { Result { try RunFolders.createRun(in: project, settings: settings) } }.value
+                let result = await Task.detached {
+                    Result { try RunFolders.createRun(in: project, settings: settings, expected: expected, requireFile: requireFile) }
+                }.value
                 switch result {
                 case .success(let url): run = url
                 case .failure(let error):
@@ -88,8 +115,6 @@ extension StudioModel {
                 }
             }
             do {
-                // Wait for debounced editor writes before reading the configuration for launch.
-                await settingsSave?.value
                 let resuming: Bool
                 if case .resume = plan { resuming = true } else { resuming = false }
                 if !resuming {
@@ -189,8 +214,8 @@ extension StudioModel {
 
     /// Adds the selected project to the queue.
     func enqueueCurrentProject(overrides: JobOverrides = JobOverrides()) {
-        guard let project = currentProject else { return }
-        queue.add(project: project.url, overrides: overrides)
+        guard canUseCurrentProject, let project = currentProject else { return }
+        queue.add(project: project.url, overrides: overrides, requireFile: editable?.requiresProjectFile == true)
     }
 
     /// Runs the queue's waiting jobs one after another.
@@ -208,14 +233,30 @@ extension StudioModel {
             queue.isProcessing = false
             return
         }
-        let project = job.project, overrides = job.overrides
-        let settings = await Task.detached { () -> StudioRunSettings in
-            var settings = ProjectDocument.read(from: project).settings
-            overrides.apply(to: &settings)
-            return settings
+        let project = job.project
+        await settingsSave?.value
+        let result = await Task.detached {
+            Result { try ProjectDocument.stored(in: project) }
         }.value
+        guard queue.isProcessing, queue.running == nil else { return }
+        guard let current = queue.next, current.id == job.id else { await advanceQueue(); return }
+        let document: ProjectDocument
+        let requireFile: Bool
+        do {
+            let stored = try result.get()
+            guard stored != nil || current.requiresProjectFile != true else { throw ProjectDocument.changed }
+            requireFile = stored != nil
+            document = stored ?? ProjectDocument(name: project.lastPathComponent)
+        } catch {
+            queue.update(job.id) { $0.state = .failed }
+            report(StudioAlert(message: job.projectName, recovery: error.localizedDescription))
+            await advanceQueue()
+            return
+        }
+        var settings = document.settings
+        current.overrides.apply(to: &settings)
         queue.update(job.id) { $0.state = .running }
-        if let run = await execute(.newRun(project: project, settings: settings)) {
+        if let run = await execute(.newRun(project: project, settings: settings, expected: document, requireFile: requireFile)) {
             queue.update(job.id) { $0.run = run }
         } else {
             queue.update(job.id) { $0.state = .failed }

@@ -42,6 +42,8 @@ struct EditableSettings: Equatable, Sendable {
     /// The built-in character: the run's, or the project's choice for its next runs. Nil for a project means the
     /// default character, and for a run that its `run.json` names no built-in character.
     var character: String? = nil
+    /// An originally loose folder also needs its file once the user has edited it.
+    var requiresProjectFile = false
 
     /// The character Setup shows, if there is one to show.
     var shownCharacter: String? {
@@ -57,7 +59,7 @@ struct PreflightRequest: Identifiable, Sendable {
         /// Start (or resume) this existing run folder.
         case draft(URL), resume(URL)
         /// Create a run in this project with these settings, then start it.
-        case newRun(project: URL, settings: StudioRunSettings)
+        case newRun(project: URL, settings: StudioRunSettings, expected: ProjectDocument? = nil, requireFile: Bool = true)
     }
 
     let id = UUID()
@@ -68,6 +70,8 @@ struct PreflightRequest: Identifiable, Sendable {
 extension StudioModel {
     /// Re-reads what the Setup tab should show for the selection.
     func loadEditableSettings() {
+        projectIssue = nil
+        projectEditor = nil
         if let run = currentRun {
             let state = session?.displayState ?? run.state
             let settings = session?.settings
@@ -87,17 +91,23 @@ extension StudioModel {
             let url = project.url
             editable = nil
             Task {
-                let document = await Task.detached { ProjectDocument.read(from: url) }.value
-                guard self.currentProject?.url == url, self.currentRun == nil else { return }
-                self.setEditable(EditableSettings(target: .project(url), settings: document.settings,
-                                                  character: document.character))
+                await settingsSave?.value
+                let result = await Task.detached { Result { try ProjectEditor(project: url) } }.value
+                guard currentProject?.url == url, currentRun == nil, editable == nil else { return }
+                switch result {
+                case .success(let editor):
+                    projectIssue = nil
+                    projectEditor = editor
+                    editable = EditableSettings(target: .project(url), settings: editor.initial.settings,
+                                                character: editor.initial.character, requiresProjectFile: editor.hadFile)
+                case .failure(let error):
+                    projectIssue = error.localizedDescription
+                }
             }
         } else {
             editable = nil
         }
     }
-
-    func setEditable(_ value: EditableSettings?) { editable = value }
 
     /// Changes the editable settings and saves them shortly after (edits that arrive together save once).
     func updateSettings(_ change: (inout StudioRunSettings) -> Void) {
@@ -127,34 +137,40 @@ extension StudioModel {
         guard var current = editable, current.target.isEditable else { return }
         change(&current)
         guard current != editable else { return }
+        if case .project = current.target { current.requiresProjectFile = true }
         editable = current
-        settingsSave?.cancel()
         let target = current.target, settings = current.settings, character = current.character
+        let editor = projectEditor, previous = settingsSave
+        // A quick edit in a different project must not cancel the first project's save.
+        if settingsSaveTarget == target { previous?.cancel() }
+        settingsSaveTarget = target
         settingsSave = Task {
             try? await Task.sleep(for: .milliseconds(300))
+            await previous?.value
             guard !Task.isCancelled else { return }
-            let result = await Task.detached { () -> Result<Void, Error> in
-                Result {
-                    switch target {
-                    case .draftRun(let run):
+            do {
+                switch target {
+                case .draftRun(let run):
+                    try await Task.detached {
                         if let character {
                             try RunConfigurationMapping.write(settings, to: run, replacingCharacterWith: character)
                         } else {
                             try RunConfigurationMapping.write(settings, to: run)
                         }
-                    case .project(let project):
-                        var document = ProjectDocument.read(from: project)
-                        document.settings = settings
-                        try document.setCharacter(character)
-                        try document.write(to: project)
-                    case .nativeDraft, .startedRun, .unreadable: break
-                    }
+                    }.value
+                    if session?.url == run { await session?.reloadSettings() }
+                case .project(let project):
+                    guard let editor, editor.project == project else { throw ProjectDocument.changed }
+                    try await editor.save(settings, character: character)
+                case .nativeDraft, .startedRun, .unreadable: break
                 }
-            }.value
-            if case .failure(let error) = result {
+            } catch {
+                if let editor, projectEditor === editor {
+                    editable = nil
+                    projectEditor = nil
+                    projectIssue = error.localizedDescription
+                }
                 report(StudioAlert(message: String(localized: "The settings could not be saved."), recovery: error.localizedDescription))
-            } else if case .draftRun = target {
-                await session?.reloadSettings()
             }
         }
     }

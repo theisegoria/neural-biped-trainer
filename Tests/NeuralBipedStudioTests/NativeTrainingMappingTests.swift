@@ -55,7 +55,7 @@ struct NativeTrainingMappingTests {
         try project.setCharacter("humanoid-heavy")
         #expect(throws: BipedError.self) { try project.setCharacter("missing") }
         try project.write(to: folder.url)
-        #expect(ProjectDocument.read(from: folder.url) == project)
+        #expect(try ProjectDocument.read(from: folder.url) == project)
         let run = try RunFolders.createRun(in: folder.url, settings: project.settings)
         #expect(RunConfigurationMapping.isEditableDraft(in: run))
         try RunConfigurationMapping.write(project.settings, to: run)

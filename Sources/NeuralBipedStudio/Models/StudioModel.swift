@@ -135,6 +135,9 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
     var pendingDeletion: RunSummary?
     /// The settings the Setup tab edits, and where they are saved.
     var editable: EditableSettings?
+    var projectIssue: String?
+    @ObservationIgnored var projectEditor: ProjectEditor?
+    @ObservationIgnored var settingsSaveTarget: EditableSettings.Target?
 
     @ObservationIgnored var eventTask: Task<Void, Never>?
     @ObservationIgnored var settingsSave: Task<Void, Never>?
@@ -235,8 +238,8 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
             if currentRun != nil, session?.isLoaded != true || session?.settings == nil {
                 return .disabled(String(localized: "Wait for readable run settings before starting training."))
             }
-            if currentRun == nil, currentProject != nil, editable == nil {
-                return .disabled(String(localized: "Wait for the project settings to load."))
+            if currentRun == nil, currentProject != nil, !canUseCurrentProject {
+                return .disabled(projectIssue ?? String(localized: "Wait for the project settings to load."))
             }
         }
         return commandContext.availability(command)
@@ -363,8 +366,11 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
             let project = run.url.deletingLastPathComponent()
             let result = await Task.detached { () -> Result<URL, Error> in
                 Result {
-                    try RunFolders.createRun(in: project, settings: RunConfigurationMapping.read(from: run.url) ?? StudioRunSettings(),
-                                             character: RunConfigurationMapping.character(in: run.url))
+                    guard let settings = RunConfigurationMapping.read(from: run.url) else {
+                        throw BipedError(String(localized: "Wait for readable run settings before starting training."))
+                    }
+                    return try RunFolders.createRun(in: project, settings: settings,
+                                                    character: RunConfigurationMapping.character(in: run.url))
                 }
             }.value
             switch result {

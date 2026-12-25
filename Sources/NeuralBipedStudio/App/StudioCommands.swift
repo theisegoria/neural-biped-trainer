@@ -12,7 +12,7 @@ struct StudioCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Project…") { studio.showNewProject = true }.keyboardShortcut("n", modifiers: [.command, .shift])
             Button("New Run") { studio.newRun() }.keyboardShortcut("n")
-                .disabled(studio.currentProject == nil || studio.isBusy)
+                .disabled(!studio.canCreateRun)
         }
         CommandGroup(replacing: .saveItem) {}
         CommandGroup(replacing: .importExport) {
@@ -37,7 +37,7 @@ struct StudioCommands: Commands {
             Button("Evaluate Now") { studio.evaluate() }.keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(!studio.availability(.evaluate).isEnabled)
             Divider()
-            Button("Add Project to Queue") { studio.enqueueCurrentProject() }.disabled(studio.currentProject == nil)
+            Button("Add Project to Queue") { studio.enqueueCurrentProject() }.disabled(!studio.canUseCurrentProject)
             Button("Training Queue") { openWindow(id: StudioWindows.queue) }
         }
         CommandMenu("Playback") {
