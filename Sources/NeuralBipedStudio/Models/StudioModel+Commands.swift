@@ -72,7 +72,7 @@ extension StudioModel {
         if let run = currentRun, let session {
             switch session.displayState {
             case .draft:
-                return .draft(run.url)
+                return .draft(run.url, revision: session.draftRevision)
             default:
                 return nil
             }
@@ -82,7 +82,8 @@ extension StudioModel {
 
     private func planSettings(_ plan: PreflightRequest.Plan) -> StudioRunSettings {
         switch plan {
-        case .draft, .resume: session?.settings ?? editable?.settings ?? StudioRunSettings()
+        case .draft: editable?.settings ?? session?.settings ?? StudioRunSettings()
+        case .resume: session?.settings ?? editable?.settings ?? StudioRunSettings()
         case .newRun(_, let settings, _, _): settings
         }
     }
@@ -97,7 +98,7 @@ extension StudioModel {
             await settingsSave?.value
             let run: URL
             switch plan {
-            case .draft(let url), .resume(let url):
+            case .draft(let url, _), .resume(let url):
                 run = url
             case .newRun(let project, let settings, let expected, let requireFile):
                 guard !settings.hasErrors else {
@@ -121,7 +122,12 @@ extension StudioModel {
                     if let editor = editable, editor.target == .draftRun(run), editor.settings.hasErrors {
                         throw BipedError("Fix the settings marked in Setup first.")
                     }
-                    try RunConfigurationMapping.prepareDraft(in: run)
+                    if case .draft(_, let revision) = plan {
+                        guard let session, session.url == run else { throw RunConfigurationMapping.draftChanged }
+                        try session.prepareDraft(revision: revision)
+                    } else {
+                        try RunConfigurationMapping.prepareDraft(in: run)
+                    }
                 }
                 try await helper.start(.train(run: run, resume: resuming))
                 started = run

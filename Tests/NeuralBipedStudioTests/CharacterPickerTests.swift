@@ -107,6 +107,91 @@ struct ProjectSafetyTests {
                            queue: TrainingQueue(storage: storage), helper: helper, viewerTransport: { _ in FakeViewerTransport([]) })
     }
 
+    @Test("A delayed draft edit cannot replace changed run settings, recreate them or edit a started run",
+          arguments: ["replaced", "deleted", "started"])
+    func draftChangesDuringSave(_ change: String) async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let project = try RunFolders.createProject(named: "Walking", in: folder.url)
+        let run = try RunFolders.createRun(in: project, settings: StudioRunSettings())
+        let file = RunLayout.url(RunLayout.configuration, in: run)
+        let original = try Data(contentsOf: file)
+        let launcher = FakeLauncher(), model = studio(folder.url, launcher: launcher)
+        defer { model.selection = []; launcher.launches.forEach { $0.process.finish(0) } }
+        await model.library.rescan()
+        let row = try #require(model.library.runs.first)
+        model.selection = [.run(row.id)]
+        try #require(await eventually { model.editable?.target == .draftRun(row.url) })
+        model.updateSettings { $0.seed = 85 }
+        model.train()
+        let plan = try #require(model.preflight?.plan)
+        // No suspension before the external edit. The save task has not started yet.
+        switch change {
+        case "replaced":
+            var advanced = try RunConfiguration.read(from: file)
+            advanced.checkpoints.everyUpdates = 7
+            try advanced.write(to: file)
+        case "deleted":
+            try FileManager.default.removeItem(at: file)
+        default:
+            try FileManager.default.createDirectory(at: RunLayout.url(RunLayout.checkpoints, in: run),
+                                                    withIntermediateDirectories: false)
+        }
+        let expected = try? Data(contentsOf: file)
+        await model.settingsSave?.value
+        #expect((try? Data(contentsOf: file)) == expected)
+        #expect(model.session?.draftSaveIssue != nil)
+        #expect(!model.availability(.train).isEnabled)
+        // Even restoring the prior bytes cannot turn a failed edit into an approved start.
+        if change == "replaced" { try original.write(to: file, options: .atomic) }
+        let started = await model.execute(plan)
+        #expect(started == nil && launcher.launches.isEmpty)
+    }
+
+    @Test("Draft confirmation follows the saved revision and preserves newer external settings")
+    func draftPreflightRevision() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let project = try RunFolders.createProject(named: "Walking", in: folder.url)
+        let run = try RunFolders.createRun(in: project, settings: StudioRunSettings())
+        let file = RunLayout.url(RunLayout.configuration, in: run)
+        let launcher = FakeLauncher(), model = studio(folder.url, launcher: launcher)
+        defer { model.selection = []; launcher.launches.forEach { $0.process.finish(0) } }
+        await model.library.rescan()
+        let row = try #require(model.library.runs.first)
+        model.selection = [.run(row.id)]
+        try #require(await eventually { model.editable?.target == .draftRun(row.url) })
+        model.updateSettings { $0.seed = 42 }
+        await model.settingsSave?.value
+        #expect(try RunConfiguration.read(from: file).seed == 42)
+        model.train()
+        let old = try #require(model.preflight?.plan)
+        model.cancelPreflight()
+        model.updateSettings { $0.seed = 85 }
+        let stale = await model.execute(old)
+        #expect(stale == nil && launcher.launches.isEmpty)
+        #expect(try RunConfiguration.read(from: file).seed == 85)
+        model.train()
+        let current = try #require(model.preflight?.plan)
+        var advanced = try RunConfiguration.read(from: file)
+        advanced.checkpoints.everyUpdates = 7
+        try advanced.write(to: file)
+        let replacement = try Data(contentsOf: file)
+        let changed = await model.execute(current)
+        #expect(changed == nil && launcher.launches.isEmpty)
+        #expect(try Data(contentsOf: file) == replacement)
+
+        // Reselecting a valid advanced draft explicitly accepts its read-only configuration.
+        model.selection = []
+        model.selection = [.run(row.id)]
+        try #require(await eventually { model.editable?.target == .nativeDraft(row.url) })
+        model.train()
+        let reviewed = try #require(model.preflight?.plan)
+        let started = await model.execute(reviewed)
+        #expect(started == row.url && launcher.launches.count == 1)
+        #expect(try Data(contentsOf: file) == replacement)
+    }
+
     @Test("Project files with unknown fields or unsupported versions survive editing and launch attempts")
     func unsupportedProjectFiles() async throws {
         let folder = try TemporaryFolder()

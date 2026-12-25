@@ -69,7 +69,7 @@ struct ProjectDocument: Codable, Sendable, Equatable {
         ["settings", "curriculum", "restoreStageBest"]
     ]
 
-    private static func represented(_ source: Any, by output: Any, path: [String] = []) -> Bool {
+    static func represented(_ source: Any, by output: Any, path: [String] = []) -> Bool {
         if let fields = source as? [String: Any] {
             guard let saved = output as? [String: Any] else { return false }
             return fields.allSatisfy { key, value in

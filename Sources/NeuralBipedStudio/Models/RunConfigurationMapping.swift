@@ -21,13 +21,18 @@ enum RunConfigurationMapping {
     /// Native helper configuration, with the editor values alongside it for lossless draft editing.
     static func encode(_ settings: StudioRunSettings, character: String = defaultCharacter, threadCount: Int? = nil) throws -> Data {
         let native = try configuration(settings, character: character, threadCount: threadCount)
+        let object = try document(settings, native: native)
+        var data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        data.append(0x0A)
+        return data
+    }
+
+    private static func document(_ settings: StudioRunSettings, native: RunConfiguration) throws -> [String: Any] {
         guard var object = try JSONSerialization.jsonObject(with: FormatsJSON.prettyEncoder().encode(native)) as? [String: Any] else {
             throw BipedError(String(localized: "Could not encode the native run configuration."))
         }
         object["studioSettings"] = try JSONSerialization.jsonObject(with: FormatsJSON.prettyEncoder().encode(settings))
-        var data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-        data.append(0x0A)
-        return data
+        return object
     }
 
     static func configuration(_ s: StudioRunSettings, character: String = defaultCharacter, threadCount: Int? = nil,
@@ -193,11 +198,41 @@ enum RunConfigurationMapping {
         return s
     }
 
-    /// Only old, never-started drafts are migrated. Existing native configurations keep all advanced fields.
-    static func prepareDraft(in run: URL) throws {
+    static var draftChanged: BipedError {
+        BipedError(String(localized: "The draft changed. Select it again before editing or starting training."))
+    }
+
+    /// Setup may only replace the exact configuration it displayed. Never recreate a
+    /// removed run.json or replace a link, even if the link refers to matching bytes.
+    private static func checkedDraft(in run: URL, expected: Data?) throws -> Data {
         try TrainingRun.validateDraft(in: run)
         let file = RunLayout.url(RunLayout.configuration, in: run)
-        let data = try Data(contentsOf: file)
+        let files = FileManager.default
+        guard let directory = try? files.attributesOfItem(atPath: run.path),
+              directory[.type] as? FileAttributeType == .typeDirectory,
+              let attributes = try? files.attributesOfItem(atPath: file.path),
+              attributes[.type] as? FileAttributeType == .typeRegular,
+              let data = try? Data(contentsOf: file), expected == nil || data == expected else { throw draftChanged }
+        return data
+    }
+
+    static func saveDraft(_ settings: StudioRunSettings, character: String?, in run: URL, expected: Data) throws -> Data {
+        guard isEditableDraft(expected) else { throw draftChanged }
+        let previous = try? FormatsJSON.decoder().decode(RunConfiguration.self, from: expected)
+        let name = character ?? Self.character(in: expected) ?? defaultCharacter
+        guard CharacterRegistry.named(name) != nil else { throw draftChanged }
+        let data = try encode(settings, character: name, threadCount: previous?.threadCount)
+        // Recheck after encoding. Training or another editor may have changed the folder during the debounce.
+        _ = try checkedDraft(in: run, expected: expected)
+        try FormatsJSON.writeAtomically(data, to: RunLayout.url(RunLayout.configuration, in: run))
+        return data
+    }
+
+    /// Only old, never-started drafts are migrated. Existing native configurations keep all advanced fields.
+    @discardableResult
+    static func prepareDraft(in run: URL, expected: Data? = nil) throws -> Data {
+        let file = RunLayout.url(RunLayout.configuration, in: run)
+        var data = try checkedDraft(in: run, expected: expected)
         if let legacy = try? FormatsJSON.decoder().decode(Document.self, from: data), legacy.schema == legacySchema {
             guard legacy.character == "canonical-humanoid" || legacy.character == defaultCharacter else {
                 throw BipedError("This legacy draft uses an unknown character.")
@@ -205,22 +240,32 @@ enum RunConfigurationMapping {
             var settings = legacy.settings
             settings.seed = legacy.seed
             guard !settings.hasErrors else { throw BipedError("Fix the settings marked in Setup first.") }
-            try write(settings, to: run)
+            data = try saveDraft(settings, character: nil, in: run, expected: data)
         }
         // Native drafts start unchanged. Stale editor metadata cannot veto a valid run.
         let native = try RunConfiguration.read(from: file)
         try native.validate(evaluatorAvailable: native.evaluation.enabled != false)
+        return try checkedDraft(in: run, expected: data)
     }
 
     /// Only configurations fully represented by the editor may be rewritten by it.
     static func isEditableDraft(in run: URL) -> Bool {
         guard let data = try? Data(contentsOf: RunLayout.url(RunLayout.configuration, in: run)) else { return false }
+        return isEditableDraft(data)
+    }
+
+    static func isEditableDraft(_ data: Data) -> Bool {
+        guard let source = try? JSONSerialization.jsonObject(with: data) else { return false }
         if let legacy = try? FormatsJSON.decoder().decode(Document.self, from: data), legacy.schema == legacySchema {
-            return legacy.character == "canonical-humanoid" || legacy.character == defaultCharacter
+            guard legacy.character == "canonical-humanoid" || legacy.character == defaultCharacter,
+                  let known = try? JSONSerialization.jsonObject(with: FormatsJSON.compactEncoder().encode(legacy)) else { return false }
+            return ProjectDocument.represented(source, by: known)
         }
-        // A projection suitable for display alone never grants write access.
-        guard let native = try? FormatsJSON.decoder().decode(RunConfiguration.self, from: data) else { return false }
-        return matchingEditor(data, native: native) != nil
+        // Codable equality alone misses future fields that both decoders skip.
+        guard let native = try? FormatsJSON.decoder().decode(RunConfiguration.self, from: data),
+              let settings = matchingEditor(data, native: native),
+              let known = try? document(settings, native: native) else { return false }
+        return ProjectDocument.represented(source, by: known)
     }
 
     /// Writes `run.json` into `run`, atomically.
@@ -243,6 +288,12 @@ enum RunConfigurationMapping {
     }
 
     /// The built-in character `run`'s `run.json` names, if it names one.
+    static func character(in data: Data) -> String? {
+        guard let native = try? FormatsJSON.decoder().decode(RunConfiguration.self, from: data),
+              case let .builtIn(name, _) = native.character else { return nil }
+        return name
+    }
+
     static func character(in run: URL) -> String? {
         guard let native = try? RunConfiguration.read(from: RunLayout.url(RunLayout.configuration, in: run)),
               case let .builtIn(name, _) = native.character else { return nil }

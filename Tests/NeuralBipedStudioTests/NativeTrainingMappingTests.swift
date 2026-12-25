@@ -128,6 +128,29 @@ struct NativeTrainingMappingTests {
         #expect(try Data(contentsOf: file) == edited)
     }
 
+    @Test("Unknown native and editor fields keep a draft read-only without preventing native startup")
+    func futureFieldsKeepDraftReadOnly() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let file = RunLayout.url(RunLayout.configuration, in: folder.url)
+        let settings = StudioRunSettings()
+        let data = try RunConfigurationMapping.encode(settings, threadCount: 3)
+        for key in ["environment", "studioSettings"] {
+            var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            var nested = try #require(object[key] as? [String: Any])
+            nested["futureSensor"] = ["ranges": [1, 3, 5]]
+            object[key] = nested
+            let original = try JSONSerialization.data(withJSONObject: object)
+            try original.write(to: file)
+            #expect(!RunConfigurationMapping.isEditableDraft(in: folder.url))
+            #expect(throws: BipedError.self) {
+                try RunConfigurationMapping.saveDraft(settings, character: nil, in: folder.url, expected: original)
+            }
+            try RunConfigurationMapping.prepareDraft(in: folder.url, expected: original)
+            #expect(try Data(contentsOf: file) == original)
+        }
+    }
+
     @Test func invalidEditorMetadataCannotUnlockOrVetoANativeDraft() throws {
         let folder = try TemporaryFolder()
         defer { folder.cleanUp() }

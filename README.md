@@ -71,6 +71,10 @@ jobs in order. Pause the queue and choose **Review…** to require the restored 
 default character and settings for that folder. Both choices keep the job’s overrides. An unreadable
 project file still blocks training.
 
+Setup checks the draft’s `run.json` before saving or starting training. If another editor changes
+the file or training has already started, Studio leaves the file alone. Reselect the run to review
+its current settings. Native drafts with fields that Setup cannot preserve remain read-only.
+
 The default **Studio mannequin** marks the character’s left side in orange and right side in blue.
 **Settings → Viewport → Body** also offers Blender Studio’s male and female meshes and a procedural
 mannequin. Studio remembers your choice. Body styles affect only the display. Other skeletons use their

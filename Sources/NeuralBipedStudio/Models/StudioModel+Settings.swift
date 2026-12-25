@@ -57,7 +57,7 @@ struct EditableSettings: Equatable, Sendable {
 struct PreflightRequest: Identifiable, Sendable {
     enum Plan: Sendable, Equatable {
         /// Start (or resume) this existing run folder.
-        case draft(URL), resume(URL)
+        case draft(URL, revision: UUID), resume(URL)
         /// Create a run in this project with these settings, then start it.
         case newRun(project: URL, settings: StudioRunSettings, expected: ProjectDocument? = nil, requireFile: Bool = true)
     }
@@ -75,13 +75,13 @@ extension StudioModel {
         if let run = currentRun {
             let state = session?.displayState ?? run.state
             let settings = session?.settings
-            if let settings {
+            if let settings, let data = session?.configurationData {
                 let target: EditableSettings.Target = state == .draft
-                    ? (RunConfigurationMapping.isEditableDraft(in: run.url) ? .draftRun(run.url) : .nativeDraft(run.url))
+                    ? (RunConfigurationMapping.isEditableDraft(data) ? .draftRun(run.url) : .nativeDraft(run.url))
                     : .startedRun(run.url, live: state.isLive)
                 editable = EditableSettings(target: target,
                                             settings: settings,
-                                            character: RunConfigurationMapping.character(in: run.url))
+                                            character: RunConfigurationMapping.character(in: data))
             } else if session?.isLoaded == true {
                 editable = EditableSettings(target: .unreadable(run.url), settings: StudioRunSettings())
             } else {
@@ -140,7 +140,8 @@ extension StudioModel {
         if case .project = current.target { current.requiresProjectFile = true }
         editable = current
         let target = current.target, settings = current.settings, character = current.character
-        let editor = projectEditor, previous = settingsSave
+        let editor = projectEditor, previous = settingsSave, draft = session
+        if case .draftRun = target { draft?.draftRevision = UUID() }
         // A quick edit in a different project must not cancel the first project's save.
         if settingsSaveTarget == target { previous?.cancel() }
         settingsSaveTarget = target
@@ -151,20 +152,17 @@ extension StudioModel {
             do {
                 switch target {
                 case .draftRun(let run):
-                    try await Task.detached {
-                        if let character {
-                            try RunConfigurationMapping.write(settings, to: run, replacingCharacterWith: character)
-                        } else {
-                            try RunConfigurationMapping.write(settings, to: run)
-                        }
-                    }.value
-                    if session?.url == run { await session?.reloadSettings() }
+                    guard let draft, draft.url == run, !(await helper.isRunning(run)) else {
+                        throw RunConfigurationMapping.draftChanged
+                    }
+                    try await draft.saveDraft(settings, character: character)
                 case .project(let project):
                     guard let editor, editor.project == project else { throw ProjectDocument.changed }
                     try await editor.save(settings, character: character)
                 case .nativeDraft, .startedRun, .unreadable: break
                 }
             } catch {
+                if case .draftRun = target { draft?.draftSaveIssue = error.localizedDescription }
                 if let editor, projectEditor === editor {
                     editable = nil
                     projectEditor = nil

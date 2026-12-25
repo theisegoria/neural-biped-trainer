@@ -111,6 +111,16 @@
         }
       }
     },
+    "The draft changed. Select it again before editing or starting training." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下書きが変更されました。編集やトレーニングを始める前に、下書きを選択し直してください。"
+          }
+        }
+      }
+    },
     "The project settings changed. Select the project again before editing or starting a run." : {
       "localizations" : {
         "ja" : {

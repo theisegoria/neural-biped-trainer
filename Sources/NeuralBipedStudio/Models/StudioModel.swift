@@ -235,6 +235,7 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
             return .disabled(String(localized: "The policy export is running."))
         }
         if command == .train || command == .resume {
+            if command == .train, let issue = session?.draftSaveIssue { return .disabled(issue) }
             if currentRun != nil, session?.isLoaded != true || session?.settings == nil {
                 return .disabled(String(localized: "Wait for readable run settings before starting training."))
             }
@@ -273,6 +274,9 @@ enum StageSource: String, CaseIterable, Identifiable, Sendable {
         self.session = session
         session.setVisible(stageVisible)
         Task {
+            // Reselecting a draft must observe the completion of its earlier edit.
+            if settingsSaveTarget == .draftRun(run.url) { await settingsSave?.value }
+            guard self.session === session else { return }
             await session.open()
             guard self.session === session else { return }
             await self.connectStage(to: session)

@@ -17,6 +17,11 @@ enum RunSessionEvent: Sendable, Equatable {
     private(set) var snapshot = RunSnapshot()
     /// The run's settings from `run.json`, or nil if it has none this build can read.
     private(set) var settings: StudioRunSettings?
+    /// Keep the settings and the corresponding bytes together. A later filesystem
+    /// notification must not silently authorize overwriting another editor's changes.
+    @ObservationIgnored private(set) var configurationData: Data?
+    @ObservationIgnored var draftRevision = UUID()
+    var draftSaveIssue: String?
     /// The first read has finished.
     private(set) var isLoaded = false
     /// A helper answers on this run's control socket. Set by the app model.
@@ -58,7 +63,13 @@ enum RunSessionEvent: Sendable, Equatable {
             }
         }
         let url = url
-        settings = await Task.detached { RunConfigurationMapping.read(from: url) }.value
+        let configuration = await Task.detached { () -> (Data, StudioRunSettings)? in
+            guard let data = try? Data(contentsOf: RunLayout.url(RunLayout.configuration, in: url)),
+                  let settings = RunConfigurationMapping.decode(data) else { return nil }
+            return (data, settings)
+        }.value
+        configurationData = configuration?.0
+        settings = configuration?.1
         await refresh()
     }
 
@@ -85,10 +96,22 @@ enum RunSessionEvent: Sendable, Equatable {
         scheduleStaleCheck()
     }
 
-    /// Re-reads `run.json` (after the Setup tab saved it).
-    func reloadSettings() async {
+    /// Saves are serialized by StudioModel. Advance the baseline only to bytes
+    /// written by this session, even if another writer immediately replaces them.
+    func saveDraft(_ settings: StudioRunSettings, character: String?) async throws {
+        guard displayState == .draft, let expected = configurationData else { throw RunConfigurationMapping.draftChanged }
         let url = url
-        settings = await Task.detached { RunConfigurationMapping.read(from: url) }.value
+        configurationData = try await Task.detached {
+            try RunConfigurationMapping.saveDraft(settings, character: character, in: url, expected: expected)
+        }.value
+        self.settings = settings
+        draftSaveIssue = nil
+    }
+
+    func prepareDraft(revision: UUID) throws {
+        guard displayState == .draft, revision == draftRevision, draftSaveIssue == nil,
+              let expected = configurationData else { throw RunConfigurationMapping.draftChanged }
+        configurationData = try RunConfigurationMapping.prepareDraft(in: url, expected: expected)
     }
 
     @ObservationIgnored private var visible = true
