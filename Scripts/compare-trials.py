@@ -51,7 +51,10 @@ def load_pair(folder, seeds=SEEDS):
     """{seed: {"summary": ..., "run": run-level figures, "best": row, "final": row}}; a missing seed maps to None."""
     pair = {}
     for seed in seeds:
-        summary = read_optional(folder / f"summary-{seed}.json")
+        path = folder / f"summary-{seed}.json"
+        # Bind the displayed comparison to the same bytes we actually judged.
+        data = path.read_bytes() if path.is_file() else None
+        summary = json.loads(data) if data is not None else None
         if summary is None:
             pair[seed] = None
             continue
@@ -79,6 +82,7 @@ def load_pair(folder, seeds=SEEDS):
             run["updates"], run["samples"] = status.get("updateIndex"), status.get("totalSteps")
             run["source"] = "summary and status.json"
         pair[seed] = {"arm": summary.get("arm"), "run": run, "_settings": settings,
+                      "summarySHA256": hashlib.sha256(data).hexdigest(),
                       **{label: checkpoint_row(summary, name) for name, label in CHECKPOINTS}}
     return pair
 

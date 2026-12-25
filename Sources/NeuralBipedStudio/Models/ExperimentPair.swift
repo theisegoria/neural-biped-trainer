@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import NeuralBipedKit
 
@@ -196,6 +197,8 @@ struct ExperimentSeed: Identifiable, Sendable, Equatable {
     var review: URL?
     /// `summary-N.json`, decoded.
     var summary: TrialSummary?
+    /// The bytes decoded above, including the reviewed checkpoint identities.
+    var summarySHA256: String?
 
     var state: State {
         if let summary { return summary.best != nil || summary.latest != nil ? .reviewed : .unreviewed }
@@ -219,6 +222,11 @@ struct ExperimentPair: Identifiable, Hashable, Sendable {
     var seeds: [ExperimentSeed]
     /// `comparison.json`, when compare-trials.py has written one here.
     var comparison: TrialComparison?
+    enum ComparisonIssue: Sendable, Equatable {
+        case changed, controlUnavailable
+    }
+    var comparisonIssue: ComparisonIssue?
+    var currentComparison: TrialComparison? { comparisonIssue == nil ? comparison : nil }
     /// Files that exist but could not be read, in plain words.
     var problems: [String] = []
     /// When any of the pair's own files last changed.
@@ -235,9 +243,14 @@ struct ExperimentPair: Identifiable, Hashable, Sendable {
     /// Every expected seed has a summary.
     var isFinished: Bool { Self.expectedSeeds.allSatisfy { seed($0)?.summary != nil } }
 
-    /// The table against the control: from `comparison.json` when there is one (it names its control), otherwise this
-    /// pair's own summaries with the control rows marked missing.
-    var table: TrialTable { comparison.map(TrialTable.init(comparison:)) ?? TrialTable(control: nil, arm: self) }
+    /// Show current summaries when the comparison no longer applies. An offline
+    /// control leaves its saved rows available for inspection without a verdict.
+    var table: TrialTable {
+        guard let comparison, comparisonIssue != .changed else { return TrialTable(control: nil, arm: self) }
+        var table = TrialTable(comparison: comparison)
+        if comparisonIssue == .controlUnavailable { table.decision = nil }
+        return table
+    }
 
     func hash(into hasher: inout Hasher) { hasher.combine(url) }
 
@@ -289,8 +302,12 @@ struct ExperimentPair: Identifiable, Hashable, Sendable {
             } else if let m = name.wholeMatch(of: summaryFile), let index = Int(m.1) {
                 isPair = true
                 do {
-                    let summary = try decode(TrialSummary.self, from: child)
-                    update(index) { $0.summary = summary }
+                    let bytes = try Data(contentsOf: child)
+                    let summary = try decode(TrialSummary.self, from: bytes)
+                    update(index) {
+                        $0.summary = summary
+                        $0.summarySHA256 = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+                    }
                 } catch {
                     update(index) { _ in }
                     problems.append(String(localized: "\(name) could not be read: \(error.localizedDescription)"))
@@ -306,9 +323,11 @@ struct ExperimentPair: Identifiable, Hashable, Sendable {
         }
         guard isPair else { return nil }
         let folderDate = (try? fm.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
-        return ExperimentPair(url: LibraryScanner.canonical(url), name: url.lastPathComponent, project: project,
-                              seeds: seeds.values.sorted { $0.index < $1.index }, comparison: comparison, problems: problems,
-                              modified: modified ?? folderDate ?? Date(timeIntervalSince1970: 0))
+        var pair = ExperimentPair(url: LibraryScanner.canonical(url), name: url.lastPathComponent, project: project,
+                                  seeds: seeds.values.sorted { $0.index < $1.index }, comparison: comparison, problems: problems,
+                                  modified: modified ?? folderDate ?? Date(timeIntervalSince1970: 0))
+        if let comparison, !comparison.matches(pair, side: .arm) { pair.comparisonIssue = .changed }
+        return pair
     }
 
     /// Decodes a file the scripts wrote. Python writes non-finite floats as the bare words NaN and Infinity, which

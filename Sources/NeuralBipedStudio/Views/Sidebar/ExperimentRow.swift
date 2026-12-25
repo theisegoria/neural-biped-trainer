@@ -21,14 +21,14 @@ struct ExperimentRow: View {
         .accessibilityValue(Text(verbatim: detail))
     }
 
-    private var verdict: TrialDecision.Verdict? { pair.comparison?.decision?.verdict }
+    private var verdict: TrialDecision.Verdict? { pair.currentComparison?.decision?.verdict }
 
     private var symbol: String {
         switch verdict {
         case .beatsControl: "checkmark.seal.fill"
         case .noResult: "equal.circle"
         case .other: "questionmark.circle"
-        case nil: pair.isFinished ? "flask.fill" : "flask"
+        case nil: pair.comparisonIssue != nil ? "exclamationmark.triangle" : (pair.isFinished ? "flask.fill" : "flask")
         }
     }
 
@@ -39,7 +39,11 @@ struct ExperimentRow: View {
     private var detail: String {
         var parts: [String] = []
         if let arm = pair.arm { parts.append(Formatting.plainWords(arm)) }
-        if let verdict {
+        if pair.comparisonIssue == .changed {
+            parts.append(String(localized: "Comparison out of date"))
+        } else if pair.comparisonIssue == .controlUnavailable {
+            parts.append(String(localized: "Control unavailable"))
+        } else if let verdict {
             parts.append(verdict.title)
         } else {
             let summarised = ExperimentPair.expectedSeeds.filter { pair.seed($0)?.summary != nil }.count

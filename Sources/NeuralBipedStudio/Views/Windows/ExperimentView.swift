@@ -6,14 +6,21 @@ struct ExperimentView: View {
     let pair: ExperimentPair
 
     var body: some View {
-        // Read from comparison.json when there is one, so the figures and the verdict come from the same file.
         let table = pair.table
-        let solo = pair.comparison == nil
+        let solo = pair.comparison == nil || pair.comparisonIssue == .changed
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.large) {
                 header
                 if let decision = table.decision { VerdictCard(decision: decision, rule: table.rule) }
-                if solo {
+                if pair.comparisonIssue == .changed {
+                    Label("The saved comparison no longer matches these results. Showing current summaries. Run Scripts/compare-trials.py again to update the verdict.",
+                          systemImage: "exclamationmark.triangle")
+                        .font(.callout).fixedSize(horizontal: false, vertical: true)
+                } else if pair.comparisonIssue == .controlUnavailable {
+                    Label("Showing saved rows. Open a library containing both experiments to verify the control and see the verdict.",
+                          systemImage: "exclamationmark.triangle")
+                        .font(.callout).fixedSize(horizontal: false, vertical: true)
+                } else if solo {
                     Text(verbatim: comparisonHint)
                         .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
@@ -59,7 +66,7 @@ struct ExperimentView: View {
         if let project = pair.project { parts.append(String(localized: "in \(project)")) }
         let summarised = ExperimentPair.expectedSeeds.filter { pair.seed($0)?.summary != nil }.count
         parts.append(String(localized: "\(summarised) of \(ExperimentPair.expectedSeeds.count) seeds summarised"))
-        if let control = pair.comparison?.controlURL {
+        if let control = pair.currentComparison?.controlURL {
             parts.append(String(localized: "compared with \(control.lastPathComponent)"))
         }
         return parts.joined(separator: " · ")
@@ -85,7 +92,7 @@ private struct VerdictCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if !rule.isEmpty {
-                    Text("Rule, in order: \(rule.joined(separator: ", ")). An arm wins only if it is better on both seeds on the first of these that differs.")
+                    Text("An arm wins only if it is better on every paired seed on the first metric that differs. The metrics in order are \(rule.joined(separator: ", ")).")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }

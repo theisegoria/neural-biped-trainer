@@ -51,6 +51,17 @@ enum LibraryScanner {
             let project = child.lastPathComponent
             found += subfolders(of: child).filter { !isRunFolder($0) }.compactMap { ExperimentPair.read(from: $0, project: project) }
         }
+        // Check the control against this same scan, including controls in other
+        // project folders. Do not follow an external path from comparison.json.
+        let pairs = Dictionary(found.map { ($0.url.standardizedFileURL.path, $0) }, uniquingKeysWith: { first, _ in first })
+        for index in found.indices {
+            guard let comparison = found[index].currentComparison else { continue }
+            guard let path = comparison.controlURL?.standardizedFileURL.path, let control = pairs[path] else {
+                found[index].comparisonIssue = .controlUnavailable
+                continue
+            }
+            if !comparison.matches(control, side: .control) { found[index].comparisonIssue = .changed }
+        }
         return found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 

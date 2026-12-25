@@ -79,6 +79,15 @@ class CompareTests(unittest.TestCase):
                    [checkpoint(passed=5, flat=True), checkpoint(passed=5, flat=True)])
         self.assertEqual(self.compare()[0]["metric"], "flat pass")
 
+    def test_report_identifies_the_exact_summary_bytes_for_each_seed_and_side(self):
+        self.pairs([checkpoint()] * 3, [checkpoint(flat=True)] * 3)
+        self.compare("--confirmation-seed", "2")
+        report = json.loads((self.arm / "comparison.json").read_bytes())
+        for seed in (0, 1, 2):
+            for side, root in (("control", self.control), ("arm", self.arm)):
+                digest = hashlib.sha256((root / f"summary-{seed}.json").read_bytes()).hexdigest()
+                self.assertEqual(report["seeds"][str(seed)][side].get("summarySHA256"), digest)
+
     def test_one_seed_win_is_no_result_with_an_observation(self):
         self.pairs([checkpoint(passed=3), checkpoint(passed=4, survival=5.0)],
                    [checkpoint(passed=5), checkpoint(passed=4, survival=9.0)])

@@ -134,6 +134,14 @@ and requires an additional `--reference Switchback.nbref`. Avoid carrying a modi
 into the other experiments. Results in `summary-0.json` and `summary-1.json` include both checkpoints,
 wall time and samples per second. Each evaluation uses eight episodes per scenario.
 
+The experiment view checks each compared seed against the summaries in the current library. New
+`comparison.json` files identify the exact bytes of each `summary-N.json` with `summarySHA256`.
+Older reports use the saved run and checkpoint figures. If a summary changes or goes missing,
+Studio shows the current arm rows and hides the old verdict. Run `Scripts/compare-trials.py` again
+to update the report. When the control is outside the library, Studio labels the saved rows and
+withholds the verdict until both experiments are available. The library checks summaries only.
+The comparison script verifies the actual checkpoint files and effective settings.
+
 The flat-ground check requires standing, slow and fast forward tracking, complete strides and both
 turn directions at the original thresholds. The full locomotion suite remains the export gate.
 Retain negative results and never infer reproducibility from a single run.

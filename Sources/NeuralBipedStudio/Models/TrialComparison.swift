@@ -134,6 +134,7 @@ struct TrialComparison: Decodable, Sendable, Equatable {
     /// One pair's entry for one seed; nil in `Seed` when that pair has no summary for the seed.
     struct Entry: Decodable, Sendable, Equatable {
         var arm: String?
+        var summarySHA256: String?
         var run: TrialRunFigures?
         var best: TrialCheckpointFigures?
         /// The latest checkpoint, which the rule judges.
@@ -142,6 +143,7 @@ struct TrialComparison: Decodable, Sendable, Equatable {
         init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: LenientKey.self)
             arm = c.lenient("arm")
+            summarySHA256 = c.contains(LenientKey("summarySHA256")) ? c.lenient("summarySHA256") ?? "" : nil
             run = c.lenient("run")
             best = c.lenient("best")
             final = c.lenient("final")
@@ -181,6 +183,37 @@ struct TrialComparison: Decodable, Sendable, Equatable {
 
     var controlURL: URL? { control.map { URL(fileURLWithPath: $0, isDirectory: true) } }
     var armURL: URL? { arm.map { URL(fileURLWithPath: $0, isDirectory: true) } }
+
+    /// Compare the report only with summaries already read by the library.
+    /// A path in a downloaded report must not initiate a read elsewhere.
+    func matches(_ pair: ExperimentPair, side: TrialTable.Side) -> Bool {
+        let folder = side == .arm ? armURL : controlURL
+        guard folder?.standardizedFileURL.path == pair.url.standardizedFileURL.path,
+              ExperimentPair.expectedSeeds.allSatisfy({ seeds[$0] != nil }) else { return false }
+        for (index, saved) in seeds {
+            let entry = side == .arm ? saved.arm : saved.control
+            let current = pair.seed(index)
+            guard let entry, let summary = current?.summary else {
+                if entry != nil || current?.summary != nil { return false }
+                continue
+            }
+            guard summary.seed == nil || summary.seed == index, summary.arm == entry.arm else { return false }
+            if let digest = entry.summarySHA256 {
+                guard digest == current?.summarySHA256 else { return false }
+            } else {
+                // Legacy comparisons recorded the figures but no file digest.
+                guard entry.best == summary.best.map(TrialCheckpointFigures.init),
+                      entry.final == summary.latest.map(TrialCheckpointFigures.init),
+                      entry.run?.trainExitStatus == summary.trainExitStatus,
+                      entry.run?.reviewError == summary.reviewError,
+                      entry.run?.unappliedSettings == summary.unappliedSettings,
+                      entry.run?.seconds == summary.seconds, entry.run?.samplesPerSecond == summary.samplesPerSecond,
+                      summary.updates == nil || entry.run?.updates == summary.updates,
+                      summary.samples == nil || entry.run?.samples == summary.samples else { return false }
+            }
+        }
+        return true
+    }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: LenientKey.self)
@@ -329,8 +362,8 @@ struct TrialTable: Sendable, Equatable {
             for side in Side.allCases { runRows.append(RunRow(side: side, seed: seed, run: summary(seed, side).map(TrialRunFigures.init))) }
         }
         armName = arm.arm
-        if let comparison = arm.comparison,
-           control == nil || comparison.controlURL.map(LibraryScanner.canonical) == control.map({ LibraryScanner.canonical($0.url) }) {
+        if let comparison = arm.currentComparison,
+           control.map({ comparison.matches($0, side: .control) }) ?? true {
             decision = comparison.decision
             rule = comparison.rule
         }

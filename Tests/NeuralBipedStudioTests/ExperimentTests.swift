@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import NeuralBipedKit
 import Testing
@@ -189,6 +190,70 @@ struct ExperimentTests {
         #expect(fromPairs.decision == table.decision)
         // Against another control the comparison's verdict does not apply.
         #expect(TrialTable(control: arm, arm: arm).decision == nil)
+    }
+
+    @Test("A saved win expires when an arm or control result changes or goes missing")
+    func changedResultsSuppressPriorVerdicts() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let control = folder.url.appendingPathComponent("control", isDirectory: true)
+        let arm = folder.url.appendingPathComponent("recovery", isDirectory: true)
+        try TrialFixtures.writePair(at: control, summaries: controlSummaries())
+        try TrialFixtures.writePair(at: arm, summaries: recoverySummaries())
+        let report = Data(comparison(control: control, arm: arm).utf8)
+        try report.write(to: arm.appendingPathComponent("comparison.json"))
+        func displayed() throws -> TrialTable {
+            try #require(LibraryScanner.experiments(in: folder.url).first { $0.name == "recovery" }).table
+        }
+        #expect(try displayed().decision?.verdict == .beatsControl)
+        let summary = arm.appendingPathComponent("summary-0.json")
+        let saved = try Data(contentsOf: summary)
+        let changed = TrialFixtures.recoverySummary.replacingOccurrences(of: #""passed": 16"#, with: #""passed": 0"#)
+            .replacingOccurrences(of: #""flatPass": true"#, with: #""flatPass": false"#)
+        try Data(changed.utf8).write(to: summary)
+        let updated = try displayed()
+        #expect(updated.decision == nil)
+        #expect(updated.rows(.final).first { $0.side == .arm && $0.seed == 0 }?.figures?.passed == 0)
+        try FileManager.default.removeItem(at: summary)
+        #expect(try displayed().decision == nil)
+        try saved.write(to: summary)
+        #expect(try displayed().decision?.verdict == .beatsControl)
+        try FileManager.default.removeItem(at: control.appendingPathComponent("summary-1.json"))
+        #expect(try displayed().decision == nil)
+        let direct = TrialTable(control: ExperimentPair.read(from: control), arm: try #require(ExperimentPair.read(from: arm)))
+        #expect(direct.decision == nil)
+        try FileManager.default.removeItem(at: control)
+        let offline = try displayed()
+        #expect(offline.decision == nil)
+        #expect(offline.rows(.final).first { $0.side == .control && $0.seed == 0 }?.figures?.passed == 1)
+        #expect(try Data(contentsOf: arm.appendingPathComponent("comparison.json")) == report)
+    }
+
+    @Test("Summary hashes distinguish a different checkpoint with identical measurements")
+    func replacedCheckpointSuppressesPriorVerdict() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let control = folder.url.appendingPathComponent("control", isDirectory: true)
+        let arm = folder.url.appendingPathComponent("recovery", isDirectory: true)
+        try TrialFixtures.writePair(at: control, summaries: controlSummaries())
+        try TrialFixtures.writePair(at: arm, summaries: recoverySummaries())
+        let raw = Data(comparison(control: control, arm: arm).utf8)
+        var report = try #require(JSONSerialization.jsonObject(with: raw) as? [String: Any])
+        var seeds = try #require(report["seeds"] as? [String: [String: [String: Any]]])
+        for seed in ["0", "1"] {
+            for (side, root) in [("arm", arm), ("control", control)] {
+                let bytes = try Data(contentsOf: root.appendingPathComponent("summary-\(seed).json"))
+                seeds[seed]?[side]?["summarySHA256"] = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+            }
+        }
+        report["seeds"] = seeds
+        try JSONSerialization.data(withJSONObject: report).write(to: arm.appendingPathComponent("comparison.json"))
+        #expect(ExperimentPair.read(from: arm)?.table.decision?.verdict == .beatsControl)
+        let summary = arm.appendingPathComponent("summary-1.json")
+        let replacement = try String(contentsOf: summary, encoding: .utf8)
+            .replacingOccurrences(of: #""checkpoint": "e731"#, with: #""checkpoint": "a731"#)
+        try Data(replacement.utf8).write(to: summary)
+        #expect(ExperimentPair.read(from: arm)?.table.decision == nil)
     }
 
     @Test("A comparison with a seed missing in one pair marks those rows missing")
