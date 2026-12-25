@@ -56,6 +56,32 @@ public struct GaitEventDetector: Codable, Sendable, Equatable {
         }
     }
 
+    /// A simultaneous landing has no leading foot. Keep its individual
+    /// strikes for stride and support statistics, but neither adjacent
+    /// interval has an unambiguous step side. Never bridge across it.
+    static func alternatingSteps(_ strikes: [(foot: Int, frame: Int)],
+                                 elapsed: (Int, Int) -> Double) -> [GaitEvents.Step] {
+        let ordered = strikes.sorted { $0.frame < $1.frame }
+        var steps: [GaitEvents.Step] = []
+        var previous: (foot: Int, frame: Int)?
+        for (i, current) in ordered.enumerated() {
+            if (i > 0 && ordered[i-1].frame == current.frame) ||
+               (i+1 < ordered.count && ordered[i+1].frame == current.frame) {
+                previous = nil
+                continue
+            }
+            if let previous, previous.foot != current.foot {
+                let seconds = elapsed(previous.frame, current.frame)
+                if seconds.isFinite && seconds > 0 {
+                    steps.append(.init(foot: current.foot, otherFoot: previous.foot,
+                                       frame: current.frame, seconds: seconds))
+                }
+            }
+            previous = current
+        }
+        return steps
+    }
+
     /// Events of `trace` from frame `startFrame` on (earlier frames still decide the contact state).
     public func detect(_ trace: GaitTrace, scales: GaitScales, startFrame: Int = 0) -> GaitEvents {
         let frames = trace.frames
@@ -97,11 +123,7 @@ public struct GaitEventDetector: Codable, Sendable, Equatable {
         for foot in 0..<footCount {
             for frame in events.heelStrikes[foot] { strikes.append((foot: foot, frame: frame)) }
         }
-        strikes.sort { a, b in a.frame != b.frame ? a.frame < b.frame : a.foot < b.foot }
-        for (previous, current) in zip(strikes, strikes.dropFirst()) where previous.foot != current.foot {
-            events.steps.append(.init(foot: current.foot, otherFoot: previous.foot, frame: current.frame,
-                                      seconds: time(current.frame) - time(previous.frame)))
-        }
+        events.steps = Self.alternatingSteps(strikes) { time($1) - time($0) }
         // Support fractions over the analysed frames (flight) and between the first and last heel strike (double support).
         let dt = trace.timestep
         if start < frames.count, footCount >= 2 {
@@ -110,7 +132,8 @@ public struct GaitEventDetector: Codable, Sendable, Equatable {
                 events.analysedSeconds += dt
                 if down == 0 { events.flightSeconds += dt }
             }
-            if let first = strikes.first?.frame, let last = strikes.last?.frame, last > first {
+            if let first = events.heelStrikes.compactMap(\.first).min(),
+               let last = events.heelStrikes.compactMap(\.last).max(), last > first {
                 for i in first..<last {
                     let down = events.contact.reduce(0) { $0 + ($1[i] ? 1 : 0) }
                     events.windowSeconds += dt
@@ -133,7 +156,7 @@ public struct GaitEvents: Sendable, Equatable {
         public var duration: Double { end - start }
     }
 
-    /// A heel strike of `foot` that follows one of `otherFoot`, `seconds` later.
+    /// Consecutive single-foot landings on opposite sides, separated by positive time.
     public struct Step: Sendable, Equatable {
         public var foot: Int
         public var otherFoot: Int

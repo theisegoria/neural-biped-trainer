@@ -41,6 +41,8 @@ cli="build/xcode/Build/Products/Release/Neural Biped Studio.app/Contents/MacOS/n
 
 The replay preserves the take. The separate draft requires a complete stride and embeds the mapping for that character. A recording with no complete stride can still be replayed. The five registry keys are `humanoid`, `humanoid-minimal`, `humanoid-heavy`, `humanoid-realistic` and `humanoid-fingered`.
 
+Both `reference-metrics` and the evaluation gait analyser count a step between consecutive single-foot landings on opposite sides. When both feet land on the same sample, the order is unknown. The intervals into and out of that landing are excluded from step measurements. The strikes still count toward each foot's stride, stance and support measures. A take with only simultaneous landings has no measured step asymmetry. Recompute affected comparisons before using older reports for qualification.
+
 For a sensor-enabled run, choose evaluation and layout seeds withheld from training. Repeat for the other precision. Use each engine with the same suite, seeds and episode number. For a legacy flat checkpoint omit the layout seed. The commands below show an example for one episode of one suite.
 
 ```sh

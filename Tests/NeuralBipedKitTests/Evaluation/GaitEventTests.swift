@@ -37,6 +37,46 @@ import Testing
         #expect(cleaned.steps == clean.steps)
     }
 
+    @Test func simultaneousLandingsKeepSupportAndStridesWithoutInventingSteps() {
+        var gait = SyntheticGait()
+        gait.rightOffset = 0
+        let events = gait.events()
+        #expect(events.heelStrikes[0] == events.heelStrikes[1])
+        #expect(events.strideCount == 16)
+        #expect(events.steps.isEmpty)
+        #expect(abs(events.doubleSupportSeconds / events.windowSeconds - gait.dutyFactor) < 1e-9)
+        let metrics = gait.analyze()
+        #expect(metrics[.stepTimeAsymmetry] == nil)
+        #expect(metrics[.stepLengthAsymmetry] == nil && metrics[.stepWidth] == nil)
+    }
+
+    @Test func mixedLandingsAreMirrorInvariantInSimulationAndReferenceMetrics() throws {
+        // Four alternating strikes, a two-foot landing, then three alternating
+        // strikes. Both walking stretches have the same ten-frame steps.
+        let starts = [[5, 25, 70, 120, 140], [15, 35, 70, 130]]
+        var gait = SyntheticGait()
+        gait.strides = 3
+        for mirror in [false, true] {
+            var trace = gait.trace()
+            var take = [ComparableGait.Frame]()
+            for i in trace.frames.indices {
+                let contacts = (0..<2).map { foot in
+                    starts[mirror ? 1-foot : foot].contains { i >= $0 && i < $0 + 4 }
+                }
+                for foot in 0..<2 { trace.frames[i].feet[foot].normalForce = contacts[foot] ? gait.scales.weight : 0 }
+                take.append(.init(pelvis: .zero, ankles: [.zero, .zero], contacts: contacts, hipFlexion: nil))
+            }
+            let events = GaitEventDetector().detect(trace, scales: gait.scales)
+            #expect(events.steps.map(\.frame) == [15, 25, 35, 130, 140])
+            #expect(events.steps.allSatisfy { abs($0.seconds - 10 * trace.timestep) < 1e-9 })
+            #expect(events.strideCount == 7)
+            var report = ComparableGait(length: gait.legLength)
+            report.append(take, dt: trace.timestep)
+            let value = try #require(report.metrics["gait.measured.stepAsymmetry"])
+            #expect(abs(value) < 1e-9)
+        }
+    }
+
     @Test func runningHasFlightAndAShortStance() {
         var gait = SyntheticGait()
         gait.dutyFactor = 0.35

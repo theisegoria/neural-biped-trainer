@@ -34,8 +34,7 @@ struct ComparableGait {
             travel += horizontal(frames[j].pelvis - frames[i].pelvis)
             seconds += Double(j-i)*dt
         }
-        var lastStep: (Int, Int)?
-        var steps = [(Int, Int)]()
+        var strikes = [(foot: Int, frame: Int)]()
         for foot in 0..<2 {
             var contact = frames.map { $0.contacts[foot] }
             let minimum = max(2, Int((0.15*sqrt(length/gravity)/dt).rounded()))
@@ -44,7 +43,7 @@ struct ComparableGait {
             var strike: Int?, off: Int?
             for i in 1..<frames.count where contact[i] != contact[i-1] {
                 if contact[i] {
-                    steps.append((i,foot))
+                    strikes.append((foot,i))
                     if let strike {
                         counts[foot] += 1
                         durations.append(Double(i-strike)*dt)
@@ -79,12 +78,8 @@ struct ComparableGait {
                 }
             }
         }
-        for (frame, side) in steps.sorted(by: { $0.0 < $1.0 }) {
-            if let (previous, other) = lastStep, previous < frame, other != side {
-                times[side].append(Double(frame-previous)*dt)
-            }
-            lastStep = (frame,side)
-        }
+        let steps = GaitEventDetector.alternatingSteps(strikes) { Double($1 - $0) * dt }
+        for step in steps { times[step.foot].append(step.seconds) }
     }
 
     var metrics: [String: Double] {
