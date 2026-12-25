@@ -119,6 +119,17 @@ extension MotionReferenceTests {
         #expect(try Data(contentsOf: source) == bytes)
     }
 
+    @Test func reviewExplainsAnUnusableReference() throws {
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".nbref")
+        try reference([.plantedRight]).write(to: source, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: source) }
+        let review = try ReferencePlayback.Summary(source: source)
+        #expect(review.stride == nil && review.strideFrames == nil)
+        #expect(review.strideIssue?.contains("left–right–left") == true)
+        let error: any Error = BipedError("Cannot open the reference.", recovery: "Select a new file.")
+        #expect(error.localizedDescription == "Cannot open the reference. Select a new file.")
+    }
+
     @Test func referenceRequiresAnInterveningRightLanding() throws {
         let held = try MotionReference.read(reference([.plantedRight]))
         #expect(throws: BipedError.self) { try ReferenceStride(motion: held) }

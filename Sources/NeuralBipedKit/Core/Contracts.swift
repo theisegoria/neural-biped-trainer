@@ -143,7 +143,7 @@ public protocol VectorEnvironment: AnyObject {
 // MARK: - Errors
 
 /// Errors carry what went wrong and, where there is one, what to do about it. They are shown to the user as written.
-public struct BipedError: Error, CustomStringConvertible, Sendable, Equatable {
+public struct BipedError: LocalizedError, CustomStringConvertible, Sendable, Equatable {
     public var message: String
     public var recovery: String?
 
@@ -152,6 +152,8 @@ public struct BipedError: Error, CustomStringConvertible, Sendable, Equatable {
         self.recovery = recovery
     }
 
+    // The app and command-line helpers surface Foundation's localizedDescription.
+    public var errorDescription: String? { description }
     public var description: String { recovery.map { "\(message) \($0)" } ?? message }
 }
 
