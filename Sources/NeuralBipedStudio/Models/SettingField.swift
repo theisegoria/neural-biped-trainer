@@ -36,7 +36,8 @@ struct SettingField: Identifiable, Sendable {
 
     func format(_ value: Double) -> String {
         if isPercent { return value.formatted(.percent.precision(.fractionLength(0...1))) }
-        if isInteger { return Int(value.rounded()).formatted() }
+        // Double(Int.max) rounds outside Int's range in a native draft.
+        if isInteger, let number = Int(exactly: value.rounded()) { return number.formatted() }
         return Formatting.number(value)
     }
 

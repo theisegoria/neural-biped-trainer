@@ -125,7 +125,9 @@ struct SetupForm: View {
             } header: {
                 Text(SettingField.Section.budget.title)
             } footer: {
-                Text("\(s.samplesPerUpdate.formatted()) samples per update · about \(Formatting.count(max(s.budget.totalSteps / max(s.samplesPerUpdate, 1), 0))) updates")
+                if let samples = s.samplesPerUpdate {
+                    Text("\(samples.formatted()) samples per update · about \(Formatting.count(max(s.budget.totalSteps / samples, 0))) updates")
+                }
             }
             if canEdit {
                 Section {

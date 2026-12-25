@@ -131,8 +131,12 @@ struct StudioRunSettings: Codable, Sendable, Equatable {
     var gaitClock: BipedEnvironmentConfiguration.GaitClock?
     var seed: UInt64 = 1
 
-    /// The samples gathered per update.
-    var samplesPerUpdate: Int { budget.environmentCount * budget.horizon }
+    /// A native draft can contain invalid counts outside the editor's ranges.
+    var samplesPerUpdate: Int? {
+        guard budget.environmentCount > 0, budget.horizon > 0 else { return nil }
+        let (count, overflow) = budget.environmentCount.multipliedReportingOverflow(by: budget.horizon)
+        return overflow ? nil : count
+    }
 }
 
 /// A problem with a settings value, shown inline under the control it concerns.
@@ -163,13 +167,17 @@ extension StudioRunSettings {
             issues.append(SettingsIssue(field: "randomization.frictionHigh", severity: .error,
                                         message: String(localized: "The highest friction must be at least the lowest.")))
         }
-        if budget.environmentCount * budget.horizon % max(optimizer.minibatches, 1) != 0 {
-            issues.append(SettingsIssue(field: "optimizer.minibatches", severity: .error, message: String(
-                localized: "Minibatches must divide the \(samplesPerUpdate.formatted()) samples per update evenly.")))
-        }
-        if budget.totalSteps < samplesPerUpdate {
-            issues.append(SettingsIssue(field: "budget.totalSteps", severity: .error,
-                                        message: String(localized: "The budget is smaller than one update.")))
+        // Invalid factors already have field errors. Don't derive a budget or
+        // minibatch diagnosis from an unrepresentable product.
+        if let samplesPerUpdate {
+            if samplesPerUpdate % max(optimizer.minibatches, 1) != 0 {
+                issues.append(SettingsIssue(field: "optimizer.minibatches", severity: .error, message: String(
+                    localized: "Minibatches must divide the \(samplesPerUpdate.formatted()) samples per update evenly.")))
+            }
+            if budget.totalSteps < samplesPerUpdate {
+                issues.append(SettingsIssue(field: "budget.totalSteps", severity: .error,
+                                            message: String(localized: "The budget is smaller than one update.")))
+            }
         }
         if optimizer.adaptiveLearningRate == false && optimizer.learningRate > 1e-3 {
             issues.append(SettingsIssue(field: "optimizer.learningRate", severity: .warning,

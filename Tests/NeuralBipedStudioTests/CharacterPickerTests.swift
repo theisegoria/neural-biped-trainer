@@ -83,7 +83,7 @@ struct CharacterPickerTests {
         settings.budget.environmentCount = 1024
         let configuration = try RunConfigurationMapping.configuration(settings, character: character, threadCount: 8)
         let task = try BipedTrainingTask(configuration: configuration, relativeTo: nil)
-        let sizes = TrainingRun.sizes(configuration, task: task, mirror: task.mirror != nil)
+        let sizes = try TrainingRun.sizes(configuration, task: task, mirror: task.mirror != nil)
         let network = configuration.ppo.network
         let studioBytesPerSample = LocalPreflight.bytesPerSample
         let kitRolloutBytesPerSample = Double(4 * (network.observationCount + 2 * network.actionCount + 10) * (task.mirror != nil ? 2 : 1))

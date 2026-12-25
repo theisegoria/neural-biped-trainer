@@ -68,6 +68,28 @@ import Testing
         }
     }
 
+    @Test func oversizedRolloutsFailNativeValidationAndPreflightWithoutAllocating() {
+        for (count, steps) in [(Int.max, 32), (8, Int.max)] {
+            var c = TrainingFixtures.cueConfiguration(updates: 4)
+            c.environmentCount = count
+            c.ppo.stepsPerRollout = steps
+            let issues = c.issues(evaluatorAvailable: false)
+            #expect(issues.contains { $0.field == "ppo.stepsPerRollout" && $0.severity == .error })
+            #expect(!issues.contains { $0.field == "budget.maximumSamples" || $0.field == "ppo.minibatchCount" })
+            #expect(throws: BipedError.self) { try c.validate(evaluatorAvailable: false) }
+            let report = TrainingRun.preflight(c, task: CueTask(), options: PreflightOptions(runUpdate: false))
+            #expect(report.outcome == .fail && report.sizes == nil)
+            #expect(!report.checks.contains { $0.name == "environments" && $0.outcome == .pass })
+        }
+        // The sample count itself fits, but its storage in bytes does not.
+        var c = TrainingFixtures.cueConfiguration(updates: 4)
+        c.environmentCount = 8
+        c.ppo.stepsPerRollout = Int.max / 16
+        let report = TrainingRun.preflight(c, task: CueTask(), options: PreflightOptions(runUpdate: false))
+        #expect(report.sizes == nil)
+        #expect(report.checks.contains { $0.name == "memory" && $0.outcome == .fail })
+    }
+
     @Test func preflightWithoutTheGPUReportsConfigurationAndSizes() {
         var c = TrainingFixtures.cueConfiguration(updates: 4)
         c.ppo.minibatchCount = 7
@@ -99,7 +121,7 @@ import Testing
         let task = try BipedTrainingTask(configuration: configuration, relativeTo: nil)
         #expect(task.bytesPerEnvironment > 50_000)
         #expect(task.bytesPerEnvironment < 2_000_000)
-        let sizes = TrainingRun.sizes(configuration, task: task, mirror: task.mirror != nil)
+        let sizes = try TrainingRun.sizes(configuration, task: task, mirror: task.mirror != nil)
         #expect(sizes.samplesPerUpdate == 24_576)
         #expect(sizes.estimatedMemoryBytes < 3_000_000_000)
     }

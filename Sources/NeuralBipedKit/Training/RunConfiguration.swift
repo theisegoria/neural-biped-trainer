@@ -238,10 +238,13 @@ public struct RunConfiguration: Codable, Sendable, Equatable {
         }
         // PPO settings (a decoded configuration skips PPOConfiguration's own preconditions).
         let p = ppo
+        let (samples, overflow) = p.stepsPerRollout.multipliedReportingOverflow(by: environmentCount)
         if p.stepsPerRollout < 1 || p.epochs < 1 || p.minibatchCount < 1 {
             error("ppo", "stepsPerRollout, epochs and minibatchCount must all be at least 1.")
-        } else if environmentCount >= 1, (p.stepsPerRollout * environmentCount) % p.minibatchCount != 0 {
-            let samples = p.stepsPerRollout * environmentCount
+        } else if overflow {
+            error("ppo.stepsPerRollout", "the number of samples per rollout is too large.",
+                  fix: "Reduce stepsPerRollout or environmentCount.")
+        } else if environmentCount >= 1, samples % p.minibatchCount != 0 {
             let divisors = (1...min(64, samples)).filter { samples % $0 == 0 }
             let nearest = divisors.min(by: { abs($0 - p.minibatchCount) < abs($1 - p.minibatchCount) }) ?? 1
             error("ppo.minibatchCount", "a rollout of \(p.stepsPerRollout) steps × \(environmentCount) environments = \(samples) samples does not split into \(p.minibatchCount) equal minibatches.",
@@ -275,9 +278,8 @@ public struct RunConfiguration: Codable, Sendable, Equatable {
         }
         if let s = budget.maximumSamples, s <= 0 { error("budget.maximumSamples", "must be positive (got \(s)).") }
         if let m = budget.maximumMinutes, !(m > 0) { error("budget.maximumMinutes", "must be positive (got \(m)).") }
-        if let s = budget.maximumSamples, s > 0, environmentCount >= 1, p.stepsPerRollout >= 1,
-           s < p.stepsPerRollout * environmentCount {
-            error("budget.maximumSamples", "\(s) samples is less than one update (\(p.stepsPerRollout * environmentCount)).",
+        if let s = budget.maximumSamples, s > 0, environmentCount >= 1, p.stepsPerRollout >= 1, !overflow, s < samples {
+            error("budget.maximumSamples", "\(s) samples is less than one update (\(samples)).",
                   fix: "Raise the sample budget.")
         }
         if checkpoints.everyUpdates < 1 { error("checkpoints.everyUpdates", "must be at least 1.") }

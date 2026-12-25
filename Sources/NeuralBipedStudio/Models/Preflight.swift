@@ -77,7 +77,8 @@ struct LocalPreflight: PreflightChecking {
             message: free == 0 ? String(localized: "Free space could not be measured.")
                 : String(localized: "\(freeText) GB free for checkpoints and recordings.")))
 
-        let rolloutBytes = Double(settings.samplesPerUpdate) * Self.bytesPerSample
+        guard let samples = settings.samplesPerUpdate else { return checks }
+        let rolloutBytes = Double(samples) * Self.bytesPerSample
         let fraction = rolloutBytes / Double(max(physicalMemory, 1))
         let rolloutText = (rolloutBytes / 1e6).formatted(.number.precision(.fractionLength(0)))
         checks.append(PreflightCheck(

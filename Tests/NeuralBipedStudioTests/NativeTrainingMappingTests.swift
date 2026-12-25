@@ -93,6 +93,97 @@ struct NativeTrainingMappingTests {
         #expect(try RunConfiguration.read(from: file).threadCount == 3)
     }
 
+    @Test func nativeEditsOverrideAnOldMotionGuideInSetupAndDuplicates() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let source = try MotionExample.write(in: folder.url)
+        var settings = StudioRunSettings()
+        settings.referenceStride = try ReferenceStride(from: source)
+        settings.task.terrainRoughness = 0.137 // Inactive on flat ground, retained only in studioSettings.
+        let run = try RunFolders.createRun(in: folder.url, settings: settings, character: "humanoid-heavy")
+        let file = RunLayout.url(RunLayout.configuration, in: run)
+        #expect(RunConfigurationMapping.read(from: run) == settings)
+        #expect(RunConfigurationMapping.isEditableDraft(in: run))
+
+        // Edit only the native fields as a person editing run.json would.
+        let original = try Data(contentsOf: file)
+        var object = try #require(JSONSerialization.jsonObject(with: original) as? [String: Any])
+        var environment = try #require(object["environment"] as? [String: Any])
+        environment.removeValue(forKey: "referenceStride")
+        object["environment"] = environment
+        object["seed"] = 47
+        let edited = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+        try edited.write(to: file)
+
+        let native = try RunConfiguration.read(from: file)
+        let shown = try #require(RunConfigurationMapping.read(from: run))
+        #expect(shown == RunConfigurationMapping.settings(from: native))
+        #expect(shown.referenceStride == nil && shown.seed == 47)
+        #expect(!RunConfigurationMapping.isEditableDraft(in: run))
+        try RunConfigurationMapping.prepareDraft(in: run)
+        let copy = try RunFolders.createRun(in: folder.url, settings: shown, character: RunConfigurationMapping.character(in: run))
+        let duplicated = try RunConfiguration.read(from: RunLayout.url(RunLayout.configuration, in: copy))
+        #expect(duplicated.character == native.character)
+        #expect(duplicated.environment.referenceStride == nil && duplicated.seed == 47)
+        #expect(try Data(contentsOf: file) == edited)
+    }
+
+    @Test func invalidEditorMetadataCannotUnlockOrVetoANativeDraft() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let file = RunLayout.url(RunLayout.configuration, in: folder.url)
+        let original = try RunConfigurationMapping.encode(StudioRunSettings(), threadCount: 3)
+        var object = try #require(JSONSerialization.jsonObject(with: original) as? [String: Any])
+        var editor = try #require(object["studioSettings"] as? [String: Any])
+        var budget = try #require(editor["budget"] as? [String: Any])
+        let native = try FormatsJSON.decoder().decode(RunConfiguration.self, from: original)
+        for count in [0, Int.max] {
+            budget["environmentCount"] = count
+            editor["budget"] = budget
+            object["studioSettings"] = editor
+            let edited = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+            try edited.write(to: file)
+            #expect(RunConfigurationMapping.read(from: folder.url) == RunConfigurationMapping.settings(from: native))
+            #expect(!RunConfigurationMapping.isEditableDraft(in: folder.url))
+            try RunConfigurationMapping.prepareDraft(in: folder.url)
+            #expect(try Data(contentsOf: file) == edited)
+        }
+        // A missing or malformed editor cannot make a projection editable, either.
+        object["studioSettings"] = NSNull()
+        try JSONSerialization.data(withJSONObject: object).write(to: file)
+        #expect(!RunConfigurationMapping.isEditableDraft(in: folder.url))
+        object["threadCount"] = 0
+        try JSONSerialization.data(withJSONObject: object).write(to: file)
+        #expect(throws: BipedError.self) { try RunConfigurationMapping.prepareDraft(in: folder.url) }
+    }
+
+    @Test func overflowingNativeBudgetsRemainReadableAndCannotStart() async throws {
+        let folder = try TemporaryFolder()
+        defer { folder.cleanUp() }
+        let file = RunLayout.url(RunLayout.configuration, in: folder.url)
+        let original = try RunConfigurationMapping.encode(StudioRunSettings(), threadCount: 3)
+        var object = try #require(JSONSerialization.jsonObject(with: original) as? [String: Any])
+        var ppo = try #require(object["ppo"] as? [String: Any])
+        // Leave editor metadata valid and change only the native rollout.
+        for (count, steps) in [(Int.max, 32), (8, Int.max)] {
+            object["environmentCount"] = count
+            ppo["stepsPerRollout"] = steps
+            object["ppo"] = ppo
+            let data = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+            try data.write(to: file)
+            let shown = try #require(RunConfigurationMapping.read(from: folder.url))
+            #expect(shown.budget.environmentCount == count && shown.budget.horizon == steps)
+            #expect(shown.samplesPerUpdate == nil && shown.hasErrors)
+            #expect(!RunConfigurationMapping.differences([shown, StudioRunSettings()]).isEmpty)
+            let checks = await LocalPreflight(helper: { folder.url }).check(shown, library: folder.url)
+            #expect(checks.contains { $0.id == "settings" && $0.outcome == .fail })
+            #expect(!checks.contains { $0.id == "memory" })
+            #expect(!RunConfigurationMapping.isEditableDraft(in: folder.url))
+            #expect(throws: BipedError.self) { try RunConfigurationMapping.prepareDraft(in: folder.url) }
+            #expect(try Data(contentsOf: file) == data)
+        }
+    }
+
     @Test("Legacy drafts migrate, and native drafts retain all advanced fields")
     func drafts() throws {
         let folder = try TemporaryFolder()

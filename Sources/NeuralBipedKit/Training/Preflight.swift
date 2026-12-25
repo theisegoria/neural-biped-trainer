@@ -152,7 +152,13 @@ extension TrainingRun {
         }
 
         // Sizes and memory.
-        var sizes = Self.sizes(configuration, task: task, mirror: mirror != nil)
+        // Size reports are still useful for ordinary configuration errors,
+        // but a malformed draft may not have a representable byte count.
+        guard var sizes = try? Self.sizes(configuration, task: task, mirror: mirror != nil) else {
+            add(PreflightCheck("memory", .fail, "Cannot represent the training memory estimate.",
+                               fix: "Reduce the environment count, rollout length or network size."))
+            return report
+        }
         report.sizes = sizes
         if sizes.estimatedMemoryBytes > sizes.memoryBudgetBytes {
             let perEnvironment = max(1, sizes.estimatedMemoryBytes / max(1, configuration.environmentCount))
@@ -227,27 +233,40 @@ extension TrainingRun {
         return report
     }
 
-    static func sizes(_ c: RunConfiguration, task: any TrainingTask, mirror: Bool) -> DerivedSizes {
+    static func sizes(_ c: RunConfiguration, task: any TrainingTask, mirror: Bool) throws -> DerivedSizes {
         let n = c.ppo.network
-        func parameters(_ widths: [Int]) -> Int { zip(widths, widths.dropFirst()).reduce(0) { $0 + $1.0 * $1.1 + $1.1 } }
-        let actor = parameters([n.observationCount] + n.actorHidden + [n.actionCount]) + n.actionCount
-        let critic = parameters([n.observationCount] + n.criticHidden + [1])
-        let samples = max(1, c.ppo.stepsPerRollout) * max(1, c.environmentCount)
+        func checked(_ result: (partialValue: Int, overflow: Bool)) throws -> Int {
+            guard !result.overflow, result.partialValue >= 0 else { throw BipedError("Invalid training size.") }
+            return result.partialValue
+        }
+        func sum(_ terms: Int...) throws -> Int {
+            try terms.reduce(0) { try checked($0.addingReportingOverflow($1)) }
+        }
+        func product(_ factors: Int...) throws -> Int {
+            try factors.reduce(1) { try checked($0.multipliedReportingOverflow(by: $1)) }
+        }
+        func parameters(_ widths: [Int]) throws -> Int {
+            try zip(widths, widths.dropFirst()).reduce(0) { try sum($0, product($1.0, $1.1), $1.1) }
+        }
+        let actor = try sum(parameters([n.observationCount] + n.actorHidden + [n.actionCount]), n.actionCount)
+        let critic = try parameters([n.observationCount] + n.criticHidden + [1])
+        let samples = try product(max(1, c.ppo.stepsPerRollout), max(1, c.environmentCount))
         let factor = mirror ? 2 : 1
-        let rows = samples / max(1, c.ppo.minibatchCount) * factor
+        let rows = try product(samples / max(1, c.ppo.minibatchCount), factor)
         let O = n.observationCount, A = n.actionCount
-        let hidden = (n.actorHidden + n.criticHidden).reduce(0, +)
+        let hidden = try (n.actorHidden + n.criticHidden).reduce(0) { try sum($0, $1) }
         // Parameters, two Adam moments, gradients and a working copy; activations kept for the backward pass;
         // the rollout (and its mirrored copy); per-environment simulation memory.
-        let training = 5 * 4 * (actor + critic)
-        let activations = 3 * 4 * rows * (O + 2 * hidden + 6 * A + 8)
-        let rollout = 4 * samples * (O + 2 * A + 10) * factor
-        let inference = 4 * c.environmentCount * (O + 3 * A + 2 * ((n.actorHidden + n.criticHidden).max() ?? 0))
-        let environments = c.environmentCount * task.bytesPerEnvironment
+        let training = try product(5, 4, sum(actor, critic))
+        let activations = try product(3, 4, rows, sum(O, product(2, hidden), product(6, A), 8))
+        let rollout = try product(4, samples, sum(O, product(2, A), 10), factor)
+        let widest = (n.actorHidden + n.criticHidden).max() ?? 0
+        let inference = try product(4, c.environmentCount, sum(O, product(3, A), product(2, widest)))
+        let environments = try product(c.environmentCount, task.bytesPerEnvironment)
         return DerivedSizes(observationCount: O, actionCount: A, environmentCount: c.environmentCount,
                             threadCount: min(c.threadCount, c.environmentCount), actorParameters: actor,
                             criticParameters: critic, samplesPerUpdate: samples, minibatchRows: rows, mirrorSymmetry: mirror,
-                            estimatedMemoryBytes: training + activations + rollout + inference + environments,
+                            estimatedMemoryBytes: try sum(training, activations, rollout, inference, environments),
                             memoryBudgetBytes: c.resolvedMemoryBudget)
     }
 

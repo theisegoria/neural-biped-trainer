@@ -109,6 +109,21 @@ enum RunConfigurationMapping {
         return c
     }
 
+    private struct EditorMetadata: Decodable {
+        let studioSettings: StudioRunSettings
+    }
+
+    /// Keep editor-only values such as inactive terrain controls only when they still
+    /// describe the configuration the trainer will use. A native edit can leave an
+    /// otherwise valid, but outdated, copy of the settings beside it.
+    private static func matchingEditor(_ data: Data, native: RunConfiguration) -> StudioRunSettings? {
+        guard native.schema == schema, case let .builtIn(name, options) = native.character, options.isEmpty,
+              let editor = try? FormatsJSON.decoder().decode(EditorMetadata.self, from: data).studioSettings,
+              let rebuilt = try? configuration(editor, character: name, threadCount: native.threadCount),
+              rebuilt == native else { return nil }
+        return editor
+    }
+
     static func decode(_ data: Data) -> StudioRunSettings? {
         if let document = try? FormatsJSON.decoder().decode(Document.self, from: data), document.schema == legacySchema {
             var settings = document.settings
@@ -116,10 +131,7 @@ enum RunConfigurationMapping {
             return settings
         }
         guard let native = try? FormatsJSON.decoder().decode(RunConfiguration.self, from: data), native.schema == schema else { return nil }
-        if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let editor = object["studioSettings"],
-           let bytes = try? JSONSerialization.data(withJSONObject: editor),
-           let settings = try? FormatsJSON.decoder().decode(StudioRunSettings.self, from: bytes) { return settings }
-        return settings(from: native)
+        return matchingEditor(data, native: native) ?? settings(from: native)
     }
 
     /// Native runs remain unchanged when started or resumed; this projection is for display and duplication.
@@ -195,11 +207,7 @@ enum RunConfigurationMapping {
             guard !settings.hasErrors else { throw BipedError("Fix the settings marked in Setup first.") }
             try write(settings, to: run)
         }
-        let currentData = try Data(contentsOf: file)
-        if let object = try? JSONSerialization.jsonObject(with: currentData) as? [String: Any], object["studioSettings"] != nil,
-           let settings = decode(currentData), settings.hasErrors {
-            throw BipedError("Fix the settings marked in Setup first.")
-        }
+        // Native drafts start unchanged. Stale editor metadata cannot veto a valid run.
         let native = try RunConfiguration.read(from: file)
         try native.validate(evaluatorAvailable: native.evaluation.enabled != false)
     }
@@ -210,11 +218,9 @@ enum RunConfigurationMapping {
         if let legacy = try? FormatsJSON.decoder().decode(Document.self, from: data), legacy.schema == legacySchema {
             return legacy.character == "canonical-humanoid" || legacy.character == defaultCharacter
         }
-        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], object["studioSettings"] != nil,
-              let native = try? FormatsJSON.decoder().decode(RunConfiguration.self, from: data),
-              case let .builtIn(name, options) = native.character, options.isEmpty,
-              let settings = decode(data), let rebuilt = try? configuration(settings, character: name, threadCount: native.threadCount) else { return false }
-        return native == rebuilt
+        // A projection suitable for display alone never grants write access.
+        guard let native = try? FormatsJSON.decoder().decode(RunConfiguration.self, from: data) else { return false }
+        return matchingEditor(data, native: native) != nil
     }
 
     /// Writes `run.json` into `run`, atomically.
