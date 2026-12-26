@@ -209,6 +209,11 @@ The effect on learning is experimental.
 swift run -c release neural-biped evaluate --run runs/first --checkpoint best
 ```
 
+The gait report uses the horizontal path of the centre of mass after warmup for both
+`gait.froude` and `gait.costOfTransport`. A return leg adds to the distance travelled.
+Each episode starts a new path. Earlier reports used the distance between endpoints,
+so rerun evaluations before comparing results for turns or changes of direction.
+
 ```bash
 swift run -c release neural-biped export --run runs/first --checkpoint best --out Policies/first
 ```

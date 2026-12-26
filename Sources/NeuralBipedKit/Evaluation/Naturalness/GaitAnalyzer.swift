@@ -84,11 +84,14 @@ public struct GaitAnalyzer: Sendable {
         let events = options.detector.detect(trace, scales: scales, startFrame: start)
         let last = frames.count - 1
 
-        // Progress and work.
-        let a = frames[start].centerOfMass, b = frames[last].centerOfMass
-        pool.distance += ((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)).squareRoot()
+        // Speed and transport cost use horizontal path length. A turn or
+        // reversal can bring the character back to its starting point.
         pool.seconds += frames[last].time - frames[start].time
-        for i in (start + 1)...last { pool.work += frames[i].positivePower * dt }
+        for i in (start + 1)...last {
+            let step = frames[i].centerOfMass - frames[i - 1].centerOfMass
+            pool.distance += hypot(step.x, step.y)
+            pool.work += frames[i].positivePower * dt
+        }
         pool.flightSeconds += events.flightSeconds
         pool.analysedSeconds += events.analysedSeconds
         pool.doubleSupportSeconds += events.doubleSupportSeconds

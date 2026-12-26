@@ -46,6 +46,40 @@ import Testing
         try near(.strideTimeVariability, 0, 1e-9)
     }
 
+    @Test func gaitSpeedAndTransportCostFollowTravelAcrossTurnsWithinEachEpisode() throws {
+        // Natural time is 0.5 s, so the first two quarter-second intervals
+        // are warmup. Neither their jumps nor their work count.
+        let scales = GaitScales(legLength: 1, mass: 2, gravity: 4)
+        let analyzer = GaitAnalyzer(scales: scales, options: GaitAnalysisOptions(warmup: 1))
+        func trace(_ path: [SIMD2<Double>], watts: Double) -> GaitTrace {
+            let points = [SIMD2<Double>(-20, 0), SIMD2<Double>(-10, 0)] + path
+            let foot = GaitFootSample(normalForce: 4, position: .zero, soleHeight: 0)
+            let frames = points.enumerated().map { i, point in
+                GaitFrame(time: Double(i) * 0.25, feet: [foot, foot],
+                          centerOfMass: SIMD3(point.x, point.y, i.isMultiple(of: 2) ? 1 : 1.05),
+                          positivePower: i <= 2 ? 100 : watts)
+            }
+            return GaitTrace(timestep: 0.25, frames: frames)
+        }
+
+        // Two 0.5 m diagonals in 0.5 s, 2 J of work, 8 N of weight.
+        let backtrack = trace([.zero, SIMD2(0.3, 0.4), .zero], watts: 4)
+        let single = analyzer.analyze([backtrack])
+        let froude = try #require(single[.froude])
+        let cost = try #require(single[.costOfTransport])
+        #expect(abs(froude - 1) < 1e-12)
+        #expect(abs(cost - 0.25) < 1e-12)
+
+        // The second episode starts 100 m away and adds 1 m in 1 s.
+        // Pool distance and time before squaring the mean speed.
+        let straight = trace((0...4).map { SIMD2(100, Double($0) * 0.25) }, watts: 2)
+        let pooled = analyzer.analyze([backtrack, straight])
+        let pooledFroude = try #require(pooled[.froude])
+        let pooledCost = try #require(pooled[.costOfTransport])
+        #expect(abs(pooledFroude - 4.0 / 9.0) < 1e-12)
+        #expect(abs(pooledCost - 0.25) < 1e-12)
+    }
+
     /// The same gait on a character 1.5 times longer (and 3.375 times heavier) measures the same.
     @Test func normalisedMetricsAreScaleFree() {
         let base = SyntheticGait()
