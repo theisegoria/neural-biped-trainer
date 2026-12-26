@@ -55,14 +55,13 @@ struct ComparableGait {
                             excursions.append(high-low)
                         }
                     }
-                    if let off, i-off >= 3 {
+                    if let off, let middle = GaitEventDetector.middleThird(from: off, to: i) {
                         // Measure the middle third against the interpolated
                         // support heights at lift-off and touchdown. This is
                         // ankle lift, not shoe clearance over an unknown mesh.
                         let y0 = frames[off-1].ankles[foot].z, y1 = frames[i].ankles[foot].z
-                        let third = (i-off)/3
                         var low = Double.infinity
-                        for j in (off+third)...(i-third) {
+                        for j in middle {
                             let base = y0 + (y1-y0)*Double(j-off+1)/Double(i-off+1)
                             low = min(low, frames[j].ankles[foot].z-base)
                         }

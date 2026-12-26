@@ -56,6 +56,15 @@ public struct GaitEventDetector: Codable, Sendable, Equatable {
         }
     }
 
+    /// Samples whose phase from toe-off to touchdown is in [1/3, 2/3].
+    /// Round both edges inward. A five-frame swing contributes offsets 2 and 3.
+    static func middleThird(from toeOff: Int, to touchdown: Int) -> ClosedRange<Int>? {
+        let length = touchdown - toeOff
+        guard length >= 3 else { return nil }
+        let inset = (length + 2) / 3
+        return (toeOff + inset)...(touchdown - inset)
+    }
+
     /// A simultaneous landing has no leading foot. Keep its individual
     /// strikes for stride and support statistics, but neither adjacent
     /// interval has an unambiguous step side. Never bridge across it.

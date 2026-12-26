@@ -62,6 +62,16 @@ import Testing
         #expect(values["gait.measured.stepAsymmetry"] == nil)
     }
 
+    @Test func referenceMetricsExcludeEarlyAndLateSwingFromAnkleLift() throws {
+        // A straight one-metre leg lifts by 1 - cos(angle). The five-frame
+        // swing starts at frame 3 and lands at 8, leaving only 5 and 6.
+        let hips = [0.0, 0, 0, 0.01, 0.10, 0.40, 0.35, 0.15, 0, 0, 0]
+        let values = try measurements(travel: Array(repeating: 0, count: hips.count), hips: hips,
+                                      contacts: [1,1,1,0,0,0,0,0,1,1,1], cuts: [hips.count])
+        let lift = try #require(values["gait.measured.ankleLift"])
+        #expect(abs(lift - (1 - cos(0.35))) < 1e-6)
+    }
+
     @Test func referenceMetricsUnwrapHipExcursionAcrossHalfTurns() throws {
         let hips = (0..<24).map { $0 < 12 ? Double.pi - 0.02 : -Double.pi + 0.02 }
         let contacts = (0..<24).map { (4...9).contains($0) || $0 >= 17 ? 1 : 0 }

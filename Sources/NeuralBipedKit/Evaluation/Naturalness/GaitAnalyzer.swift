@@ -114,13 +114,14 @@ public struct GaitAnalyzer: Sendable {
                 for i in stance.startFrame..<stance.endFrame { slide += frames[i].feet[foot].contactSlipSpeed * dt }
                 pool.slips.append(slide)
             }
-            // Clearance above the foot's own stance height.
-            let stanceHeights = frames.indices.filter { events.contact[foot][$0] }.map { frames[$0].feet[foot].soleHeight }
+            // Warmup settles contact state but cannot set the stance height.
+            let stanceHeights = (start...last).compactMap { i in
+                events.contact[foot][i] ? frames[i].feet[foot].soleHeight : nil
+            }
             if let reference = Self.median(stanceHeights) {
-                for swing in events.swings[foot] where swing.endFrame - swing.startFrame >= 3 {
-                    let length = swing.endFrame - swing.startFrame
-                    let lower = swing.startFrame + length / 3, upper = swing.startFrame + (2 * length) / 3
-                    let lowest = (lower...upper).map { frames[$0].feet[foot].soleHeight }.min() ?? reference
+                for swing in events.swings[foot] {
+                    guard let middle = GaitEventDetector.middleThird(from: swing.startFrame, to: swing.endFrame),
+                          let lowest = middle.lazy.map({ frames[$0].feet[foot].soleHeight }).min() else { continue }
                     pool.clearances.append(lowest - reference)
                 }
             }
@@ -136,7 +137,8 @@ public struct GaitAnalyzer: Sendable {
             pool.stepWidths.append(abs(-d.x * h.y + d.y * h.x))
         }
         for foot in 0..<2 {
-            for strike in events.heelStrikes[foot] where strike >= 1 {
+            // A strike on the first analysed frame has no in-window approach velocity.
+            for strike in events.heelStrikes[foot] where strike > start {
                 pool.touchdowns.append(max(0, -frames[strike - 1].feet[foot].velocity.z))
             }
         }

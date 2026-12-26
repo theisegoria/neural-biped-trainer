@@ -80,6 +80,54 @@ import Testing
         #expect(abs(pooledCost - 0.25) < 1e-12)
     }
 
+    @Test func swingWindowIncludesOnlySamplesBetweenOneAndTwoThirds() throws {
+        let off = 17
+        #expect(GaitEventDetector.middleThird(from: off, to: off + 2) == nil)
+        for length in 3...120 {
+            let middle = try #require(GaitEventDetector.middleThird(from: off, to: off + length))
+            let expected = (0..<length).filter { 3 * $0 >= length && 3 * $0 <= 2 * length }
+            #expect(middle.map { $0 - off } == expected)
+        }
+    }
+
+    @Test func swingAndTouchdownUseOnlyTheAnalysedSamples() throws {
+        let dt = 1.0 / 60
+        let scales = GaitScales(legLength: 1, mass: 1, gravity: 9.81)
+        let options = GaitAnalysisOptions(warmup: 6 * dt / scales.time)
+        let analyzer = GaitAnalyzer(scales: scales, options: options)
+        var trace = GaitTrace(timestep: dt)
+        // The left foot swings from 8 to 13. Only frames 10 and 11 are in
+        // the middle third. Its ankle rises above a sloping support line.
+        let heights = [0.0, 0.01, 0.08, 0.06, 0.02]
+        for i in 0..<15 {
+            let airborne = (8..<13).contains(i)
+            let lift = airborne ? heights[i - 8] : 0
+            let left = GaitFootSample(normalForce: airborne ? 0 : scales.weight,
+                                      position: SIMD3(0, 0, 0.01 * Double(i) + lift),
+                                      velocity: SIMD3(0, 0, i == 12 ? -2 : 0),
+                                      soleHeight: i < 6 ? 1 : 0.05 + lift)
+            // Right lands exactly when analysis begins. Its last airborne
+            // speed and the elevated stance heights are warmup data.
+            let right = GaitFootSample(normalForce: i < 6 ? 0 : scales.weight, position: .zero,
+                                       velocity: SIMD3(0, 0, i == 5 ? -42 : 0), soleHeight: 0)
+            var frame = GaitFrame(time: Double(i) * dt, feet: [left, right], centerOfMass: .zero)
+            frame.pelvis = .zero
+            trace.frames.append(frame)
+        }
+        let metrics = analyzer.analyze([trace])
+        let clearance = try #require(metrics[.swingClearance])
+        let touchdown = try #require(metrics[.touchdownSpeed])
+        #expect(abs(clearance - 0.06) < 1e-12)
+        #expect(abs(touchdown - 2 / scales.speed) < 1e-12)
+        let firstLanding = GaitTrace(timestep: dt, frames: Array(trace.frames.prefix(8)))
+        #expect(analyzer.analyze([firstLanding])[.touchdownSpeed] == nil)
+
+        var comparable = ComparableGait(length: scales.legLength)
+        comparable.append(trace, scales: scales)
+        let lift = try #require(comparable.metrics["gait.measured.ankleLift"])
+        #expect(abs(lift - 0.06) < 1e-12)
+    }
+
     /// The same gait on a character 1.5 times longer (and 3.375 times heavier) measures the same.
     @Test func normalisedMetricsAreScaleFree() {
         let base = SyntheticGait()
