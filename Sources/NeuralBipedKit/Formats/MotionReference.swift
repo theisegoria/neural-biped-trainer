@@ -51,19 +51,33 @@ struct MotionReference: Decodable {
         return simd_quatd(ix:Double(row[i]), iy:Double(row[i+1]), iz:Double(row[i+2]), r:Double(row[i+3]))
     }
 
-    /// Rotate each local delta into the rest axes of the parent. The XYZ -> Z,-X,Y basis
-    /// change reverses handedness, so the quaternion's axial vector takes the opposite sign.
-    func rotations(_ row: [Float]) -> [simd_quatd] {
-        var frames = [simd_quatd](), result = [simd_quatd]()
-        for j in names.indices {
-            let parent = j == 0 ? simd_quatd(real:1,imag:.zero) : frames[parents[j]]
-            let restWorld = (parent * Self.rotation(rest,j)).normalized
-            frames.append(restWorld)
-            let delta = (parent * Self.rotation(row,j) * restWorld.inverse).normalized
-            let v = delta.imag
-            result.append(simd_quatd(ix:-v.z, iy:v.x, iz:-v.y, r:delta.real))
+    /// Rest axes are constant across the recording. Stride checks need only four joints
+    /// per frame, even when a recording has a large hand or facial skeleton.
+    struct RotationBasis {
+        private let parents, inverseRest: [simd_quatd]
+
+        init(_ ref: MotionReference) {
+            var axes = [simd_quatd](), world = [simd_quatd]()
+            for j in ref.names.indices {
+                let parent = j == 0 ? simd_quatd(real:1,imag:.zero) : world[ref.parents[j]]
+                axes.append(parent)
+                world.append((parent * MotionReference.rotation(ref.rest,j)).normalized)
+            }
+            parents = axes
+            inverseRest = world.map { $0.inverse }
         }
-        return result
+
+        /// Rotate each local delta into the rest axes of the parent. The XYZ -> Z,-X,Y basis
+        /// change reverses handedness, so the quaternion's axial vector takes the opposite sign.
+        func rotation(_ row: [Float], _ j: Int) -> simd_quatd {
+            let delta = (parents[j] * MotionReference.rotation(row,j) * inverseRest[j]).normalized
+            let v = delta.imag
+            return simd_quatd(ix:-v.z, iy:v.x, iz:-v.y, r:delta.real)
+        }
+
+        func rotations(_ row: [Float]) -> [simd_quatd] {
+            parents.indices.map { rotation(row, $0) }
+        }
     }
 }
 
@@ -149,13 +163,14 @@ public enum ReferencePlayback {
         let recorder = EvaluationRecorder(url:RunLayout.url(RunLayout.recording,in:folder))
         try recorder.prepare(model:model)
         let mapping = try ReferencePoseMapping(model: model, chains: ref.chains)
+        let basis = MotionReference.RotationBasis(ref)
         let root = instance.topology.freeQposAddress
         var start = 0
         for (segment,end) in ref.clipEndExclusive.enumerated() {
             recorder.beginSegment("Reference \(segment+1)")
             let first = ref.poses[start]
             for i in start..<end {
-                let row = ref.poses[i], q = ref.rotations(row)
+                let row = ref.poses[i], q = basis.rotations(row)
                 let values = instance.data.qpos
                 values[root] = Double(row[2]-first[2])
                 values[root+1] = Double(first[0]-row[0])
@@ -231,7 +246,7 @@ struct ReferencePoseMapping {
         upper = bindings.map { m.jnt_range[2*$0.joint+1] }
     }
 
-    /// Joint angles for one pose (`MotionReference.rotations`), in `bindings` order.
+    /// Joint angles for one pose (`MotionReference.RotationBasis.rotations`), in `bindings` order.
     func angles(_ rotations: [simd_quatd]) -> [Double] {
         var remaining = rotations, result = [Double]()
         for group in combined {
@@ -301,6 +316,7 @@ public struct ReferenceStride: Codable, Sendable, Equatable {
     static func firstUsableCycle(in ref: MotionReference) throws -> (frames: Range<Int>, stride: Self) {
         try ref.validate()
         let ranges = try nativeLimits.get()
+        let basis = MotionReference.RotationBasis(ref)
         func touchdown(_ i: Int, _ foot: Int) -> Bool {
             ref.contacts[i] & foot != 0 && ref.contacts[i - 1] & foot == 0
         }
@@ -313,7 +329,7 @@ public struct ReferenceStride: Codable, Sendable, Equatable {
                 guard let old = previous, (18...150).contains(i - old),
                       ((old + 1)..<i).contains(where: { touchdown($0, 2) }) else { continue }
                 do {
-                    let candidate = try Self(motion: ref, cycle: old..<i)
+                    let candidate = try Self(motion: ref, cycle: old..<i, basis: basis, ranges: ranges)
                     for limits in ranges {
                         let mapped = candidate.bounded(by: limits)
                         try mapped.validate()
@@ -334,25 +350,49 @@ public struct ReferenceStride: Codable, Sendable, Equatable {
         self = try Self.firstUsableCycle(in: ref).stride
     }
 
-    private init(motion ref: MotionReference, cycle: Range<Int>) throws {
+    private init(motion ref: MotionReference, cycle: Range<Int>, basis: MotionReference.RotationBasis,
+                 ranges: [[CharacterDescription.Limits]]) throws {
         guard let left = ref.chains["leftLeg"], let right = ref.chains["rightLeg"] else {
             throw BipedError("Both reference legs need hip, knee and ankle roles.")
         }
         func angles(at i: Int) -> SIMD4<Double> {
-            let q = ref.rotations(ref.poses[i])
             func flex(_ joint: Int) -> Double {
-                let angle = 2 * atan2(q[joint].imag.y, q[joint].real)
+                let q = basis.rotation(ref.poses[i], joint)
+                let angle = 2 * atan2(q.imag.y, q.real)
                 return atan2(sin(angle),cos(angle))
             }
             return SIMD4(-flex(left[0]), flex(left[1]), -flex(right[0]), flex(right[1]))
         }
+        // The guide stores 16 phases, but a reset can start at any source frame.
+        // Include the transition into the next landing, never one across a take cut.
         var rows: [Sample] = []
-        for k in 0..<16 {
-            let i = cycle.lowerBound + k * cycle.count / 16
-            let a = angles(at:i), b = angles(at:i+1)
+        var a = angles(at: cycle.lowerBound)
+        for i in cycle {
+            let b = angles(at: i + 1)
             var speed = SIMD4<Double>.zero
-            for j in 0..<4 { speed[j] = atan2(sin(b[j]-a[j]),cos(b[j]-a[j])) * 60 }
-            rows.append(Sample(angles:a,speeds:speed))
+            for j in 0..<4 {
+                let d = b[j] - a[j]
+                speed[j] = atan2(sin(d),cos(d)) * 60
+                guard abs(speed[j]) <= 60 else {
+                    throw BipedError("Reference hip or knee exceeds 60 rad/s at frame \(i + 1).")
+                }
+                // Clamping cannot enlarge an ordinary step. Across ±π, the shortest
+                // source arc can send a limited hinge from one end stop to the other.
+                if abs(d) > .pi {
+                    for limits in ranges {
+                        let limit = limits[j]
+                        let start = min(limit.upper, max(limit.lower, a[j]))
+                        let end = min(limit.upper, max(limit.lower, b[j]))
+                        guard abs((end - start) * 60) <= 60 else {
+                            throw BipedError("Mapped hip or knee exceeds 60 rad/s at frame \(i + 1).")
+                        }
+                    }
+                }
+            }
+            if i == cycle.lowerBound + rows.count * cycle.count / 16 {
+                rows.append(Sample(angles:a,speeds:speed))
+            }
+            a = b
         }
         samples = rows
         try validate()

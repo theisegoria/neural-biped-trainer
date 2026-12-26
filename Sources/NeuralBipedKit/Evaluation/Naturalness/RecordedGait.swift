@@ -122,6 +122,7 @@ extension ReferencePlayback {
         }
         func world(_ p: SIMD3<Double>) -> SIMD3<Double> { SIMD3(p.z,-p.x,p.y) }
         let legs = [left,right]
+        let basis = MotionReference.RotationBasis(ref)
         let length = legs.flatMap { $0.dropFirst() }.map { simd_length(xyz(ref.rest,$0)) }.reduce(0,+)/2
         guard (0.05...5).contains(length) else { throw BipedError("Check the recorded leg length and scale.") }
         var result = ComparableGait(length: length)
@@ -137,9 +138,8 @@ extension ReferencePlayback {
                     rotations.append(j == 0 ? q : rotations[parent] * q)
                     points.append(j == 0 ? xyz(row,j) : points[parent]+rotations[parent].act(xyz(row,j)))
                 }
-                let deltas = ref.rotations(row)
                 let hip = legs.map { chain in
-                    let q = deltas[chain[0]]
+                    let q = basis.rotation(row, chain[0])
                     let flexion = -2*atan2(q.imag.y,q.real)
                     return atan2(sin(flexion),cos(flexion))
                 }

@@ -49,7 +49,8 @@ extension MotionReferenceTests {
     }
 
     /// The moving step advances 1.2 m/s with double support at each right landing.
-    private func reference(_ steps: [Step], separateTakes: Bool = false) throws -> Data {
+    private func reference(_ steps: [Step], separateTakes: Bool = false,
+                           firstKnee: ((Int) -> Double)? = nil) throws -> Data {
         var doc = document()
         let rest = try #require(doc["rest"] as? [Double])
         var poses = [[Double]](), contacts = [Int](), ends = [Int]()
@@ -83,6 +84,11 @@ extension MotionReferenceTests {
                 }
                 frame[10] = sin(angle / 2)
                 frame[13] = cos(angle / 2)
+                if ends.isEmpty, let firstKnee {
+                    let knee = firstKnee(i)
+                    frame[17] = sin(knee / 2)
+                    frame[20] = cos(knee / 2)
+                }
                 poses.append(frame)
                 let left = (1...34).contains(i) || i == 61
                 contacts.append((left ? 1 : 0) | (right ? 2 : 0))
@@ -93,6 +99,36 @@ extension MotionReferenceTests {
         doc["contacts"] = contacts
         doc["clipEndExclusive"] = separateTakes ? ends : [poses.count]
         return try JSONSerialization.data(withJSONObject: doc)
+    }
+
+    @Test func referenceChecksBetweenGuidePhasesAndIntoTheNextLanding() throws {
+        let starts = ReferenceInitialisation(probability: 1)
+        let walk = try MotionReference.read(reference([.walk]))
+        let guide = try ReferenceStride(motion: walk)
+        let cleanStarts = try starts.filled(motion: walk)
+        #expect(guide.samples.count == 16)
+        // Guide frames 1 and 4 miss the step at 2, which is used by the default
+        // 32-pose initialiser. The step from 60 into the next landing also counts.
+        for spike in [3,61] {
+            let jump: (Int) -> Double = { $0 == spike ? 1.3 : 0 }
+            let bytes = try reference([.walk], firstKnee: jump)
+            let review = try ReferencePlayback.Summary(data: bytes)
+            #expect(review.stride == nil && review.strideFrames == nil)
+            #expect(review.strideIssue?.contains("60 rad/s") == true)
+            let invalid = try MotionReference.read(bytes)
+            #expect(throws: BipedError.self) { try starts.filled(motion: invalid) }
+            let combined = try reference([.walk,.walk], separateTakes: true, firstKnee: jump)
+            let later = try ReferencePlayback.Summary(data: combined)
+            #expect(later.strideFrames == 63..<123)
+            #expect(later.stride == guide)
+            let selected = try starts.filled(motion: MotionReference.read(combined))
+            #expect(selected == cleanStarts)
+        }
+        // The short source arc across ±π maps to a 148° jump on Standard.
+        let wrapped = try reference([.walk], firstKnee: { $0 < 3 ? 3.13 : -3.13 })
+        let review = try ReferencePlayback.Summary(data: wrapped)
+        #expect(review.stride == nil)
+        #expect(review.strideIssue?.contains("Mapped hip or knee") == true)
     }
 
     @Test func referenceSkipsStaticLeadInForReviewDraftAndStartingPoses() throws {

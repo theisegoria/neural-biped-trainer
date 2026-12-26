@@ -42,6 +42,7 @@
 
 ### Fixed
 
+- New stride imports check every hip and knee flexion step through the next landing. This catches one-frame jumps between guide phases and jumps between opposite joint limits. Existing saved guides and read-only replays remain usable.
 - Evaluate checks the recording, its index and the report paths before simulation. It protects imported reference takes and unrelated files, including folders at the automatic index path. Choose new destinations for damaged outputs.
 - Train starts a draft, Resume continues a checkpoint, and Start Over moves an interrupted checkpoint-free run’s runtime files to the Trash. New Run remains available from a finished run. Setup preserves the draft’s saved thread count and built-in character.
 - Studio distinguishes supervisor stops from dry-run failures. Reachability polls share results briefly and perform socket probes off the helper actor. Failed recording replacements invalidate the previous scenario index before publication.

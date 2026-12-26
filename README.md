@@ -189,10 +189,13 @@ folder. Keep the reference private when it contains a personal recording.
 To try stride matching during a **new** training run, add `--reference Switchback.nbref` to
 `neural-biped train` with the bundled humanoid. The importer looks for two left touchdowns
 18–150 frames apart with a right touchdown between them, all within one clip. A foot already
-on the ground must lift and land again to count. The importer skips cycles that freeze or
-lose the required hip separation after applying any bundled target’s joint limits. The
-first usable cycle supplies the highlighted review range, 16 phases of the hip and knee
-guide in `run.json` and any newly generated reference starting poses.
+on the ground must lift and land again to count. The importer checks hip and knee flexion
+at every 60 Hz transition through the second left landing. A change over 60 radians per
+second on the source or a bundled target disqualifies that cycle, even between guide phases.
+The importer also skips cycles that freeze or lose the required hip separation after applying
+any bundled target’s joint limits. The first usable cycle supplies the highlighted review
+range, 16 phases of the hip and knee guide in `run.json` and any newly generated reference
+starting poses.
 
 When you combine `--reference` with `--config`, the new guide replaces the old one.
 Existing `referenceInitialisation.joints` and `referenceInitialisation.frames` stay in place.

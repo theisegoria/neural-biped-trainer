@@ -54,6 +54,7 @@ public struct ReferenceInitialisation: Codable, Sendable, Equatable {
         let model = try character.makeModel()
         let topology = try CharacterTopology(model: model, roles: character.roles)
         let mapping = try ReferencePoseMapping(model: model, chains: ref.chains)
+        let basis = MotionReference.RotationBasis(ref)
         let fps = Double(ref.fps)
         let up = SIMD3<Double>(0, 0, 1)
         let count = max(1, min(frameCount, cycle.count))
@@ -62,8 +63,8 @@ public struct ReferenceInitialisation: Codable, Sendable, Equatable {
             // `cycle` ends before the take does, so frame i + 1 is in the same take.
             let i = cycle.lowerBound + k * cycle.count / count
             let row = ref.poses[i], next = ref.poses[i + 1]
-            let q = ref.rotations(row)
-            let angles = mapping.angles(q), following = mapping.angles(ref.rotations(next))
+            let q = basis.rotations(row)
+            let angles = mapping.angles(q), following = mapping.angles(basis.rotations(next))
             let heading = Self.heading(of: q[0], forward: topology.forwardAxis)
             let unturn = simd_quatd(angle: -heading, axis: up)
             let level = (unturn * q[0]).normalized
