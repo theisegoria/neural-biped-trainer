@@ -45,6 +45,12 @@ swift test
 Tests that use the GPU or the Neural Engine are skipped unless `NBS_GPU_TESTS=1` or `NBS_ANE_TESTS=1` is set in the
 environment.
 
+To time the action and torque jitter calculation, run
+`NBS_GAIT_TIMING=1 swift test -c release --filter jitterTransformTiming`.
+It compares Accelerate against the direct Fourier transform on identical batches of 64 channels,
+including setup time. Each batch uses the exact episode length so an early stop keeps the original
+frequency bins. The test reports median elapsed time over seven runs after warm-up.
+
 To build the app bundle into `build/Neural Biped Studio.app` (release, ad hoc signed, with the training helper and
 MuJoCo inside):
 

@@ -89,6 +89,103 @@ import Testing
         #expect(spectrum.power([Double](repeating: 3, count: n), cutoff: 6).highFraction == 0)
     }
 
+    /// The original per-channel transform. Keep its unnormalised powers as the
+    /// reference because pooling across episodes weights by total power.
+    private struct DirectSpectrum {
+        let cosines, sines, window: [Double]
+
+        init(count: Int) {
+            let angles = (0..<count).map { 2 * Double.pi * Double($0) / Double(count) }
+            cosines = angles.map { cos($0) }
+            sines = angles.map { sin($0) }
+            window = cosines.map { 0.5 - 0.5 * $0 }
+        }
+
+        func power(_ signal: [Double], timestep: Double, cutoff: Double) -> GaitSpectrum.Power {
+            let count = signal.count
+            let mean = signal.reduce(0, +) / Double(count)
+            let x = signal.indices.map { (signal[$0] - mean) * window[$0] }
+            let resolution = 1 / (Double(count) * timestep)
+            var result = GaitSpectrum.Power()
+            for k in 1...(count / 2) {
+                var re = 0.0, im = 0.0, index = 0
+                for n in 0..<count {
+                    re += x[n] * cosines[index]
+                    im -= x[n] * sines[index]
+                    index += k
+                    if index >= count { index -= count }
+                }
+                let p = re * re + im * im
+                result.total += p
+                if Double(k) * resolution > cutoff { result.high += p }
+            }
+            return result
+        }
+    }
+
+    private func controlSignal(count: Int, channel: Int) -> [Double] {
+        (0..<count).map { i in
+            let t = Double(i) / Double(count)
+            let angle = 2 * Double.pi * t
+            let fundamental = sin(3 * angle + Double(channel) * 0.1)
+            let sweep = cos((1.75 + 9 * t) * angle) * 0.35
+            return 1.25 + fundamental + sweep + (i.isMultiple(of: 2) ? 0.02 : -0.02)
+        }
+    }
+
+    @Test("Jitter power matches the direct DFT at exact cutoffs, prime lengths and Nyquist")
+    func jitterMatchesDirectTransform() {
+        let dt = 1.0 / 60
+        var pooled = GaitSpectrum.Power(), reference = GaitSpectrum.Power()
+        for n in [8, 16, 31, 64, 97, 240, 419, 512, 600] {
+            let fast = GaitSpectrum(count: n, timestep: dt)
+            let direct = DirectSpectrum(count: n)
+            let signal = controlSignal(count: n, channel: n)
+            let bin = 3 * (1 / (Double(n) * dt))
+            for cutoff in [bin.nextDown, bin, bin.nextUp, 30.0] {
+                let actual = fast.power(signal, cutoff: cutoff)
+                let expected = direct.power(signal, timestep: dt, cutoff: cutoff)
+                #expect(abs(actual.total - expected.total) < 1e-11 * max(1, expected.total))
+                #expect(abs(actual.high - expected.high) < 1e-11 * max(1, expected.high))
+                pooled.add(actual)
+                reference.add(expected)
+            }
+        }
+        #expect(abs(pooled.highFraction - reference.highFraction) < 1e-12)
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["NBS_GAIT_TIMING"] == "1"))
+    func jitterTransformTiming() {
+        let dt = 1.0 / 60
+        for n in [419, 512, 600] {
+            let channels = (0..<64).map { controlSignal(count: n, channel: $0) }
+            // Include plan creation once per batch, as in GaitAnalyzer.
+            func batch(fast: Bool) -> (ms: Double, power: GaitSpectrum.Power) {
+                var sum = GaitSpectrum.Power()
+                let start = ContinuousClock.now
+                if fast {
+                    let spectrum = GaitSpectrum(count: n, timestep: dt)
+                    for signal in channels { sum.add(spectrum.power(signal, cutoff: 6)) }
+                } else {
+                    let spectrum = DirectSpectrum(count: n)
+                    for signal in channels { sum.add(spectrum.power(signal, timestep: dt, cutoff: 6)) }
+                }
+                let duration = (ContinuousClock.now - start).components
+                return (Double(duration.seconds) * 1e3 + Double(duration.attoseconds) * 1e-15, sum)
+            }
+            var baseline = [Double](), accelerated = [Double]()
+            for iteration in 0...7 {
+                let first = batch(fast: iteration.isMultiple(of: 2))
+                let second = batch(fast: !iteration.isMultiple(of: 2))
+                let (fast, direct) = iteration.isMultiple(of: 2) ? (first, second) : (second, first)
+                #expect(abs(fast.power.highFraction - direct.power.highFraction) < 1e-12)
+                if iteration > 0 { accelerated.append(fast.ms); baseline.append(direct.ms) }
+            }
+            let old = baseline.sorted()[3], new = accelerated.sorted()[3]
+            print("Gait jitter, \(n) frames × 64 channels, median of seven: direct \(old) ms, Accelerate \(new) ms, \(old / new)×")
+        }
+    }
+
     @Test func helpersHandleDegenerateInput() {
         #expect(GaitAnalyzer.median([3, 1, 2]) == 2 && GaitAnalyzer.median([4, 1, 2, 3]) == 2.5)
         #expect(GaitAnalyzer.median([]) == nil)
