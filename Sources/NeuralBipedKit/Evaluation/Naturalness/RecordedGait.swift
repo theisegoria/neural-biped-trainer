@@ -26,7 +26,7 @@ struct ComparableGait {
     /// The same detector, durations and ground-relative definitions apply on
     /// both sides. No artificial cycle is closed at a file or episode cut.
     mutating func append(_ frames: [Frame], dt: Double) {
-        guard frames.count > 2, length > 0, dt > 0 else { return }
+        guard frames.count >= 2, length > 0, dt > 0 else { return }
         func horizontal(_ v: SIMD3<Double>) -> Double { hypot(v.x, v.y) }
         let gap = max(1, Int((0.25/dt).rounded()))
         for i in stride(from: 0, to: frames.count-1, by: gap) {
@@ -34,6 +34,9 @@ struct ComparableGait {
             travel += horizontal(frames[j].pelvis - frames[i].pelvis)
             seconds += Double(j-i)*dt
         }
+        // A two-sample take contributes one measured interval but cannot
+        // contain two separate landings. Never borrow a sample across a cut.
+        guard frames.count > 2 else { return }
         var strikes = [(foot: Int, frame: Int)]()
         for foot in 0..<2 {
             var contact = frames.map { $0.contacts[foot] }
@@ -129,6 +132,7 @@ extension ReferencePlayback {
         var start = 0
         for end in ref.clipEndExclusive {
             var frames = [ComparableGait.Frame]()
+            var previousHip = [Double](repeating: 0, count: legs.count)
             for i in start..<end {
                 let row = ref.poses[i]
                 var rotations = [simd_quatd](), points = [SIMD3<Double>]()
@@ -138,10 +142,16 @@ extension ReferencePlayback {
                     rotations.append(j == 0 ? q : rotations[parent] * q)
                     points.append(j == 0 ? xyz(row,j) : points[parent]+rotations[parent].act(xyz(row,j)))
                 }
-                let hip = legs.map { chain in
+                let hip = legs.enumerated().map { foot, chain in
                     let q = basis.rotation(row, chain[0])
                     let flexion = -2*atan2(q.imag.y,q.real)
-                    return atan2(sin(flexion),cos(flexion))
+                    // A small turn through ±π must not add almost a full turn
+                    // to the measured hip excursion. Unwrap only within a take.
+                    let wrapped = atan2(sin(flexion),cos(flexion))
+                    let delta = wrapped - previousHip[foot]
+                    let angle = abs(delta) > .pi ? previousHip[foot] + atan2(sin(delta),cos(delta)) : wrapped
+                    previousHip[foot] = angle
+                    return angle
                 }
                 frames.append(.init(pelvis: world(points[0]), ankles: legs.map { world(points[$0[2]]) },
                                     contacts: [1,2].map { ref.contacts[i] & $0 != 0 }, hipFlexion: hip))

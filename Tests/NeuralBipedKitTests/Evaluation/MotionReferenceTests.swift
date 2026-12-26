@@ -30,6 +30,47 @@ import Testing
         #expect(throws:(any Error).self) { try ReferencePlayback.write(source:source,folder:target) }
     }
 
+    private func measurements(travel: [Double], hips: [Double], contacts: [Int], cuts: [Int]) throws
+        -> [String: Double] {
+        var doc = document()
+        var rest = try #require(doc["rest"] as? [Double])
+        for joint in [2,3,5,6] { rest[7*joint+1] = -0.5 } // One metre legs.
+        doc["rest"] = rest
+        doc["poses"] = travel.indices.map { i in
+            var row = rest
+            row[2] = travel[i]
+            row[10] = sin(hips[i]/2)
+            row[13] = cos(hips[i]/2)
+            return row
+        }
+        doc["contacts"] = contacts
+        doc["clipEndExclusive"] = cuts
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).nbref")
+        try JSONSerialization.data(withJSONObject:doc).write(to:source, options:.withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at:source) }
+        return try ReferencePlayback.measurements(source:source)
+    }
+
+    @Test func referenceMetricsCountTwoFrameTakesWithoutBridgingCuts() throws {
+        let values = try measurements(travel:[0,0.125, 100, 50,50.25], hips:[0,0,0,0,0],
+                                      contacts:[1,2,1,2,1], cuts:[2,3,5])
+        let seconds = try #require(values["gait.measured.seconds"])
+        let speed = try #require(values["gait.measured.speed"])
+        #expect(abs(seconds - 2.0/60) < 1e-12)
+        #expect(abs(speed - 0.375 / seconds / sqrt(9.81)) < 1e-10)
+        #expect(values["gait.measured.leftStrides"] == 0 && values["gait.measured.rightStrides"] == 0)
+        #expect(values["gait.measured.stepAsymmetry"] == nil)
+    }
+
+    @Test func referenceMetricsUnwrapHipExcursionAcrossHalfTurns() throws {
+        let hips = (0..<24).map { $0 < 12 ? Double.pi - 0.02 : -Double.pi + 0.02 }
+        let contacts = (0..<24).map { (4...9).contains($0) || $0 >= 17 ? 1 : 0 }
+        let values = try measurements(travel:Array(repeating:0,count:24), hips:hips, contacts:contacts, cuts:[24])
+        #expect(values["gait.measured.leftStrides"] == 1)
+        let angle = try #require(values["gait.measured.hipRange"])
+        #expect(abs(angle - 0.04) < 1e-6)
+    }
+
     @Test func rejectsInvalidInput() throws {
         let invalid: [String:Any] = ["schema":"unknown","parents":[-1,2,1,2,0,4,5],
             "chains":["leftLeg":[1,2,3],"rightLeg":[4,5,9]],"clipEndExclusive":[2,2,4],
