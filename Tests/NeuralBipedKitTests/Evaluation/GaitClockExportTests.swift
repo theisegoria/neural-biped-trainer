@@ -44,13 +44,17 @@ import Testing
         try PolicyBundle.write(policy, manifest: manifest, to: bundle)
         let archive = folder.appendingPathComponent("Only.nbpolicy")
         try FileManager.default.copyItem(at: bundle.appendingPathComponent(PolicyBundle.archiveName), to: archive)
+        let uppercase = folder.appendingPathComponent("Walk.NBPOLICY")
+        let renamed = folder.appendingPathComponent("Copied.bin")
+        for copy in [uppercase, renamed] { try FileManager.default.copyItem(at: archive, to: copy) }
         let other = try RunConfiguration.defaults(character: .builtIn(name: "humanoid-minimal", options: [:]))
         try other.write(to: RunLayout.url(RunLayout.configuration, in: folder))
         var expected = run.environment
         expected.referenceStride = nil
-        for path in [bundle, archive] {
+        for path in [bundle, archive, uppercase, renamed] {
             let context = try CommandHelpers.policyContext(arguments(path))
             #expect(context.run == nil)
+            if path != bundle { #expect(context.loaded.source == .policyArchive) }
             #expect(context.suite == EvaluationSuite.naturalLocomotionName)
             #expect(context.character.description == character.description)
             #expect(context.character.simulation == run.simulation)
@@ -58,8 +62,13 @@ import Testing
             #expect(context.loaded.policy == policy)
             #expect(try EvaluationTesting.sizes(context.character).observations == policy.observationCount)
         }
+        // Matching tensor shapes would let the wrong run proceed all the way
+        // through evaluation and replace its latest report.
+        var compatible = try RunConfiguration.defaults(character: source, environmentCount: 4, threadCount: 1, gaitClock: .init())
+        compatible.environment.actionScale = 0.37
+        try compatible.write(to: RunLayout.url(RunLayout.configuration, in: folder))
         let output = CommandOutput()
-        _ = try NeuralBipedCommands.evaluate(["--policy", archive.path, "--stage", "stand", "--episodes", "1"],
+        _ = try NeuralBipedCommands.evaluate(["--policy", renamed.path, "--stage", "stand", "--episodes", "1"],
                                               output: output)
         #expect(output.text.contains("stage stand"))
         #expect(!FileManager.default.fileExists(atPath: RunLayout.url(RunLayout.evaluations, in: folder).path))
@@ -70,6 +79,44 @@ import Testing
                                                                           "--character", "humanoid"]))
         #expect(selected.character.environment == expected)
         #expect(selected.character.simulation == run.simulation)
+    }
+
+    @Test func malformedStandalonePoliciesNeverFallBackToCheckpointWeights() throws {
+        let root = try EvaluationTesting.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (manifest, policy) = try makeManifest(for: StableBox.character())
+        var archive = try TensorArchive(header: manifest)
+        try archive.store(policy, prefix: "copy.policy")
+        let file = root.appendingPathComponent("renamed.bin")
+        try archive.write(to: file)
+        let loaded = try PolicyLoader.load(file)
+        #expect(loaded.source == .policyArchive && loaded.manifest == manifest && loaded.prefix == "copy.policy")
+
+        let checkpoints = RunLayout.url(RunLayout.checkpoints, in: root)
+        try FileManager.default.createDirectory(at: checkpoints, withIntermediateDirectories: true)
+        try archive.write(to: checkpoints.appendingPathComponent("best.nbcheckpoint"))
+        #expect(throws: BipedError.self) { try PolicyLoader.load(root) }
+
+        var inconsistent = manifest
+        inconsistent.actionNames.removeLast()
+        try archive.setHeader(inconsistent)
+        try archive.write(to: file)
+        #expect(throws: BipedError.self) { try PolicyLoader.load(file) }
+        for schema in [PolicyManifest.currentSchema, "neural-biped-policy/999"] {
+            try archive.setHeader(["schema": schema])
+            try archive.write(to: file)
+            #expect(throws: BipedError.self) { try PolicyLoader.load(file) }
+        }
+        // A checkpoint-like header cannot bypass the manifest requirement by
+        // omitting its schema when the file itself declares a policy export.
+        try archive.setHeader(["kind": "custom"])
+        for name in ["missing.nbpolicy", "missing.NBPOLICY"] {
+            let url = root.appendingPathComponent(name)
+            try archive.write(to: url)
+            #expect(throws: BipedError.self) { try PolicyLoader.load(url) }
+        }
+        try archive.write(to: file)
+        #expect(try PolicyLoader.load(file).source == .checkpoint)
     }
 
     @Test func clockMetadataRequiresAConsistentLayoutAndNoAssist() throws {

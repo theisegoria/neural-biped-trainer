@@ -13,9 +13,9 @@ public struct LoadedPolicy: Sendable {
     public var url: URL
     /// The archive prefix the policy was stored under.
     public var prefix: String
-    /// The bundle's manifest, when read from a bundle.
     public var checkpointUpdate: Int? = nil
     public var checkpointSHA256: String? = nil
+    /// The export manifest, whether read from a bundle or its standalone archive.
     public var manifest: PolicyManifest?
 }
 
@@ -42,15 +42,13 @@ public enum PolicyLoader {
             for name in ["best.nbcheckpoint", "latest.nbcheckpoint"] {
                 let candidate = checkpoints.appendingPathComponent(name)
                 if FileManager.default.fileExists(atPath: candidate.path) {
-                    var loaded = try loadArchive(candidate, prefix: prefix ?? defaultPrefix, strict: prefix != nil, source: .runFolder)
-                    loaded.source = .runFolder
-                    return loaded
+                    return try loadArchive(candidate, prefix: prefix ?? defaultPrefix, strict: prefix != nil, source: .runFolder)
                 }
             }
             throw BipedError("\(url.lastPathComponent) is a folder with neither a policy bundle nor checkpoints.",
                              recovery: "Give a bundle folder (with policy.json), a run folder with checkpoints/best.nbcheckpoint, or a file.")
         }
-        let source: LoadedPolicy.Source = url.pathExtension == "nbpolicy" ? .policyArchive : .checkpoint
+        let source: LoadedPolicy.Source = url.pathExtension.lowercased() == "nbpolicy" ? .policyArchive : .checkpoint
         return try loadArchive(url, prefix: prefix ?? (source == .policyArchive ? PolicyBundle.archivePrefix : defaultPrefix),
                                strict: prefix != nil, source: source)
     }
@@ -59,7 +57,21 @@ public enum PolicyLoader {
         let bytes = try Data(contentsOf: url, options: .mappedIfSafe)
         let archive = try TensorArchive(data: bytes)
         struct SchemaHeader: Decodable { var schema: String }
-        if (try? archive.header(as: SchemaHeader.self).schema) == Checkpoint.schema {
+        let schema = try? archive.header(as: SchemaHeader.self).schema
+        // A renamed export still owns its physics and must never acquire the
+        // enclosing run's report destinations. A damaged or newer manifest
+        // must not silently downgrade to a generic tensor checkpoint either.
+        let manifest: PolicyManifest?
+        if source == .policyArchive || schema?.hasPrefix("neural-biped-policy/") == true {
+            guard source != .runFolder else {
+                throw BipedError("\(url.lastPathComponent) is a standalone policy in a checkpoint slot.",
+                                 recovery: "Use --policy with the archive file or restore the run's original checkpoint.")
+            }
+            manifest = try archive.header(as: PolicyManifest.self)
+        } else {
+            manifest = nil
+        }
+        if schema == Checkpoint.schema {
             guard !strict || prefix == defaultPrefix else {
                 throw BipedError("Native training checkpoints contain one policy; --prefix must be policy or omitted.")
             }
@@ -72,18 +84,20 @@ public enum PolicyLoader {
                                 checkpointUpdate: checkpoint.progress.updatesPerformed,
                                 checkpointSHA256: SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined(), manifest: nil)
         }
-        if archive.attributes["\(prefix).actor.layers"] != nil {
-            return LoadedPolicy(policy: try archive.loadPolicy(prefix: prefix), source: source, url: url, prefix: prefix,
-                                manifest: try? archive.header(as: PolicyManifest.self))
+        var selected = prefix
+        if archive.attributes["\(prefix).actor.layers"] == nil {
+            let candidates = policyPrefixes(in: archive)
+            guard !strict, candidates.count == 1, let only = candidates.first else {
+                throw BipedError("\(url.lastPathComponent) holds no policy under the prefix '\(prefix)'.",
+                                 recovery: candidates.isEmpty ? "The file holds no policy at all."
+                                     : "It holds policies under: \(candidates.joined(separator: ", ")); pass one with --prefix.")
+            }
+            selected = only
         }
-        let candidates = policyPrefixes(in: archive)
-        guard !strict, candidates.count == 1, let only = candidates.first else {
-            throw BipedError("\(url.lastPathComponent) holds no policy under the prefix '\(prefix)'.",
-                             recovery: candidates.isEmpty ? "The file holds no policy at all."
-                                 : "It holds policies under: \(candidates.joined(separator: ", ")); pass one with --prefix.")
-        }
-        return LoadedPolicy(policy: try archive.loadPolicy(prefix: only), source: source, url: url, prefix: only,
-                            manifest: try? archive.header(as: PolicyManifest.self))
+        let policy = try archive.loadPolicy(prefix: selected)
+        try manifest?.check(against: policy)
+        return LoadedPolicy(policy: policy, source: manifest == nil ? source : .policyArchive,
+                            url: url, prefix: selected, manifest: manifest)
     }
 
     /// Prefixes under which the archive stores a whole policy (actor, normaliser and logStd).

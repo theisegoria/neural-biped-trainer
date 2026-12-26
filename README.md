@@ -219,6 +219,11 @@ fails, the bundle is marked failed and the command exits 1 unless `--allow-faili
 normalisation, the character) and `validation.json`. Only the actor is exported; the critic is used in training
 alone.
 
+Use `neural-biped evaluate --policy Policies/first/policy.nbpolicy` to evaluate the standalone
+archive with its exported settings. A renamed copy still uses its embedded manifest and leaves
+nearby training runs untouched. Keep the manifest intact and store the archive outside the run's
+checkpoint slots. Use the whole bundle for `--engine coreml`.
+
 Keep personal files outside the policy bundle. Re-export checks the contents of the Core ML package
 and refuses to replace unexpected folders, links or extra files. Choose a new output folder if you
 have added notes, a separate weights file or other assets to the bundle.
