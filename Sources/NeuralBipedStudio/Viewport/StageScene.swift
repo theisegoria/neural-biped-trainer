@@ -69,11 +69,6 @@ final class StageScene {
         var selected: Bool
     }
 
-    /// Half the angle the key light spans, in radians, and where its lights sit across that span. Each light renders
-    /// its own shadow map: four cost about 5 ms a frame more than one in the offscreen renderer on an M5.
-    static let keySoftness: Float = 0.021
-    static let keyPattern: [SIMD2<Float>] = [[0.45, 0.15], [-0.45, -0.15]]
-
     /// How strongly the floor reflects the figure.
     static let reflectionOpacity: Float = 0.085
 
@@ -91,22 +86,15 @@ final class StageScene {
 
         // Key: warm, high, front-left of the view, casting the shadow. Fill: cool and low from the other side.
         // Rim: from behind, to separate the figure from the dark backdrop.
-        // The key is a cluster of lights a few degrees apart, each casting its own shadow: together they give the
-        // shadow the soft edge of a large source, wider the farther it falls from what casts it.
-        let keyDirection = SIMD3<Float>(2.6, 4.2, 0.65)
-        let across = simd_normalize(simd_cross(keyDirection, SIMD3(0, 1, 0))), up = simd_normalize(simd_cross(across, keyDirection))
-        let spread = simd_length(keyDirection) * tan(Self.keySoftness)
-        var keys: [DirectionalLight] = []
-        for offset in Self.keyPattern {
-            let key = DirectionalLight()
-            key.light.intensity = 2_850 / Float(Self.keyPattern.count)
-            key.light.color = StagePalette.nsColor([1.0, 0.957, 0.893])
-            var shadow = DirectionalLightComponent.Shadow(shadowProjection: .automatic(maximumDistance: 12), depthBias: 0.6)
-            shadow.cascades = .automatic
-            key.shadow = shadow
-            key.look(at: .zero, from: keyDirection + (across * offset.x + up * offset.y) * spread, relativeTo: nil)
-            keys.append(key)
-        }
+        // A single shadow map avoids doubled silhouettes on the treads. The
+        // short, surface-aligned contact shadows still move with each foot.
+        let key = DirectionalLight()
+        key.light.intensity = 2_850
+        key.light.color = StagePalette.nsColor([1.0, 0.957, 0.893])
+        var shadow = DirectionalLightComponent.Shadow(shadowProjection: .automatic(maximumDistance: 12), depthBias: 0.6)
+        shadow.cascades = .automatic
+        key.shadow = shadow
+        key.look(at: .zero, from: [2.6, 4.2, 0.65], relativeTo: nil)
         let fill = DirectionalLight()
         fill.light.intensity = 520
         fill.light.color = StagePalette.nsColor([0.73, 0.865, 1])
@@ -115,7 +103,7 @@ final class StageScene {
         rim.light.intensity = 1_430
         rim.light.color = StagePalette.nsColor([0.68, 0.865, 1])
         rim.look(at: .zero, from: [-2.25, 1.5, 1.55], relativeTo: nil)
-        for l in keys + [fill, rim] { lightRig.addChild(l) }
+        for l in [key, fill, rim] { lightRig.addChild(l) }
         root.addChild(lightRig)
 
         if let environment = Self.environment {
@@ -142,14 +130,23 @@ final class StageScene {
     private static let floorPrototype = makeGround()
 
     private static func makeGround() -> ModelEntity? {
-        guard let m = groundMaterial(metres: groundSize, pixels: 1024) else { return nil }
-        let plane = ModelEntity(mesh: .generatePlane(width: groundSize, depth: groundSize), materials: [m])
+        let r = groundSize / 2
+        let corners: [SIMD3<Float>] = [[-r,0,r], [r,0,r], [r,0,-r], [-r,0,-r]]
+        var descriptor = MeshDescriptor(name: "studio-floor")
+        descriptor.positions = MeshBuffer(corners)
+        descriptor.normals = MeshBuffer(Array(repeating: SIMD3<Float>(0,1,0), count: 4))
+        descriptor.textureCoordinates = MeshBuffer(corners.map(StageTerrainMesh.gridUV))
+        descriptor.textureCoordinates1 = MeshBuffer([SIMD2<Float>(0,0), [1,0], [1,1], [0,1]])
+        descriptor.primitives = .triangles([0,1,2, 0,2,3])
+        guard let mesh = try? MeshResource.generate(from: [descriptor]),
+              let m = groundMaterial(metres: groundSize, pixels: 256) else { return nil }
+        let plane = ModelEntity(mesh: mesh, materials: [m])
         plane.components.set(GroundingShadowComponent(castsShadow: false, receivesShadow: true))
         return plane
     }
 
-    /// The floor's material for a square `metres` wide centred on the origin, sampled at `size` pixels: its grid,
-    /// colour and radial fade into the backdrop. The course uses a world-aligned tile of the same grid.
+    /// The one-metre grid uses the same sampler and scale on the floor and the
+    /// course. Only the low-frequency opacity mask spans the entire floor.
     static func groundMaterial(metres: Float, pixels size: Int) -> PhysicallyBasedMaterial? {
         let pixels = StageGeometry.groundPixels(size: size, metres: metres, fadeStart: 4, fadeEnd: groundSize / 2 - 1)
         var alphaPixels = pixels
@@ -157,19 +154,18 @@ final class StageScene {
             let a = pixels[i + 3]
             alphaPixels[i] = a; alphaPixels[i + 1] = a; alphaPixels[i + 2] = a; alphaPixels[i + 3] = 255
         }
-        guard let colorImage = StageGeometry.image(pixels, width: size, height: size, alpha: false),
+        guard var m = StageTerrainMesh.surfaceMaterial,
               let alphaImage = StageGeometry.image(alphaPixels, width: size, height: size, alpha: false),
-              let color = try? TextureResource(image: colorImage, options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll)),
               let alpha = try? TextureResource(image: alphaImage, options: .init(semantic: .raw, mipmapsMode: .allocateAndGenerateAll))
         else { return nil }
-        var m = PhysicallyBasedMaterial()
-        m.baseColor = .init(tint: .white, texture: .init(color))
+        var mask = MaterialParameters.Texture(alpha)
+        mask.uvIndex = 1
         // No specular: at grazing angles the default Fresnel reflection of the environment turns the far floor
         // light grey and hides the fade into the backdrop.
         m.roughness = 1.0
         m.metallic = 0.0
         m.specular = .init(floatLiteral: 0)
-        m.blending = .transparent(opacity: .init(scale: 1 - reflectionOpacity, texture: .init(alpha)))
+        m.blending = .transparent(opacity: .init(scale: 1 - reflectionOpacity, texture: mask))
         return m
     }
 

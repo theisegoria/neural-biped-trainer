@@ -34,8 +34,8 @@ Use the helper embedded in the local Release app. Use new output directories. Re
 
 ```sh
 cli="build/xcode/Build/Products/Release/Neural Biped Studio.app/Contents/MacOS/neural-biped"
-"$cli" reference walk.nbref --character humanoid-minimal --out replay
-"$cli" reference walk.nbref --character humanoid-minimal --draft draft
+"$cli" reference walk.nbref --out replay --character humanoid-minimal
+"$cli" reference walk.nbref --draft draft --character humanoid-minimal
 "$cli" reference-metrics walk.nbref > walk.metrics.json
 ```
 
@@ -70,3 +70,21 @@ Exit 1 means a completed check rejected the candidate. Read both `validation.jso
 `Scripts/review-checkpoints.py` reopens copies of best and latest with assistance, reference stride and reference starting poses removed. Keep the source configuration and intervention log. `Scripts/compare-trials.py` checks the effective settings and checkpoint bytes, including the settings allowed to differ for each comparison. `Scripts/qualification.py` produces a 30-row scorecard. Only rows passing physics, independent human motion and reviewed matched video with a confirmed paired improvement can qualify.
 
 Keep the recording, its adjacent `.index.json` and the evaluation report together. The index stores the episode, scenario seed and terrain. New CLI evaluations add role, engine, body, report, source and recording hashes and available training metadata. The replay capture writes packet indices and presentation timestamps. It includes the terminal frame. A reference is a kinematic replay. Never use a reference or setup view as proof of balance. A missing independent reference, unmeasured sole clearance or an unmatched video leaves that check unverified.
+
+### Matching the two walking speeds
+
+Under the directory supplied to `qualification.py --evidence`, put each reference and its video review in the corresponding directory. For Standard on seed 0 the two flat-ground directories are `humanoid/flat/0/walk-forward-slow/` and `humanoid/flat/0/walk-forward-fast/`. Each has its own `take.nbref`, `take.metrics.json` and `take.json` descriptor. Use the descriptor fields from a reference calibration source, keeping confirmation files out of the frozen calibration. Include the scenario name in the flat review identity. Course evidence remains under the surface and seed, for example `humanoid/stairs-down/0/`.
+
+The scorecard records each scenario's measured speed divided by the square root of gravity times leg length. It applies the frozen speed tolerance to each comparison independently. A single shared flat take or review leaves both checks unverified. A failure at one speed remains a failure when the other is missing. A legacy rough-ground test with no crossing count supplies no course result.
+
+### Audit a recorded movie
+
+Use an evaluation with a hashed recording index. Choose an empty output directory, set `NBS_GPU_TESTS=1`, `NBS_POLICY_RECORDING` to the absolute .nbframes path, `NBS_POLICY_REPLAY_OUT` to the directory and `NBS_POLICY_SCENARIOS` to the comma-separated scenario names. Run `swift test -c release -j 2 --no-parallel --filter RecordedPolicyReplayTests` while the GPU is available. Keep each engine in its own directory.
+
+With ffprobe on the path, run the following for each receipt. Supply the checkpoint for simulation, policy.nbpolicy for a native bundle, policy.mlpackage/Data/com.apple.CoreML/model.mlmodel for a Core ML bundle, or the original .nbref for a kinematic reference. By default the evaluation report has the recording's basename and a .json suffix. Use `--report` for a different path.
+
+```sh
+python3 -B Scripts/check-replay.py "$CLIPS" "$RECORDING" "$SOURCE" > "$CLIPS/audit.json"
+```
+
+The audit reads the recording timestamps, initial body transforms and command changes. It checks the selected packets including the terminal pose, the decoded movie timestamps, the recording index and the file hashes. Compare the returned camera, first pose, commands, episode and seed for simulation and export. Different outcomes can legitimately end at different times. Keep the complete recordings. A timing check cannot assess slipping or certify a match to human movement.

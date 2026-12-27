@@ -14,6 +14,9 @@ final class StageDriver {
     private(set) var interpolator = StageInterpolator()
     private(set) var pose = StagePose(bodyCount: 0)
     private(set) var trail = StageTrail(capacity: StageOverlayEntities.trailCapacity)
+    // Revision numbers are local to each model. A capture renderer can outlive
+    // its previous model, even when a new object is allocated at the same address.
+    private weak var boundStage: StageModel?
     private var headerRevision = -1
     private var terrainRevision = -1
     private var replayRevision = -1
@@ -35,8 +38,13 @@ final class StageDriver {
     func tick(_ stage: StageModel, dt: Double) {
         let dt = dt.isFinite ? min(max(dt, 0), 0.25) : 0
         clock += dt
-        if stage.headerRevision != headerRevision { rebuild(stage) }
-        let changedGround = stage.terrainRevision != terrainRevision
+        let changedStage = boundStage !== stage
+        if changedStage {
+            boundStage = stage
+            pushDrag = nil
+        }
+        if changedStage || stage.headerRevision != headerRevision { rebuild(stage) }
+        let changedGround = changedStage || stage.terrainRevision != terrainRevision
         if changedGround || stage.replayRevision != replayRevision {
             replayRevision = stage.replayRevision
             interpolator.reset()

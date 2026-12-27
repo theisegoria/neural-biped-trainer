@@ -63,7 +63,7 @@ struct StageTerrainMesh: Equatable, Sendable {
         for point in [face-u-v, face+u-v, face+u+v, face-u+v] {
             positions.append(point)
             normals.append(normal)
-            uvs.append(uv(point))
+            uvs.append(Self.gridUV(point))
         }
         indices += [begin, begin+1, begin+2, begin, begin+2, begin+3]
         finishes += [finish, finish]
@@ -92,7 +92,7 @@ struct StageTerrainMesh: Equatable, Sendable {
 
     private func height(_ row: Int, _ column: Int) -> Float { heights[row * columns + column] }
 
-    private func uv(_ p: SIMD3<Float>) -> SIMD2<Float> {
+    static func gridUV(_ p: SIMD3<Float>) -> SIMD2<Float> {
         SIMD2(p.x + 0.5, 0.5 - p.z)
     }
 
@@ -107,7 +107,7 @@ struct StageTerrainMesh: Equatable, Sendable {
                 let at = field.samplePosition(row: row, column: column)
                 let p = StageAxes.stage(SIMD3(Float(at.x), Float(at.y), height(row, column)))
                 positions.append(p)
-                uvs.append(uv(p))
+                uvs.append(Self.gridUV(p))
                 // Central differences in MuJoCo axes; the normal (-dh/dx, -dh/dy, 1) maps to stage (-dh/dx, 1, dh/dy).
                 let c0 = max(column - 1, 0), c1 = min(column + 1, columns - 1)
                 let r0 = max(row - 1, 0), r1 = min(row + 1, rows - 1)
@@ -186,7 +186,7 @@ struct StageTerrainMesh: Equatable, Sendable {
 extension StageTerrainMesh {
     // A single one-metre texture for every layout. Slopes and stairs keep the same
     // plan-view scale as the floor. No new textures are generated when seeking.
-    private static let surfaceMaterial: PhysicallyBasedMaterial? = {
+    static let surfaceMaterial: PhysicallyBasedMaterial? = {
         let size = 256
         let pixels = StageGeometry.groundPixels(size: size, metres: 1, fadeStart: 4, fadeEnd: 5)
         guard let image = StageGeometry.image(pixels, width: size, height: size, alpha: false),

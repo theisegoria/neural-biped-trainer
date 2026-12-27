@@ -16,6 +16,17 @@ extension StageModel {
         cameraMode = mode
     }
 
+    /// The setup workspace and its review captures use the same composition.
+    /// Keep the approach visible in front of the feet on non-flat courses.
+    func frameSetup(course: Bool) {
+        let height = frame.map { StageAxes.stage($0.centerOfMass).y } ?? StageCamera.default.anchor.y
+        camera.reset(anchor: [0, height, 0])
+        camera.pitch = course ? 0.31 : 0.135
+        camera.yaw = course ? 1.125 * .pi : 0.75 * .pi
+        camera.distance = course ? 4.8 : 3.45
+        camera.panOffset.x = course ? 0.84 : 0
+    }
+
     func setCameraMode(_ mode: StageCameraMode) { cameraMode = mode }
 
     func toggleFollow() { cameraMode = cameraMode == .follow ? .free : .follow }

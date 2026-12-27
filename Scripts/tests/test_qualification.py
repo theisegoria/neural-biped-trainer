@@ -105,6 +105,48 @@ class QualificationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 q.human(values, "flat", q.calibrate(files), take)
 
+    def test_flat_uses_independent_speed_matched_takes_and_reports_missing_data(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files, natural = [], {}
+            for name, speed in [("walk-forward-slow", 0.2), ("walk-forward-fast", 0.4)]:
+                path = root / name
+                path.mkdir()
+                metrics = {q.M+k: 1 for k in (*q.KINEMATICS, "leftStrides", "rightStrides", "shoeClearance")}
+                metrics[q.M+"speed"] = speed
+                natural[name] = {"metrics": metrics}
+                for stem in ["calibration1", "calibration2", "take"]:
+                    clip = path / (stem + ".nbref")
+                    clip.write_bytes((name + stem).encode())
+                    clip.with_suffix(".metrics.json").write_text(json.dumps(metrics))
+                    if stem == "take":
+                        descriptor = q.calibrate([("flat", clip)])["sources"][0]
+                        (path / "take.json").write_text(json.dumps(descriptor))
+                    else:
+                        files.append(("flat", clip))
+            frozen = q.calibrate(files)
+            def check():
+                return q.movement_checks(natural, {"surface": "flat"}, frozen, root)
+            result = check()
+            self.assertEqual(result["human"][0], q.PASS)
+            self.assertEqual(result["video"][0], q.OPEN)
+            self.assertEqual(len({r["referenceSHA256"] for r in result["scenarios"].values()}), 2)
+            fast = root / "walk-forward-fast"
+            (fast / "take.json").rename(root / "take.json")
+            result = check()
+            self.assertEqual(result["human"][0], q.OPEN)
+            self.assertEqual(result["scenarios"]["walk-forward-slow"]["human"][0], q.PASS)
+            self.assertIn("missing", result["scenarios"]["walk-forward-fast"]["human"][1])
+            del natural["walk-forward-fast"]
+            self.assertEqual(check()["human"][0], q.OPEN)
+            natural["walk-forward-slow"]["metrics"][q.M+"ankleDrift"] = 3
+            self.assertEqual(check()["human"][0], q.FAIL)
+
+    def test_legacy_rough_scenario_is_not_a_course_crossing(self):
+        for passed in (True, False):
+            record = dict(reports={"locomotion": {"rough": dict(passed=passed, metrics={})}}, independent=True)
+            self.assertEqual(q.gate(record, "rough")[0], q.OPEN)
+
     def test_course_requires_a_real_exit(self):
         names = sorted(q.review.LOCOMOTION) + list(q.CONDITIONS[1:])
         def row(name):

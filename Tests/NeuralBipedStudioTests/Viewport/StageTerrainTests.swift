@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 import simd
@@ -220,6 +221,66 @@ extension StageTerrainTests {
         #expect(settings.task.terrain == .mixed)
     }
 
+    @Test func changingStageRebindsBodyPoseAndTerrainWithIdenticalRevisionNumbers() throws {
+        let driver = StageDriver()
+        var previous: StageModel?
+        for (body, kind) in [("humanoid", BipedEnvironmentConfiguration.Terrain.Kind.uneven),
+                             ("humanoid-fingered", .stairsDown), ("humanoid-minimal", .rampUp)] {
+            let pose = try BipedTrainingTask.setupPreview(character: body, terrain: .course(kind, seed: 12))
+            let stage = StageModel()
+            stage.header = pose.header
+            stage.showSurface(pose.surface)
+            stage.frame = pose.frame
+            if let previous {
+                #expect(previous.headerRevision == stage.headerRevision)
+                #expect(previous.terrainRevision == stage.terrainRevision)
+                #expect(previous.frameRevision == stage.frameRevision)
+            }
+            driver.tick(stage, dt: 1.0 / 60)
+            try verifyScene(driver, stage)
+            previous = stage
+        }
+    }
+
+    private func verifyScene(_ driver: StageDriver, _ stage: StageModel) throws {
+        let frame = try #require(stage.frame)
+        #expect(driver.scene.plan?.bodyNames == stage.header?.bodyNames)
+        try #require(driver.pose.bodyCount == frame.bodyCount)
+        for i in 0..<frame.bodyCount {
+            let v = frame.bodyPositions
+            let point = StageAxes.stage(SIMD3(v[3*i], v[3*i+1], v[3*i+2]))
+            #expect(simd_distance(point, driver.pose.positions[i]) < 0.0001)
+        }
+        let expected = stage.stairBoxes.isEmpty ? stage.terrain.flatMap(StageTerrainMesh.init(field:))
+                                                : StageTerrainMesh(boxes: stage.stairBoxes)
+        let matches = driver.scene.terrain == expected
+        try #require(matches, "The renderer retained a different terrain mesh.")
+    }
+
+    /// Read the light neutral shell in the actual BGRA8 capture. The dark floor
+    /// and coloured step markings must not make an empty or cropped shot pass.
+    private func verifyFraming(_ image: CGImage, label: String) throws {
+        let bytes = try #require(image.dataProvider?.data)
+        let pixels = try #require(CFDataGetBytePtr(bytes))
+        try #require(image.bitsPerPixel == 32 && CFDataGetLength(bytes) >= image.height * image.bytesPerRow)
+        var top = image.height, bottom = -1, count = 0
+        for y in 0..<image.height {
+            let row = pixels.advanced(by: image.bytesPerRow * y)
+            for x in 0..<image.width {
+                let i = x * 4
+                let low = min(row[i], row[i+1], row[i+2])
+                guard low > 145, max(row[i], row[i+1], row[i+2]) - low < 40 else { continue }
+                top = min(top, y)
+                bottom = max(bottom, y)
+                count += 1
+            }
+        }
+        #expect(count > image.width * image.height / 500 && bottom - top > image.height / 3,
+                "Missing or undersized shell in \(label)")
+        #expect(top >= image.height / 40 && bottom < image.height - image.height / 40,
+                "Head or boots cropped in \(label)")
+    }
+
     /// Static physics reset views only. Never count these toward the movement or video gates.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["NBS_GPU_TESTS"] == "1" &&
                    ProcessInfo.processInfo.environment["NBS_VIEWPORT_REVIEW"] != nil))
@@ -239,18 +300,16 @@ extension StageTerrainTests {
                 stage.showsContacts = false
                 stage.showsCenterOfMass = false
                 stage.showsVelocity = false
-                stage.cameraMode = .free
                 stage.showSurface(pose.surface)
-                stage.camera.anchor = [route == nil ? 0 : 1.05, StageAxes.stage(pose.frame.centerOfMass).y, 0]
-                stage.camera.distance = route == nil ? 3.45 : 4.8
-                stage.camera.yaw = route == nil ? 0.75 * .pi : 1.125 * .pi
-                stage.camera.pitch = route == nil ? 0.135 : 0.31
                 stage.frame = pose.frame
+                stage.frameSetup(course: route != nil)
                 _ = try await capture.render(stage, dt: 0.016)
                 let image = try await capture.render(stage, dt: 0.016)
+                try verifyScene(capture.driver, stage)
                 #expect(image.width == 1440 && image.height == 900)
                 let label = route?.kind?.rawValue ?? "flat"
                 try StageCapture.writePNG(image, to: folder.appendingPathComponent("\(name)-\(label).png"))
+                try verifyFraming(image, label: "\(name)-\(label)")
             }
         }
     }

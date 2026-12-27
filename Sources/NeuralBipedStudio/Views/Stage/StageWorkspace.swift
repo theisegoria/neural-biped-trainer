@@ -166,13 +166,7 @@ private struct SetupStage: View {
     }
 
     private func frameCourse() {
-        stage.resetCamera()
-        let course = request.terrain?.kind != nil
-        stage.camera.pitch = course ? 0.31 : 0.135
-        stage.camera.yaw = course ? 1.125 * .pi : 0.75 * .pi
-        stage.camera.distance = course ? 5.0 : 4.15
-        stage.camera.anchor = [0, stage.frame.map { StageAxes.stage($0.centerOfMass).y } ?? 0.9, 0]
-        stage.camera.panOffset.x = course ? 0.84 : 0
+        stage.frameSetup(course: request.terrain?.kind != nil)
         studio.stageOptions.applyCamera(to: stage)
     }
 

@@ -149,6 +149,34 @@ def visual(folder, identity, reference):
     return merge(marks), "Recorded posture, slipping, clearance, transitions and recovery review"
 
 
+def movement_checks(natural, identity, frozen, folder):
+    """Use the measured speed of each command and retain its individual result."""
+    surface = identity["surface"]
+    scenarios = ("walk-forward-slow", "walk-forward-fast") if surface == "flat" else (surface,)
+    results = {}
+    for name in scenarios:
+        # Do not silently fall back to a shared take when a speed-specific file is missing.
+        directory = folder / name if folder and surface == "flat" else folder
+        reference = directory / "take.json" if directory else None
+        shot = dict(identity, scenario=name) if surface == "flat" else identity
+        if name not in natural:
+            missing = (OPEN, "Scenario absent from evaluation")
+            results[name] = dict(human=missing, video=missing)
+            continue
+        measurements = natural[name]["metrics"]
+        movement = human(measurements, surface, frozen, reference)
+        video = visual(directory, shot, reference)
+        results[name] = dict(human=movement, video=video, speed=measurements.get(M + "speed"))
+        if reference and reference.is_file():
+            results[name]["referenceSHA256"] = read(reference)["sha256"]
+
+    def aggregate(key):
+        return (merge([r[key][0] for r in results.values()]),
+                [f"{name}: {r[key][1]}" for name, r in results.items()])
+
+    return dict(human=aggregate("human"), video=aggregate("video"), scenarios=results)
+
+
 def assessment(folder, seed, body):
     summary = read(folder / f"summary-{seed}.json")
     run = folder / f"seed-{seed}"
@@ -197,7 +225,7 @@ def assessment(folder, seed, body):
 def gate(record, surface):
     suites = record["reports"]
     rows = suites["locomotion"]
-    if surface != "flat" and surface not in rows:
+    if surface != "flat" and (surface not in rows or "course.successes" not in rows[surface]["metrics"]):
         return OPEN, "Course absent from the policy layout"
     if surface == "flat":
         failed = [name for name in sorted(review.LOCOMOTION) if not rows[name]["passed"]]
@@ -245,15 +273,10 @@ def scorecard(comparisons, seed, frozen=None, evidence=None):
                 identity = dict(body=body, surface=surface, trainingSeed=s, checkpointSHA256=item["sha256"],
                                 evaluationSeed=item["evaluationSeed"], layoutSeed=item["layoutSeed"])
                 folder = evidence / body / surface / str(s) if evidence else None
-                reference = folder / "take.json" if folder else None
                 physics = gate(item, surface)
-                tests = ("walk-forward-slow", "walk-forward-fast") if surface == "flat" else (surface,)
                 natural = item["reports"]["natural-locomotion"]
-                measures = [human(natural[t]["metrics"], surface, frozen, reference)
-                            for t in tests if t in natural]
-                kinematics = (merge([m[0] for m in measures]), list(dict.fromkeys(m[1] for m in measures)))
-                video = visual(folder, identity, reference)
-                reviews.append(dict(identity=identity, physics=physics, human=kinematics, video=video))
+                reviews.append(dict(identity=identity, physics=physics,
+                                    **movement_checks(natural, identity, frozen, folder)))
             marks = {key: merge([r[key][0] for r in reviews] + ([] if len(reviews) == 3 else [OPEN]))
                      for key in CHECKS}
             rows.append(dict(body=body, surface=surface, checks=marks, pairedWin=confirmed, evidence=reviews,
