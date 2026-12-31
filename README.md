@@ -63,8 +63,22 @@ requires the app, helper, and MuJoCo to share a real Team ID; ad hoc signing can
 build needs an installed **Developer ID Application** certificate. For Xcode, set `CODE_SIGN_IDENTITY` to that
 identity, `DEVELOPMENT_TEAM` to its team, and `ENABLE_HARDENED_RUNTIME=YES` for all targets. For the bundle script,
 use `HARDENED=1 SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" Scripts/make-app.sh`; it signs all three
-components with that identity. No library-validation bypass entitlement is used. Notarization is a separate
-step, and there is no signed download yet.
+components with that identity. No library-validation bypass entitlement is used.
+
+### Check a Mac distribution build
+
+Use the **Neural Biped Studio** scheme in Xcode to archive and export for Developer ID. Keep the helper
+inside the app so it can load MuJoCo and the bundled character resources. From the matching source checkout,
+run the first check on your signed Xcode export. After notarization, run the second check on the installed copy.
+
+```bash
+Scripts/check-distribution.sh "/path/to/export/Neural Biped Studio.app"
+Scripts/check-distribution.sh --notarized "/Applications/Neural Biped Studio.app"
+```
+
+Both checks verify the signatures, resources and notices, read the humanoid and create a temporary demo run.
+The second also checks the stapled ticket and Gatekeeper. Neither starts training or submits a build.
+Demo recordings illustrate the interface. See the [measured baseline](docs/BASELINE.md) for walking results.
 
 ## The app
 

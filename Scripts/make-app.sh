@@ -24,6 +24,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resourc
 cp "$BIN/NeuralBipedStudio" "$APP/Contents/MacOS/Neural Biped Studio"
 cp "$BIN/neural-biped" "$APP/Contents/MacOS/neural-biped"
 cp "$MUJOCO" "$APP/Contents/Frameworks/libmujoco.dylib"
+cp LICENSE NOTICE Vendor/MuJoCo/LICENSES_THIRD_PARTY.md "$APP/Contents/Resources/"
 
 # Run paths: drop the build machine's absolute paths SwiftPM adds, keep @loader_path, add the bundle's Frameworks.
 for exe in "$APP/Contents/MacOS/Neural Biped Studio" "$APP/Contents/MacOS/neural-biped"; do

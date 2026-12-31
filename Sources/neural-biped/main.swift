@@ -51,6 +51,7 @@ let commands: [(name: String, summary: String, run: ([String]) throws -> Int32)]
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 guard let name = arguments.first else { print(usage()); exit(0) }
+if name == "--help" || name == "-h" || name == "help" { print(usage()); exit(0) }
 if name == "version" || name == "--version" { print("neural-biped \(NeuralBipedKit.version)"); exit(0) }
 guard let command = commands.first(where: { $0.name == name }) else {
     try? FileHandle.standardError.write(contentsOf: Data("neural-biped: unknown command '\(name)'\n\(usage())\n".utf8))

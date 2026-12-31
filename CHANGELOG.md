@@ -4,6 +4,8 @@
 
 ### New
 
+- The app now includes its license, credits and the third-party notices from MuJoCo 3.17.0. The command-line helper prints its command list for `--help`, `-h` and `help`.
+
 - **File → Import Motion Reference…** and `neural-biped reference` open Motion Studio takes as read-only humanoid replays. Scrub the original foot contacts in Setup and jump to a complete stride within one take.
 - **Create stride draft** saves a 16-sample hip and knee guide in a separate humanoid run that works without the recording. Replay follows recorded poses. Use unassisted evaluation of a trained checkpoint to measure independent walking and turning.
 - The optional **Gait clock** adds two phase inputs per foot. Mirroring exchanges left and right phases along with the foot contacts. Evaluation removes the stride guide and keeps the clock in sync with changes in commanded speed. Exported bundles retain the clock settings.

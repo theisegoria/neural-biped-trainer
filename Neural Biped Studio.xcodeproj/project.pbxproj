@@ -22,6 +22,7 @@
 		2E18AE4178F488E8DAF0F875 /* RecordingPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE07D5ACBFEDC22AF5BCB886 /* RecordingPlayer.swift */; };
 		2E455ECCE34D3258FA84B38B /* AppSounds.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE25E0A919EAABC564472FEA /* AppSounds.swift */; };
 		2EA40919E9586675CA9C0D24 /* NeuralBipedKit in Frameworks */ = {isa = PBXBuildFile; productRef = 117F511BD9CFF47242D1DA73 /* NeuralBipedKit */; };
+		38A183820164FDC7CD2E9172 /* NOTICE in Resources */ = {isa = PBXBuildFile; fileRef = D3694765FCED691B77D8B76F /* NOTICE */; };
 		3D322B4FCDC4BE3860F0C459 /* StageMeshes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0362836427ED7164955E8B03 /* StageMeshes.swift */; };
 		3F9974F29050F88D59AC4ACF /* StageAxes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CDABAA4A43F7DD36C993EAF /* StageAxes.swift */; };
 		4130DABAFEFFE55C3B252982 /* StageCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9913BBFD37B572FD932106E9 /* StageCapture.swift */; };
@@ -30,6 +31,7 @@
 		4B86A3057A50303C410D142E /* NumericSettingRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A318FE0EC8E64003951DECF2 /* NumericSettingRow.swift */; };
 		4C34D41E423BD838FA0C433F /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6423E7AE6EA6829160F4CC09 /* main.swift */; };
 		5142F027AE5C9170AF7757D4 /* NeuralBipedStudioUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE9026700FB09559305F1C92 /* NeuralBipedStudioUITests.swift */; };
+		52459A9D38BA9780ECB31793 /* LICENSES_THIRD_PARTY.md in Resources */ = {isa = PBXBuildFile; fileRef = CDCB743FC6D694594C24BCB9 /* LICENSES_THIRD_PARTY.md */; };
 		53742939AA2F294655C8D0D5 /* HealthPill.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BC647C5AA08CE04C6AC1A10 /* HealthPill.swift */; };
 		5C6CCB2866F5DE46623D21A6 /* StageMetalSkinner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E9DE32F89BE63B5459F6C94 /* StageMetalSkinner.swift */; };
 		5D7DB2D2F00485C93CBCC3B3 /* RunLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = C942031EECBBDCADEC3385E6 /* RunLibrary.swift */; };
@@ -83,6 +85,7 @@
 		B82D35D9B378D3674C52F511 /* StudioModel+Exports.swift in Sources */ = {isa = PBXBuildFile; fileRef = A79D7288795438EE77C2E617 /* StudioModel+Exports.swift */; };
 		B8662282015E45816CF80D2F /* Formatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11716774AC9F090A064E4041 /* Formatting.swift */; };
 		BE29079CC7408C553E654D7C /* SampleRuns.swift in Sources */ = {isa = PBXBuildFile; fileRef = A250C40EC142DD298CB7E896 /* SampleRuns.swift */; };
+		BEE5E43E55419FBD36FD788B /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 259B942F0981A9F507BB1D47 /* LICENSE */; };
 		BEF1DD7401262E40259613A9 /* ProjectDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B3795B9C6D284FE2A22D430 /* ProjectDocument.swift */; };
 		C1AA0DF0EF3281B0534C5084 /* StageCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = 798A0BC3874C1B98F37C1691 /* StageCamera.swift */; };
 		C5DA20A110BE170C1CFC3EF9 /* StageOverlayMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C7A497E5723F32C5BE94598 /* StageOverlayMath.swift */; };
@@ -146,6 +149,7 @@
 		20F121383C4492D73F27BC8C /* ExperimentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperimentView.swift; sourceTree = "<group>"; };
 		211623A23EF145811A7138BE /* StageControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageControls.swift; sourceTree = "<group>"; };
 		23ED06DEB572DA28528EC199 /* Neural Biped Studio.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Neural Biped Studio.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		259B942F0981A9F507BB1D47 /* LICENSE */ = {isa = PBXFileReference; path = LICENSE; sourceTree = "<group>"; };
 		27B0F2C5141066FC9F6325BD /* StageSkin.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = StageSkin.metal; sourceTree = "<group>"; };
 		29A932820CDCD616039AB0BC /* RunRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunRow.swift; sourceTree = "<group>"; };
 		2AB5E0DCF5D8AC987919A950 /* StudioModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioModel.swift; sourceTree = "<group>"; };
@@ -222,7 +226,9 @@
 		C8E624BBB12FD2C174D72E0E /* SupervisorSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupervisorSummary.swift; sourceTree = "<group>"; };
 		C942031EECBBDCADEC3385E6 /* RunLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunLibrary.swift; sourceTree = "<group>"; };
 		CC2AE68856D81C3394B02E2E /* StudioCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioCommands.swift; sourceTree = "<group>"; };
+		CDCB743FC6D694594C24BCB9 /* LICENSES_THIRD_PARTY.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = LICENSES_THIRD_PARTY.md; sourceTree = "<group>"; };
 		CE07D5ACBFEDC22AF5BCB886 /* RecordingPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingPlayer.swift; sourceTree = "<group>"; };
+		D3694765FCED691B77D8B76F /* NOTICE */ = {isa = PBXFileReference; path = NOTICE; sourceTree = "<group>"; };
 		D3FB543033F8789AFC982530 /* ExperimentPair.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperimentPair.swift; sourceTree = "<group>"; };
 		D526820F6CEC81878AE583FA /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		D5301947E327442E5BAF3EFB /* TrainingTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingTab.swift; sourceTree = "<group>"; };
@@ -307,6 +313,22 @@
 				B1AB6D541193737CC3D2198C /* StageView.swift */,
 			);
 			path = Viewport;
+			sourceTree = "<group>";
+		};
+		16AF4D3BCF1C114032010CB8 /* MuJoCo */ = {
+			isa = PBXGroup;
+			children = (
+				CDCB743FC6D694594C24BCB9 /* LICENSES_THIRD_PARTY.md */,
+			);
+			path = MuJoCo;
+			sourceTree = "<group>";
+		};
+		16F25F7C45CBFF3D102E1CFD /* Vendor */ = {
+			isa = PBXGroup;
+			children = (
+				16AF4D3BCF1C114032010CB8 /* MuJoCo */,
+			);
+			path = Vendor;
 			sourceTree = "<group>";
 		};
 		2D09F539EC84B0AB945E3B32 /* Windows */ = {
@@ -399,10 +421,13 @@
 		9D36B410BF534472EC0423EB = {
 			isa = PBXGroup;
 			children = (
+				259B942F0981A9F507BB1D47 /* LICENSE */,
+				D3694765FCED691B77D8B76F /* NOTICE */,
 				A79CF455C9922C85E348C801 /* Packages */,
 				D5DCF3E99ED7F56552F81D43 /* Resources */,
 				E92AD0EC59678EE090D3633F /* Sources */,
 				095D86B15F05C53AE4A16AD6 /* UITests */,
+				16F25F7C45CBFF3D102E1CFD /* Vendor */,
 				3DF7A47E1F16E11C4F32DB88 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -635,6 +660,7 @@
 			knownRegions = (
 				Base,
 				en,
+				ja,
 			);
 			mainGroup = 9D36B410BF534472EC0423EB;
 			minimizedProjectReferenceProxies = 1;
@@ -659,7 +685,10 @@
 			files = (
 				78D25CB4A4D15BEB931FB5BC /* .gitkeep in Resources */,
 				96672207DBE88261BC1936E3 /* Bodies in Resources */,
+				BEE5E43E55419FBD36FD788B /* LICENSE in Resources */,
+				52459A9D38BA9780ECB31793 /* LICENSES_THIRD_PARTY.md in Resources */,
 				7CF74FDD157257F20A307D2C /* Localizable.xcstrings in Resources */,
+				38A183820164FDC7CD2E9172 /* NOTICE in Resources */,
 				723D6FF75EBD37DB02C3B46F /* NeuralBipedStudio.icon in Resources */,
 				26E474452A5B235540F2D9C7 /* Sounds in Resources */,
 			);

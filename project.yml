@@ -44,6 +44,12 @@ targets:
         excludes: [Resources]
       - path: Sources/NeuralBipedStudio/Resources
         buildPhase: resources
+      - path: LICENSE
+        buildPhase: resources
+      - path: NOTICE
+        buildPhase: resources
+      - path: Vendor/MuJoCo/LICENSES_THIRD_PARTY.md
+        buildPhase: resources
       - path: Resources/NeuralBipedStudio.icon
         type: file
         buildPhase: resources
