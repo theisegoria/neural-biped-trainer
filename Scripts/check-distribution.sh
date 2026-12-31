@@ -33,8 +33,10 @@ for binary in "$app" "$cli" "$dylib"; do
 done
 for binary in "$app/Contents/MacOS/Neural Biped Studio" "$cli" "$dylib"; do
     lipo -verify_arch arm64 "$binary"
-    dependencies="$(otool -L "$binary")"
-    paths="$(otool -l "$binary" | awk '/cmd LC_RPATH/{getline;getline;print $2}')"
+    # The first line names the inspected file, often beneath the developer's home.
+    # Only load commands describe locations needed at runtime.
+    dependencies="$(otool -L "$binary" | sed '1d')"
+    paths="$(otool -l "$binary" | awk '/cmd LC_RPATH/{getline; getline; sub(/^ *path /, ""); print}')"
     if grep -Eq '^[[:space:]]*/(Users|private|tmp|opt|usr/local)/' <<< "$dependencies"$'\n'"$paths"; then
         fail "Local runtime path in $binary"
     fi
