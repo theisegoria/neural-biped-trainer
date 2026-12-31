@@ -76,7 +76,7 @@ Scripts/check-distribution.sh "/path/to/export/Neural Biped Studio.app"
 Scripts/check-distribution.sh --notarized "/Applications/Neural Biped Studio.app"
 ```
 
-Both checks verify the signatures, resources and notices, read the humanoid and create a temporary demo run.
+Both checks verify the signatures, resources, Japanese interface strings and notices, read the humanoid and create a temporary demo run.
 The second also checks the stapled ticket and Gatekeeper. Neither starts training or submits a build.
 Demo recordings illustrate the interface. See the [measured baseline](docs/BASELINE.md) for walking results.
 

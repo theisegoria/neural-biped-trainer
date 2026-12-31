@@ -64,21 +64,15 @@ targets:
     dependencies:
       - package: NeuralBipedStudio
         product: NeuralBipedKit
-      # The helper is built first and copied into Contents/MacOS by the build phase below.
+      # Let Xcode follow the archive's uninstalled product and sign the embedded tool.
       - target: NeuralBipedHelper
-        embed: false
+        embed: true
+        codeSign: true
+        link: false
+        copy:
+          destination: executables
       # MuJoCo's dylib comes in through NeuralBipedKit's CMuJoCo binary target; Xcode embeds a package's dynamic
       # binary targets in Contents/Frameworks and signs them with the app.
-    postBuildScripts:
-      - name: Embed the training helper
-        basedOnDependencyAnalysis: false
-        inputFiles: ['$(BUILT_PRODUCTS_DIR)/neural-biped']
-        outputFiles: ['$(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)/neural-biped']
-        script: |
-          set -euo pipefail
-          cp -f "$BUILT_PRODUCTS_DIR/neural-biped" "$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH/neural-biped"
-          # The helper target is already signed; copying preserves its signature.
-
     settings:
       base:
         PRODUCT_NAME: Neural Biped Studio

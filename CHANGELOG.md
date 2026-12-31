@@ -4,6 +4,9 @@
 
 ### New
 
+- Japanese controls, settings, training messages and replay tools are included in both the Xcode and command-line app bundles.
+- Xcode now embeds and signs the training helper during Archive using a Copy Files phase. This keeps build script sandboxing enabled when the helper is an uninstalled archive product.
+
 - The app now includes its license, credits and the third-party notices from MuJoCo 3.17.0. The command-line helper prints its command list for `--help`, `-h` and `help`.
 
 - **File → Import Motion Reference…** and `neural-biped reference` open Motion Studio takes as read-only humanoid replays. Scrub the original foot contacts in Setup and jump to a complete stride within one take.

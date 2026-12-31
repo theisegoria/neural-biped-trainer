@@ -1,62 +1,3032 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ %@, %@ %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ %@、%@ %@"
+          }
+        }
+      }
+    },
+    "%@ GB free for checkpoints and recordings." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チェックポイントと記録用に%@ GBの空きがあります。"
+          }
+        }
+      }
+    },
+    "%@ N" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ N"
+          }
+        }
+      }
+    },
+    "%@ N·m" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ N·m"
+          }
+        }
+      }
+    },
+    "%@ W" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ W"
+          }
+        }
+      }
+    },
+    "%@ could not be moved to the Trash." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@をゴミ箱に移せませんでした。"
+          }
+        }
+      }
+    },
+    "%@ could not be read: %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@を読み取れませんでした（%@）"
+          }
+        }
+      }
+    },
+    "%@ finished with a best score of %@." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@の学習が完了しました。最高スコアは%@です。"
+          }
+        }
+      }
+    },
+    "%@ finished." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@が完了しました。"
+          }
+        }
+      }
+    },
+    "%@ frames" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@フレーム"
+          }
+        }
+      }
+    },
+    "%@ is training." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@は学習中です。"
+          }
+        }
+      }
+    },
+    "%@ left" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "残り%@"
+          }
+        }
+      }
+    },
+    "%@ m" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ m"
+          }
+        }
+      }
+    },
+    "%@ m/s" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ m/s"
+          }
+        }
+      }
+    },
+    "%@ rad/s" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ rad/s"
+          }
+        }
+      }
+    },
+    "%@ s" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@秒"
+          }
+        }
+      }
+    },
+    "%@ samples per update · about %@ updates" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新1回につき%@サンプル・約%@回更新"
+          }
+        }
+      }
+    },
+    "%@ samples/s" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@サンプル/秒"
+          }
+        }
+      }
+    },
+    "%@ steps" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ステップ"
+          }
+        }
+      }
+    },
+    "%@ stopped with an error." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@はエラーで停止しました。"
+          }
+        }
+      }
+    },
+    "%@ updates, drawn at reduced resolution for speed; peaks are kept." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新%@回分を表示しています。描画負荷を抑えるため、ピークを残して表示点を間引いています。"
+          }
+        }
+      }
+    },
+    "%@: %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@：%@"
+          }
+        }
+      }
+    },
+    "%@: %@." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@：%@。"
+          }
+        }
+      }
+    },
+    "%@: evaluated at update %lld, best at update %lld." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@：更新%lldで評価、最高値は更新%lld。"
+          }
+        }
+      }
+    },
+    "%@°" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@°"
+          }
+        }
+      }
+    },
+    "%lld / %lld" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld / %lld"
+          }
+        }
+      }
+    },
+    "%lld bodies" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "剛体%lld個"
+          }
+        }
+      }
+    },
+    "%lld checks failed. Fix them before starting." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld項目に問題があります。開始前に修正してください。"
+          }
+        }
+      }
+    },
+    "%lld environments" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld環境"
+          }
+        }
+      }
+    },
+    "%lld evaluations; latest %@, best %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "評価%lld回、直近%@、最高%@"
+          }
+        }
+      }
+    },
+    "%lld lines of %@ could not be read and were skipped." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@のうち、読み取れなかった%1$lld行をスキップしました。"
+          }
+        }
+      }
+    },
+    "%lld of %lld" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld / %lld"
+          }
+        }
+      }
+    },
+    "%lld of %lld scenarios passed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$lldシナリオ中%1$lld件に合格"
+          }
+        }
+      }
+    },
+    "%lld of %lld seeds" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シード%2$lld件中%1$lld件"
+          }
+        }
+      }
+    },
+    "%lld of %lld seeds summarised" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シード%2$lld件中%1$lld件を集計済み"
+          }
+        }
+      }
+    },
+    "%lld performance, %lld efficiency" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高性能%lld、高効率%lld"
+          }
+        }
+      }
+    },
+    "%lld runs" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行%lld件"
+          }
+        }
+      }
+    },
+    "%lld stage changes marked" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "段階の変更を%lldか所に表示"
+          }
+        }
+      }
+    },
+    "%lld threads · %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lldスレッド・%@"
+          }
+        }
+      }
+    },
+    "%lld waiting" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld件待機"
+          }
+        }
+      }
+    },
+    "%lld–%lld" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld〜%lld"
+          }
+        }
+      }
+    },
+    "1 run" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行1件"
+          }
+        }
+      }
+    },
+    "16-bit" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "16ビット"
+          }
+        }
+      }
+    },
+    "32-bit" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "32ビット"
+          }
+        }
+      }
+    },
+    "A checkpoint could not be read" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チェックポイントを読み取れませんでした"
+          }
+        }
+      }
+    },
+    "A control pair: compare an arm with it to get a verdict. python3 Scripts/compare-trials.py %@ <arm folder>" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "対照ペアです。試験群と比較すると判定できます。python3 Scripts/compare-trials.py %@ <試験群のフォルダ>"
+          }
+        }
+      }
+    },
+    "A curriculum change from %@ at update %lld follows %@ in the log." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新%2$lldのカリキュラムは「%1$@」からの変更ですが、ログ上の直前の段階は「%3$@」です。"
+          }
+        }
+      }
+    },
+    "A fixed learning rate this high often diverges; consider the adaptive rate." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この学習率のまま固定すると発散しやすくなります。適応学習率の使用をご検討ください。"
+          }
+        }
+      }
+    },
+    "A forward-only task is evaluated on the full suite, including sidesteps and turns, so it is unlikely to pass." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前進だけを学習した場合も横移動や旋回を含む全項目で評価するため、合格は難しくなります。"
+          }
+        }
+      }
+    },
+    "A helper is already running for this run." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この実行ではすでにヘルパーが動作しています。"
+          }
+        }
+      }
+    },
+    "A positive value overrides the native Gaussian entropy weight. Zero keeps the network setting." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正の値を指定するとガウス分布のエントロピーの重みを上書きします。0ならネットワークの設定を使います。"
+          }
+        }
+      }
+    },
+    "A project holds related runs and the settings the next one starts from." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロジェクトには関連する実行と、次の実行で使う初期設定をまとめて保存します。"
+          }
+        }
+      }
+    },
+    "A rollback after update %lld has no matching intervention record." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新%lld後の復元に対応する介入記録がありません。"
+          }
+        }
+      }
+    },
+    "A training signal is outside its usual range; the supervisor is watching it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習指標が通常の範囲から外れたため、監視を続けています。"
+          }
+        }
+      }
+    },
+    "About Neural Biped Studio" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neural Biped Studioについて"
+          }
+        }
+      }
+    },
+    "About update %lld" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新%lld付近"
+          }
+        }
+      }
+    },
+    "Action-rate penalty" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "行動変化のペナルティ"
+          }
+        }
+      }
+    },
+    "Actions" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "行動"
+          }
+        }
+      }
+    },
+    "Actions at limits" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上限または下限に達した行動"
+          }
+        }
+      }
+    },
+    "Actions pinned at their limits" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "行動が上限または下限に張り付きました"
+          }
+        }
+      }
+    },
+    "Actual" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実測値"
+          }
+        }
+      }
+    },
+    "Adaptive learning rate" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "適応学習率"
+          }
+        }
+      }
+    },
+    "Add Job" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ジョブを追加"
+          }
+        }
+      }
+    },
+    "Add Project to Queue" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロジェクトをキューに追加"
+          }
+        }
+      }
+    },
+    "Add Selected Project" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択したプロジェクトを追加"
+          }
+        }
+      }
+    },
+    "Add a project to the queue to train it after the current run, with a different seed or budget if you like. Jobs run one after another." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロジェクトをキューに追加すると、現在の実行が終わり次第、順番に学習します。必要に応じてシードや学習予算を変更できます。"
+          }
+        }
+      }
+    },
+    "Add the selected project as a job (⌥⌘N)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択したプロジェクトをジョブとして追加（⌥⌘N）"
+          }
+        }
+      }
+    },
+    "Add to Queue" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューに追加"
+          }
+        }
+      }
+    },
+    "Adjusted" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "調整済み"
+          }
+        }
+      }
+    },
+    "Advance on competence" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "習熟度に応じて進める"
+          }
+        }
+      }
+    },
+    "After a setback, restore the earlier stage’s best evaluated policy if available. Time and samples already spent still count." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "段階が下がったときは、前の段階で評価が最も高かった方策があれば復元します。それまでの時間とサンプル数は引き続きカウントします。"
+          }
+        }
+      }
+    },
+    "Alive" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "転倒の回避"
+          }
+        }
+      }
+    },
+    "All surfaces" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべての路面"
+          }
+        }
+      }
+    },
+    "Allow Defaults If Missing" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定がない場合はデフォルトを許可"
+          }
+        }
+      }
+    },
+    "An arm wins only if it is better on every paired seed on the first metric that differs. The metrics in order are %@." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最初に差が出た指標で、対応するすべてのシードについて対照群を上回った場合のみ、試験群の勝ちと判定します。指標の優先順は%@です。"
+          }
+        }
+      }
+    },
+    "Any batch size" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任意のバッチサイズ"
+          }
+        }
+      }
+    },
+    "Approximate KL" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "近似KL"
+          }
+        }
+      }
+    },
+    "Arm" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試験群"
+          }
+        }
+      }
+    },
+    "Arm %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試験群%@"
+          }
+        }
+      }
+    },
+    "Ask before moving a run to the Trash" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行をゴミ箱に移す前に確認"
+          }
+        }
+      }
+    },
+    "Balance assist not needed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バランス補助が不要になりました"
+          }
+        }
+      }
+    },
+    "Batch" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バッチ"
+          }
+        }
+      }
+    },
+    "Beats control" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "対照群を上回る"
+          }
+        }
+      }
+    },
+    "Before Training" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習を始める前に"
+          }
+        }
+      }
+    },
+    "Benchmark failed." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ベンチマークに失敗しました。"
+          }
+        }
+      }
+    },
+    "Best" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最良"
+          }
+        }
+      }
+    },
+    "Best Score" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最高スコア"
+          }
+        }
+      }
+    },
+    "Best checkpoint pass rate" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最良チェックポイントの合格率"
+          }
+        }
+      }
+    },
+    "Best evaluated" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "評価が最も高いもの"
+          }
+        }
+      }
+    },
+    "Best evaluation score" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最高評価スコア"
+          }
+        }
+      }
+    },
+    "Best score" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最高スコア"
+          }
+        }
+      }
+    },
+    "Bias–variance trade-off of advantage estimation." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アドバンテージ推定のバイアスと分散のバランスを調整します。"
+          }
+        }
+      }
+    },
+    "Body" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "身体モデル"
+          }
+        }
+      }
+    },
+    "Body masses are scaled by up to this much either way." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "各剛体の質量をこの割合まで増減します。"
+          }
+        }
+      }
+    },
+    "Both feet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "両足"
+          }
+        }
+      }
+    },
+    "Budget" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習予算"
+          }
+        }
+      }
+    },
+    "Bundle" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バンドル"
+          }
+        }
+      }
+    },
+    "CPU" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU"
+          }
+        }
+      }
+    },
+    "CPU and GPU" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPUとGPU"
+          }
+        }
+      }
+    },
+    "CPU and Neural Engine" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPUとNeural Engine"
+          }
+        }
+      }
+    },
+    "CPU, GPU and Neural Engine" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU、GPU、Neural Engine"
+          }
+        }
+      }
+    },
+    "Camera" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カメラ"
+          }
+        }
+      }
+    },
+    "Camera for a newly opened run" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行を開いたときのカメラ"
+          }
+        }
+      }
+    },
+    "Cancel" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャンセル"
+          }
+        }
+      }
+    },
+    "Cancel Export" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き出しをキャンセル"
+          }
+        }
+      }
+    },
+    "Cancel Job" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ジョブをキャンセル"
+          }
+        }
+      }
+    },
+    "Cancel this job (⌘⌫)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このジョブをキャンセル（⌘⌫）"
+          }
+        }
+      }
+    },
+    "Cancelled" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャンセル済み"
+          }
+        }
+      }
+    },
     "Cannot Open Training Queue" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "トレーニングキューを開けません"
+            "value" : "学習キューを開けません"
           }
         }
       }
     },
-    "The saved queue is unchanged. Restore queue.json or open it in the version that saved it." : {
+    "Cannot read reference" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "保存済みのキューは変更されていません。queue.json を復元するか、保存時のバージョンで開いてください。"
+            "value" : "参照データを読み取れません"
           }
         }
       }
     },
-    "Try Again" : {
+    "Centre of Mass" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "再試行"
+            "value" : "重心"
           }
         }
       }
     },
-    "Needs Review" : {
+    "Centre of Mass: the balance point and where it falls on the ground" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要確認"
+            "value" : "重心：身体の重心と地面への投影位置"
           }
         }
       }
     },
-    "Review…" : {
+    "Change this job's seed, budget or learning rate" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "確認…"
+            "value" : "このジョブのシード、学習予算、学習率を変更します"
           }
         }
       }
     },
-    "Pause the queue to review this job’s missing settings." : {
+    "Character" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "キューを一時停止して、このジョブの不足している設定を確認してください。"
+            "value" : "キャラクター"
+          }
+        }
+      }
+    },
+    "Checked on" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検証環境"
+          }
+        }
+      }
+    },
+    "Checking the settings and this Mac." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定とこのMacを確認しています。"
+          }
+        }
+      }
+    },
+    "Checking…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確認中…"
+          }
+        }
+      }
+    },
+    "Checkpoint" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チェックポイント"
+          }
+        }
+      }
+    },
+    "Checkpoint update" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チェックポイントの更新番号"
+          }
+        }
+      }
+    },
+    "Checkpoints" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チェックポイント"
+          }
+        }
+      }
+    },
+    "Chip" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チップ"
+          }
+        }
+      }
+    },
+    "Choose" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択"
+          }
+        }
+      }
+    },
+    "Choose Resume to continue training." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習を続けるには「再開」を選択してください。"
+          }
+        }
+      }
+    },
+    "Choose Start Over to recover this run." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この実行を復旧するには「最初からやり直す」を選択してください。"
+          }
+        }
+      }
+    },
+    "Choose a native humanoid to match the stride." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ストライドを合わせるには内蔵のヒューマノイドを選択してください。"
+          }
+        }
+      }
+    },
+    "Choose a neural-biped executable" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "neural-bipedの実行ファイルを選択してください"
+          }
+        }
+      }
+    },
+    "Choose a positive height for rough terrain." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不整地の高さは0より大きい値にしてください。"
+          }
+        }
+      }
+    },
+    "Choose a task and rewards, or start from a reference stride." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "課題と報酬を選ぶか、参照ストライドから始めます。"
+          }
+        }
+      }
+    },
+    "Choose an empty folder for %@, or an existing policy bundle to replace." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@用の空のフォルダか、置き換える既存の方策バンドルを選択してください。"
+          }
+        }
+      }
+    },
+    "Choose the camera (⌘1 to ⌘5); ⌘0 resets it" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カメラを選択（⌘1〜⌘5）、⌘0でリセット"
+          }
+        }
+      }
+    },
+    "Choose the folder that holds your projects and runs" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロジェクトと実行を保存するフォルダを選択してください"
+          }
+        }
+      }
+    },
+    "Choose…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択…"
+          }
+        }
+      }
+    },
+    "Clear Completed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完了分を消去"
+          }
+        }
+      }
+    },
+    "Clip range" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリップ範囲"
+          }
+        }
+      }
+    },
+    "Collection" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "収集"
+          }
+        }
+      }
+    },
+    "Command" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指令"
+          }
+        }
+      }
+    },
+    "Compare %lld Runs" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld件の実行を比較"
+          }
+        }
+      }
+    },
+    "Compare up to four runs" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行を最大4件まで比較"
+          }
+        }
+      }
+    },
+    "Comparing Runs" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行を比較中"
+          }
+        }
+      }
+    },
+    "Comparison out of date" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "比較結果が古くなっています"
+          }
+        }
+      }
+    },
+    "Connecting to the training helper…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習ヘルパーに接続中…"
+          }
+        }
+      }
+    },
+    "Contact Forces" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接触力"
+          }
+        }
+      }
+    },
+    "Contact Forces: where the feet touch the ground, and how hard" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接触力：足が地面に触れる位置と力の大きさ"
+          }
+        }
+      }
+    },
+    "Control" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "対照群"
+          }
+        }
+      }
+    },
+    "Control steps each environment collects per update." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新ごとに各環境で収集する制御ステップ数です。"
+          }
+        }
+      }
+    },
+    "Control unavailable" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "対照群がありません"
+          }
+        }
+      }
+    },
+    "Could not be read" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み取り不可"
+          }
+        }
+      }
+    },
+    "Could not encode the native run configuration." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内蔵の学習機能用の実行設定をエンコードできませんでした。"
+          }
+        }
+      }
+    },
+    "Could not open the motion reference." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参照モーションを開けませんでした。"
+          }
+        }
+      }
+    },
+    "Could not prepare the motion reference." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参照モーションを準備できませんでした。"
+          }
+        }
+      }
+    },
+    "Could not save the export location." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き出し先を保存できませんでした。"
+          }
+        }
+      }
+    },
+    "Could not start over." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最初からやり直せませんでした。"
+          }
+        }
+      }
+    },
+    "Create" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作成"
+          }
+        }
+      }
+    },
+    "Create Your First Project" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最初のプロジェクトを作成"
+          }
+        }
+      }
+    },
+    "Create a project to hold related runs (⇧⌘N)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "関連する実行をまとめるプロジェクトを作成（⇧⌘N）"
+          }
+        }
+      }
+    },
+    "Create a project, set it up, and train its first run." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロジェクトを作成し、設定を済ませたら最初の学習を始めましょう。"
+          }
+        }
+      }
+    },
+    "Create a project, then press Train (⇧⌘N)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロジェクトを作成（⇧⌘N）し、「学習」を押してください"
+          }
+        }
+      }
+    },
+    "Create stride draft" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ストライドから下書きを作成"
+          }
+        }
+      }
+    },
+    "Curriculum" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カリキュラム"
+          }
+        }
+      }
+    },
+    "Destination" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存先"
+          }
+        }
+      }
+    },
+    "Discount" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "割引率"
+          }
+        }
+      }
+    },
+    "Disk space" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ディスク容量"
+          }
+        }
+      }
+    },
+    "Dismiss" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "閉じる"
+          }
+        }
+      }
+    },
+    "Downhill" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下り坂"
+          }
+        }
+      }
+    },
+    "Duplicate Settings" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定を複製"
+          }
+        }
+      }
+    },
+    "Duration" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所要時間"
+          }
+        }
+      }
+    },
+    "Each epoch's batch is split into this many minibatches." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "各エポックのバッチをこの数に分割します。"
+          }
+        }
+      }
+    },
+    "Each project is a folder in the library, and each run a folder in its project, holding everything the run wrote." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブラリにはプロジェクトごとのフォルダがあり、その中に実行ごとのフォルダがあります。各実行の出力はすべてここに保存されます。"
+          }
+        }
+      }
+    },
+    "Edit Overrides…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上書き設定を編集…"
+          }
+        }
+      }
+    },
+    "Effort per metre" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 mあたりの負荷"
+          }
+        }
+      }
+    },
+    "Elapsed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "経過時間"
+          }
+        }
+      }
+    },
+    "Enable required competence checks" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "必要な能力のチェックを有効にする"
+          }
+        }
+      }
+    },
+    "Energy penalty" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エネルギーのペナルティ"
+          }
+        }
+      }
+    },
+    "Enter a number." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "数値を入力してください。"
+          }
+        }
+      }
+    },
+    "Entropy bonus" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エントロピーボーナス"
+          }
+        }
+      }
+    },
+    "Environment steps the run may spend." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行で使用できる環境ステップの上限です。"
+          }
+        }
+      }
+    },
+    "Environments" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "環境数"
+          }
+        }
+      }
+    },
+    "Environments stepped in parallel." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "並列に進める環境の数です。"
+          }
+        }
+      }
+    },
+    "Episode length" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エピソード長"
+          }
+        }
+      }
+    },
+    "Episodes end after this long; the value of the last state is bootstrapped." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この時間でエピソードを終了し、最終状態の価値推定を使ってその先の収益を補います。"
+          }
+        }
+      }
+    },
+    "Epochs per update" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新あたりのエポック数"
+          }
+        }
+      }
+    },
+    "Error" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "誤差"
+          }
+        }
+      }
+    },
+    "Error by update" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新ごとの誤差"
+          }
+        }
+      }
+    },
+    "Evaluate" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "評価"
+          }
+        }
+      }
+    },
+    "Evaluate Now" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今すぐ評価"
+          }
+        }
+      }
+    },
+    "Evaluating" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "評価中"
+          }
+        }
+      }
+    },
+    "Evaluation" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "評価"
+          }
+        }
+      }
+    },
+    "Evaluation could not run" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "評価を実行できませんでした"
+          }
+        }
+      }
+    },
+    "Evaluation runs with the assist off; a clock-driven curriculum may pass late." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "評価時は補助を外します。時間で進むカリキュラムでは合格が遅れることがあります。"
+          }
+        }
+      }
+    },
+    "Evaluation scenario" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "評価シナリオ"
+          }
+        }
+      }
+    },
+    "Evaluation score fell" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "評価スコアが低下しました"
+          }
+        }
+      }
+    },
+    "Every setting is in range." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべての設定が範囲内です。"
+          }
+        }
+      }
+    },
+    "Everything is ready." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "準備が整いました。"
+          }
+        }
+      }
+    },
+    "Experiments" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実験"
+          }
+        }
+      }
+    },
+    "Export" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き出し"
+          }
+        }
+      }
+    },
+    "Export Policy" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方策を書き出す"
+          }
+        }
+      }
+    },
+    "Export Policy…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方策を書き出す…"
+          }
+        }
+      }
+    },
+    "Export request" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き出しリクエスト"
+          }
+        }
+      }
+    },
+    "Export the policy for a game engine (⌘E)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゲームエンジン用に方策を書き出す（⌘E）"
+          }
+        }
+      }
+    },
+    "Exporting and validating…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き出して検証中…"
+          }
+        }
+      }
+    },
+    "Failed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不合格"
+          }
+        }
+      }
+    },
+    "Fast forward (m)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高速前進（m）"
+          }
+        }
+      }
+    },
+    "Fast walk" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高速歩行"
+          }
+        }
+      }
+    },
+    "Feet air time" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "足の滞空時間"
+          }
+        }
+      }
+    },
+    "Final" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最終"
+          }
+        }
+      }
+    },
+    "Finish the current job, then stop starting new ones" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在のジョブが完了したら新しいジョブの開始を一時停止します"
+          }
+        }
+      }
+    },
+    "Finished" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完了"
+          }
+        }
+      }
+    },
+    "Fix the failed checks first" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先に問題のある項目を修正してください"
+          }
+        }
+      }
+    },
+    "Fix the settings marked in Setup first." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先に「設定」で指摘された項目を修正してください。"
+          }
+        }
+      }
+    },
+    "Flat" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平地"
+          }
+        }
+      }
+    },
+    "Flat pass" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平地で合格"
+          }
+        }
+      }
+    },
+    "Folder" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォルダ"
+          }
+        }
+      }
+    },
+    "Follow" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追従"
+          }
+        }
+      }
+    },
+    "Follow the live character again (Space)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブ表示に戻る（スペース）"
+          }
+        }
+      }
+    },
+    "Follow velocity commands" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "速度指令に追従"
+          }
+        }
+      }
+    },
+    "Follows “Play user interface sound effects” in System Settings until you choose here. Sounds mark started, finished and failed runs, evaluations, supervisor interventions and exports." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ここで指定するまでは、システム設定の「ユーザインターフェイスのサウンドエフェクトを再生」に従います。実行の開始、完了、失敗、評価、監視機能による介入、書き出しを音で知らせます。"
+          }
+        }
+      }
+    },
+    "Foot contacts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "足の接地"
+          }
+        }
+      }
+    },
+    "Foot-slip penalty" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "足滑りのペナルティ"
+          }
+        }
+      }
+    },
+    "Forward displacement" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前方への移動量"
+          }
+        }
+      }
+    },
+    "Forward · m/s" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前後・m/s"
+          }
+        }
+      }
+    },
+    "Found at %@." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@で見つかりました。"
+          }
+        }
+      }
+    },
+    "Frame" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フレーム"
+          }
+        }
+      }
+    },
+    "Frames" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フレーム数"
+          }
+        }
+      }
+    },
+    "Free space could not be measured." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空き容量を測定できませんでした。"
+          }
+        }
+      }
+    },
+    "Freeze the view; training continues (Space)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習を続けたまま表示を固定（スペース）"
+          }
+        }
+      }
+    },
+    "Freeze view" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示を固定"
+          }
+        }
+      }
+    },
+    "Front" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正面"
+          }
+        }
+      }
+    },
+    "GAE lambda" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GAEのλ"
+          }
+        }
+      }
+    },
+    "Gait clock" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "歩行周期"
+          }
+        }
+      }
+    },
+    "General" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一般"
+          }
+        }
+      }
+    },
+    "Give the policy two phase inputs per foot. The clock follows the commanded speed." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "足ごとに2つの位相入力を方策に与えます。周期は指令速度に応じて変わります。"
+          }
+        }
+      }
+    },
+    "Gradient became non-finite" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "勾配が非有限値になりました"
+          }
+        }
+      }
+    },
+    "Gradient norm exploded" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "勾配ノルムが急増しました"
+          }
+        }
+      }
+    },
+    "Hardware preset" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ハードウェアプリセット"
+          }
+        }
+      }
+    },
+    "Heading change" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向きの変化"
+          }
+        }
+      }
+    },
+    "Heading left / right (rad)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向き 左／右（rad）"
+          }
+        }
+      }
+    },
+    "Health appears once training starts." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習が始まると健全性が表示されます。"
+          }
+        }
+      }
+    },
+    "Healthy" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正常"
+          }
+        }
+      }
+    },
+    "Heavy humanoid" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重量型ヒューマノイド"
+          }
+        }
+      }
+    },
+    "Height variation of rough terrain." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不整地の高低差です。"
+          }
+        }
+      }
+    },
+    "Hidden layers" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隠れ層"
+          }
+        }
+      }
+    },
+    "Hidden layers of the actor and critic." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アクターとクリティックの隠れ層の数です。"
+          }
+        }
+      }
+    },
+    "Hide Inspector" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インスペクタを隠す"
+          }
+        }
+      }
+    },
+    "Highest friction" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最大摩擦係数"
+          }
+        }
+      }
+    },
+    "Hip and knee matching active" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "股関節と膝の動きを照合中"
+          }
+        }
+      }
+    },
+    "Horizon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ホライズン"
+          }
+        }
+      }
+    },
+    "Horizontal travel" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "水平移動距離"
+          }
+        }
+      }
+    },
+    "How far ahead rewards count (gamma)." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将来の報酬をどの程度重視するかを決める値（γ）です。"
+          }
+        }
+      }
+    },
+    "How strongly the assist steadies the pelvis at first. Evaluation always runs without it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習開始時に骨盤を安定させる補助の強さです。評価時は常に補助を外します。"
+          }
+        }
+      }
+    },
+    "Humanoid" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ヒューマノイド"
+          }
+        }
+      }
+    },
+    "Humanoid with fingers" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指付きヒューマノイド"
+          }
+        }
+      }
+    },
+    "Import Motion Reference…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参照モーションを読み込む…"
+          }
+        }
+      }
+    },
+    "In Neural Motion Studio, mark a moving left–right–left step within one take and export again. Check the original contacts if steady feet left gaps." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neural Motion Studioで、1つのテイクの中から移動中の左・右・左の一連の足運びを指定し、もう一度書き出してください。足の安定性を優先して接地に空白ができた場合は、元の接地を確認してください。"
+          }
+        }
+      }
+    },
+    "Initial balance assist" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "初期バランス補助"
+          }
+        }
+      }
+    },
+    "Inspect a course without changing the training settings" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習設定を変更せずにコースを確認します"
+          }
+        }
+      }
+    },
+    "Inspector" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インスペクタ"
+          }
+        }
+      }
+    },
+    "Inspector section" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インスペクタのセクション"
+          }
+        }
+      }
+    },
+    "Interrupted" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中断"
+          }
+        }
+      }
+    },
+    "Interventions" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "介入回数"
+          }
+        }
+      }
+    },
+    "It may be busy writing a checkpoint; try again in a moment." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チェックポイントを保存している可能性があります。しばらくしてからもう一度お試しください。"
+          }
+        }
+      }
+    },
+    "Joint-limit penalty" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "関節限界のペナルティ"
+          }
+        }
+      }
+    },
+    "Jump to the start of a recorded evaluation" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録した評価の先頭に移動"
+          }
+        }
+      }
+    },
+    "KL divergence" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KLダイバージェンス"
+          }
+        }
+      }
+    },
+    "KL divergence above its bound" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KLダイバージェンスが上限を超えました"
+          }
+        }
+      }
+    },
+    "KL divergence spiked" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KLダイバージェンスが急増しました"
+          }
+        }
+      }
+    },
+    "Largest error" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最大誤差"
+          }
+        }
+      }
+    },
+    "Largest push survived" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "耐えた最大の外力"
+          }
+        }
+      }
+    },
+    "Lateral · m/s" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左右・m/s"
+          }
+        }
+      }
+    },
+    "Latest" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最新"
+          }
+        }
+      }
+    },
+    "Latest evaluation" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直近の評価"
+          }
+        }
+      }
+    },
+    "Latest return" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直近の収益"
+          }
+        }
+      }
+    },
+    "Layout seed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配置シード"
+          }
+        }
+      }
+    },
+    "Learning rate" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習率"
+          }
+        }
+      }
+    },
+    "Learning rate %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習率%@"
+          }
+        }
+      }
+    },
+    "Learning rate held at its limit" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習率を上限に維持しました"
+          }
+        }
+      }
+    },
+    "Left" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左"
+          }
+        }
+      }
+    },
+    "Left foot" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左足"
+          }
+        }
+      }
+    },
+    "Library" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブラリ"
+          }
+        }
+      }
+    },
+    "Live" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブ"
+          }
+        }
+      }
+    },
+    "Live view frozen" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブ表示を固定中"
+          }
+        }
+      }
+    },
+    "Loading the recording…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録を読み込み中…"
+          }
+        }
+      }
+    },
+    "Locomotion evaluation" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移動能力の評価"
+          }
+        }
+      }
+    },
+    "Loss became non-finite" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "損失が非有限値になりました"
+          }
+        }
+      }
+    },
+    "Losses" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "損失"
+          }
+        }
+      }
+    },
+    "Lost a previously passed stage" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以前合格した段階を維持できませんでした"
+          }
+        }
+      }
+    },
+    "Lowered the learning rate" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習率を下げました"
+          }
+        }
+      }
+    },
+    "Lowest friction" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最小摩擦係数"
+          }
+        }
+      }
+    },
+    "Manual evaluation" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手動評価"
+          }
+        }
+      }
+    },
+    "Mass variation" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "質量の変動幅"
+          }
+        }
+      }
+    },
+    "Match reference stride" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参照ストライドに合わせる"
+          }
+        }
+      }
+    },
+    "Mean episode length" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平均エピソード長"
+          }
+        }
+      }
+    },
+    "Mean log-std" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "標準偏差の対数の平均"
+          }
+        }
+      }
+    },
+    "Mean power" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平均出力"
+          }
+        }
+      }
+    },
+    "Mean return" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平均収益"
+          }
+        }
+      }
+    },
+    "Mean survival" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平均継続時間"
+          }
+        }
+      }
+    },
+    "Mean time between pushes." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "押してから次に押すまでの平均時間です。"
+          }
+        }
+      }
+    },
+    "Mean torque" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平均トルク"
+          }
+        }
+      }
+    },
+    "Mean value" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平均値"
+          }
+        }
+      }
+    },
+    "Measured at update %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新%@で計測"
+          }
+        }
+      }
+    },
+    "Memory" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メモリ"
+          }
+        }
+      }
+    },
+    "Minibatches" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミニバッチ数"
+          }
+        }
+      }
+    },
+    "Minibatches must divide the %@ samples per update evenly." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新あたり%@サンプルを均等に分けられるミニバッチ数を指定してください。"
+          }
+        }
+      }
+    },
+    "Minimal humanoid" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "簡易ヒューマノイド"
           }
         }
       }
@@ -71,6 +3041,1326 @@
         }
       }
     },
+    "Motion" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動作"
+          }
+        }
+      }
+    },
+    "Motor strength is scaled by up to this much either way." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モーターの強さをこの割合まで増減します。"
+          }
+        }
+      }
+    },
+    "Motor strength variation" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モーター出力の変動幅"
+          }
+        }
+      }
+    },
+    "Move Down" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下に移動"
+          }
+        }
+      }
+    },
+    "Move Up" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上に移動"
+          }
+        }
+      }
+    },
+    "Move to Trash" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゴミ箱に移す"
+          }
+        }
+      }
+    },
+    "Move to Trash…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゴミ箱に移す…"
+          }
+        }
+      }
+    },
+    "Move “%@” to the Trash?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」をゴミ箱に移しますか？"
+          }
+        }
+      }
+    },
+    "Must be between %@ and %@." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@から%@の範囲で指定してください。"
+          }
+        }
+      }
+    },
+    "Name" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前"
+          }
+        }
+      }
+    },
+    "Needs Review" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要確認"
+          }
+        }
+      }
+    },
+    "Network width" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ネットワークの幅"
+          }
+        }
+      }
+    },
+    "Neural Biped Studio" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neural Biped Studio"
+          }
+        }
+      }
+    },
+    "Neutral starting pose before training" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習前の基本姿勢"
+          }
+        }
+      }
+    },
+    "New Project" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新規プロジェクト"
+          }
+        }
+      }
+    },
+    "New Project…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新規プロジェクト…"
+          }
+        }
+      }
+    },
+    "New Run" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新規実行"
+          }
+        }
+      }
+    },
+    "New runs in this project start with this character." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このプロジェクトの新しい実行では、このキャラクターを使います。"
+          }
+        }
+      }
+    },
+    "Newest First" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい順"
+          }
+        }
+      }
+    },
+    "Next Frame" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次のフレーム"
+          }
+        }
+      }
+    },
+    "No" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いいえ"
+          }
+        }
+      }
+    },
+    "No Evaluations Yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "評価はまだありません"
+          }
+        }
+      }
+    },
+    "No Projects" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロジェクトがありません"
+          }
+        }
+      }
+    },
+    "No Run Selected" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行が選択されていません"
+          }
+        }
+      }
+    },
+    "No Training Jobs" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習ジョブはありません"
+          }
+        }
+      }
+    },
+    "No benchmark yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未計測"
+          }
+        }
+      }
+    },
+    "No character loaded" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャラクター未読込"
+          }
+        }
+      }
+    },
+    "No comparison yet. Compare this pair with its control: python3 Scripts/compare-trials.py <control folder> %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未比較です。対照群と比較してください。python3 Scripts/compare-trials.py <対照群のフォルダ> %@"
+          }
+        }
+      }
+    },
+    "No contact" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接地なし"
+          }
+        }
+      }
+    },
+    "No data yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "データはまだありません"
+          }
+        }
+      }
+    },
+    "No interventions so far." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これまで介入はありません。"
+          }
+        }
+      }
+    },
+    "No reason given." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "理由は指定されていません。"
+          }
+        }
+      }
+    },
+    "No recorded evaluations yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "評価の記録はまだありません"
+          }
+        }
+      }
+    },
+    "No result" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "結果なし"
+          }
+        }
+      }
+    },
+    "No reward terms yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "報酬項はまだありません"
+          }
+        }
+      }
+    },
+    "No updates yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新はまだありません"
+          }
+        }
+      }
+    },
+    "No verdict" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "判定なし"
+          }
+        }
+      }
+    },
+    "Non-finite observations were dropped" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非有限値の観測を除外しました"
+          }
+        }
+      }
+    },
+    "Not connected" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未接続"
+          }
+        }
+      }
+    },
+    "Not found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "見つかりません"
+          }
+        }
+      }
+    },
+    "Not passed yet after %@." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@経過時点で未合格です。"
+          }
+        }
+      }
+    },
+    "Not started" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未開始"
+          }
+        }
+      }
+    },
+    "Nothing Selected" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択なし"
+          }
+        }
+      }
+    },
+    "Nothing has been exported from this run yet." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この実行からはまだ何も書き出していません。"
+          }
+        }
+      }
+    },
+    "Notifications" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知"
+          }
+        }
+      }
+    },
+    "Notifications appear while the app is open, including when its window is closed. macOS asks for permission the first time." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリの起動中は、ウインドウを閉じていても通知が届きます。初回はmacOSが許可を求めます。"
+          }
+        }
+      }
+    },
+    "Numerical parity" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "数値の一致"
+          }
+        }
+      }
+    },
+    "ONNX and archive match" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ONNXとアーカイブが一致"
+          }
+        }
+      }
+    },
+    "Observation noise" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "観測ノイズ"
+          }
+        }
+      }
+    },
+    "Observations" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "観測"
+          }
+        }
+      }
+    },
+    "Off" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフ"
+          }
+        }
+      }
+    },
+    "On" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オン"
+          }
+        }
+      }
+    },
+    "One character per call" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "呼び出しごとに1体"
+          }
+        }
+      }
+    },
+    "Open a .nbref file from Neural Motion Studio for read-only playback." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neural Motion Studioの.nbrefファイルを読み出し専用で再生します。"
+          }
+        }
+      }
+    },
+    "Optimizer" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最適化"
+          }
+        }
+      }
+    },
+    "Or select a project or run in the sidebar." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "または、サイドバーでプロジェクトか実行を選択してください。"
+          }
+        }
+      }
+    },
+    "Orbit" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回転"
+          }
+        }
+      }
+    },
+    "Overlays" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オーバーレイ"
+          }
+        }
+      }
+    },
+    "Override %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@を上書き"
+          }
+        }
+      }
+    },
+    "Overrides" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上書き設定"
+          }
+        }
+      }
+    },
+    "Overrides for %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@の上書き設定"
+          }
+        }
+      }
+    },
+    "PPO's policy ratio clip." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PPOで方策の確率比を制限する範囲です。"
+          }
+        }
+      }
+    },
+    "Pair" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペア"
+          }
+        }
+      }
+    },
+    "Passed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "合格"
+          }
+        }
+      }
+    },
+    "Passed the stage evaluation" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "段階評価に合格しました"
+          }
+        }
+      }
+    },
+    "Passes over each batch of samples." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "各サンプルバッチを学習に使う回数です。"
+          }
+        }
+      }
+    },
+    "Path" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "軌跡"
+          }
+        }
+      }
+    },
+    "Path: where the character has walked" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "軌跡：キャラクターが歩いた経路"
+          }
+        }
+      }
+    },
+    "Pause" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一時停止"
+          }
+        }
+      }
+    },
+    "Pause (Space)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一時停止（スペース）"
+          }
+        }
+      }
+    },
+    "Pause Playback" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生を一時停止"
+          }
+        }
+      }
+    },
+    "Pause Queue" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューを一時停止"
+          }
+        }
+      }
+    },
+    "Pause the queue to review this job’s missing settings." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューを一時停止して、このジョブの不足している設定を確認してください。"
+          }
+        }
+      }
+    },
+    "Pause training; the helper keeps the run in memory (⌥⌘P)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習を一時停止し、ヘルパーが実行データをメモリに保持（⌥⌘P）"
+          }
+        }
+      }
+    },
+    "Paused" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一時停止中"
+          }
+        }
+      }
+    },
+    "Peak force of random pushes; 0 for none." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ランダムに加える力の最大値です。0で無効になります。"
+          }
+        }
+      }
+    },
+    "Penalty on changes between consecutive actions, for smooth motion." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連続する行動の変化を抑えて動きを滑らかにします。"
+          }
+        }
+      }
+    },
+    "Penalty on feet sliding while in contact." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接地中に足が滑ると報酬を減らします。"
+          }
+        }
+      }
+    },
+    "Penalty on joint power." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "関節の出力に応じて報酬を減らします。"
+          }
+        }
+      }
+    },
+    "Penalty on joints pressed against their limits." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "関節が可動域の端に押し付けられると報酬を減らします。"
+          }
+        }
+      }
+    },
+    "Physics became unstable" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "物理シミュレーションが不安定になりました"
+          }
+        }
+      }
+    },
+    "Physics by MuJoCo (Apache License 2.0). Learning with Metal Performance Shaders Graph and Accelerate." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "物理シミュレーションにはMuJoCo（Apache License 2.0）、学習にはMetal Performance Shaders GraphとAccelerateを使用しています。"
+          }
+        }
+      }
+    },
+    "Physics runs on the performance cores, updates on the GPU. Memory is shared by the CPU, the GPU and every app, so runs are sized to leave room." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "物理シミュレーションには高性能コアを、パラメータの更新にはGPUを使います。メモリはCPU、GPU、すべてのアプリで共有するため、余裕を残して実行規模を決めます。"
+          }
+        }
+      }
+    },
+    "Planar velocity error (m/s)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "水平速度の誤差（m/s）"
+          }
+        }
+      }
+    },
+    "Planted foot speed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接地中の足の速度"
+          }
+        }
+      }
+    },
+    "Play" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生"
+          }
+        }
+      }
+    },
+    "Play Recording" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録を再生"
+          }
+        }
+      }
+    },
+    "Play sound effects" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "効果音を再生"
+          }
+        }
+      }
+    },
+    "Play the recorded evaluations (Space)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録した評価を再生（スペース）"
+          }
+        }
+      }
+    },
+    "Playback" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生"
+          }
+        }
+      }
+    },
+    "Playback speed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生速度"
+          }
+        }
+      }
+    },
+    "Policy loss" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方策損失"
+          }
+        }
+      }
+    },
+    "Policy noise (mean log-std)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方策ノイズ（標準偏差の対数の平均）"
+          }
+        }
+      }
+    },
+    "Policy noise collapsed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方策ノイズが急減しました"
+          }
+        }
+      }
+    },
+    "Policy noise saturated" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方策ノイズが飽和しました"
+          }
+        }
+      }
+    },
+    "Precision" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "精度"
+          }
+        }
+      }
+    },
+    "Preparing" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "準備中"
+          }
+        }
+      }
+    },
+    "Preview surface" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路面をプレビュー"
+          }
+        }
+      }
+    },
+    "Previous Frame" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前のフレーム"
+          }
+        }
+      }
+    },
+    "Processor cores" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPUコア"
+          }
+        }
+      }
+    },
+    "Project" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロジェクト"
+          }
+        }
+      }
+    },
+    "Project settings" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロジェクト設定"
+          }
+        }
+      }
+    },
+    "Promoted from %@ to %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@から%@に昇格"
+          }
+        }
+      }
+    },
+    "Promotion" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "昇格"
+          }
+        }
+      }
+    },
+    "Promotion score" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "昇格スコア"
+          }
+        }
+      }
+    },
+    "Push force" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "押す力"
+          }
+        }
+      }
+    },
+    "Push interval" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "押す間隔"
+          }
+        }
+      }
+    },
+    "Queue" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キュー"
+          }
+        }
+      }
+    },
+    "Queued until training and evaluation finish." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習と評価が終わるまで待機します。"
+          }
+        }
+      }
+    },
+    "Raise or lower the learning rate to keep KL near its target" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KLダイバージェンスが目標値に近づくように学習率を調整します"
+          }
+        }
+      }
+    },
+    "Raised the learning rate limit" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習率の上限を引き上げました"
+          }
+        }
+      }
+    },
+    "Randomization" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ランダム化"
+          }
+        }
+      }
+    },
+    "Read-only motion" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み出し専用のモーション"
+          }
+        }
+      }
+    },
+    "Reading motion…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モーションを読み込み中…"
+          }
+        }
+      }
+    },
+    "Reading problems" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込み時の問題"
+          }
+        }
+      }
+    },
+    "Ready, with %lld warnings." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "準備完了。警告が%lld件あります。"
+          }
+        }
+      }
+    },
+    "Realistic humanoid" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "人体モデル"
+          }
+        }
+      }
+    },
+    "Recording" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録"
+          }
+        }
+      }
+    },
+    "Recover previous stage" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前の段階を復元"
+          }
+        }
+      }
+    },
+    "Recovered from %lld interventions." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld回の介入から復旧しました。"
+          }
+        }
+      }
+    },
+    "Reference humanoid (Python model)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参照用ヒューマノイド（Pythonモデル）"
+          }
+        }
+      }
+    },
+    "Reference replay" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参照モーションの再生"
+          }
+        }
+      }
+    },
+    "Reference stride" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参照ストライド"
+          }
+        }
+      }
+    },
+    "Reinstall the app, or choose the helper in Settings. Looked in: %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリを再インストールするか、「設定」でヘルパーを選択してください。検索先：%@"
+          }
+        }
+      }
+    },
+    "Remaining" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "残り時間"
+          }
+        }
+      }
+    },
+    "Remove" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除"
+          }
+        }
+      }
+    },
+    "Remove Request" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リクエストを削除"
+          }
+        }
+      }
+    },
+    "Remove finished, failed and cancelled jobs from the list" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完了、失敗、キャンセルしたジョブをリストから削除します"
+          }
+        }
+      }
+    },
+    "Remove stride matching" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ストライドの照合を解除"
+          }
+        }
+      }
+    },
+    "Remove stride matching to use the legacy comparison model." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "従来の比較モデルを使うにはストライドの照合を解除してください。"
+          }
+        }
+      }
+    },
+    "Replay body" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生モデル"
+          }
+        }
+      }
+    },
+    "Replay only" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生専用"
+          }
+        }
+      }
+    },
     "Require Restored Settings" : {
       "localizations" : {
         "ja" : {
@@ -81,12 +4371,2112 @@
         }
       }
     },
-    "Allow Defaults If Missing" : {
+    "Reset %@ to its default" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設定がない場合はデフォルトを許可"
+            "value" : "%@をデフォルトに戻す"
+          }
+        }
+      }
+    },
+    "Reset All Settings to Defaults" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべての設定をデフォルトに戻す"
+          }
+        }
+      }
+    },
+    "Reset Camera" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カメラをリセット"
+          }
+        }
+      }
+    },
+    "Reset an unstable environment" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不安定な環境をリセットしました"
+          }
+        }
+      }
+    },
+    "Reset to %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@に戻す"
+          }
+        }
+      }
+    },
+    "Reset to the default volume" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音量をデフォルトに戻す"
+          }
+        }
+      }
+    },
+    "Reset volume" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音量をリセット"
+          }
+        }
+      }
+    },
+    "Restored the verified checkpoint" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検証済みチェックポイントを復元しました"
+          }
+        }
+      }
+    },
+    "Resume" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再開"
+          }
+        }
+      }
+    },
+    "Resume the saved checkpoint." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存済みのチェックポイントから再開してください。"
+          }
+        }
+      }
+    },
+    "Resume training (⌥⌘P)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習を再開（⌥⌘P）"
+          }
+        }
+      }
+    },
+    "Resume view" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示を再開"
+          }
+        }
+      }
+    },
+    "Retry Export" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き出しを再試行"
+          }
+        }
+      }
+    },
+    "Return fell off a cliff" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "収益が急落しました"
+          }
+        }
+      }
+    },
+    "Review error" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "判定エラー"
+          }
+        }
+      }
+    },
+    "Review the evaluation results before exporting a policy for Core ML or ONNX." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "評価結果を確認してから、方策をCore MLまたはONNX用に書き出します。"
+          }
+        }
+      }
+    },
+    "Review…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確認…"
+          }
+        }
+      }
+    },
+    "Reward Weights" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "報酬の重み"
+          }
+        }
+      }
+    },
+    "Reward fell sharply" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "報酬が急落しました"
+          }
+        }
+      }
+    },
+    "Reward for keeping the torso upright." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "胴体を直立させているときの報酬です。"
+          }
+        }
+      }
+    },
+    "Reward for matching the commanded velocity." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指令速度に合わせたときの報酬です。"
+          }
+        }
+      }
+    },
+    "Reward for steps of a natural length." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自然な歩幅で歩くと報酬を与えます。"
+          }
+        }
+      }
+    },
+    "Reward per step for not falling." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "転倒しなかったステップごとに与える報酬です。"
+          }
+        }
+      }
+    },
+    "Reward terms" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "報酬項"
+          }
+        }
+      }
+    },
+    "Right" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右"
+          }
+        }
+      }
+    },
+    "Right foot" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右足"
+          }
+        }
+      }
+    },
+    "Robustness" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "頑健性"
+          }
+        }
+      }
+    },
+    "Rolled back" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "復元済み"
+          }
+        }
+      }
+    },
+    "Rolled back to %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@に復元"
+          }
+        }
+      }
+    },
+    "Rolled back to the last healthy checkpoint" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直近の正常なチェックポイントに戻しました"
+          }
+        }
+      }
+    },
+    "Rollouts need about %@ MB of the Mac's shared memory." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ロールアウトにはMacの共有メモリが約%@ MB必要です。"
+          }
+        }
+      }
+    },
+    "Rough" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不整地"
+          }
+        }
+      }
+    },
+    "Run" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行"
+          }
+        }
+      }
+    },
+    "Run %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行%@"
+          }
+        }
+      }
+    },
+    "Run Benchmark" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ベンチマークを実行"
+          }
+        }
+      }
+    },
+    "Run Queue" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューを実行"
+          }
+        }
+      }
+    },
+    "Run health" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行の健全性"
+          }
+        }
+      }
+    },
+    "Run the evaluation suite now (⇧⌘E)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今すぐ全項目を評価（⇧⌘E）"
+          }
+        }
+      }
+    },
+    "Run the waiting jobs one after another" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "待機中のジョブを順番に実行します"
+          }
+        }
+      }
+    },
+    "Run this job earlier (⌥⌘↑)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このジョブを早める（⌥⌘↑）"
+          }
+        }
+      }
+    },
+    "Run this job later (⌥⌘↓)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このジョブを遅らせる（⌥⌘↓）"
+          }
+        }
+      }
+    },
+    "Running" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行中"
+          }
+        }
+      }
+    },
+    "Running · %lld waiting" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行中・%lld件待機"
+          }
+        }
+      }
+    },
+    "Runs" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行"
+          }
+        }
+      }
+    },
+    "Samples" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サンプル数"
+          }
+        }
+      }
+    },
+    "Samples per second" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "毎秒のサンプル数"
+          }
+        }
+      }
+    },
+    "Samples per second dropped" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "毎秒のサンプル数が低下しました"
+          }
+        }
+      }
+    },
+    "Samples/s" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サンプル/秒"
+          }
+        }
+      }
+    },
+    "Save" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存"
+          }
+        }
+      }
+    },
+    "Saved the verified checkpoint" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検証済みチェックポイントを保存しました"
+          }
+        }
+      }
+    },
+    "Scenarios passed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "合格シナリオ数"
+          }
+        }
+      }
+    },
+    "Score" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スコア"
+          }
+        }
+      }
+    },
+    "Score history" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スコアの推移"
+          }
+        }
+      }
+    },
+    "Scrub the recording (⌥⌘← and ⌥⌘→ step one frame)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ドラッグして再生位置を変更（⌥⌘←と⌥⌘→で1フレームずつ移動）"
+          }
+        }
+      }
+    },
+    "Search Runs" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行を検索"
+          }
+        }
+      }
+    },
+    "Seed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シード"
+          }
+        }
+      }
+    },
+    "Seed %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シード%@"
+          }
+        }
+      }
+    },
+    "Seed %@: %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シード%@：%@"
+          }
+        }
+      }
+    },
+    "Seeds" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シード"
+          }
+        }
+      }
+    },
+    "Select a project or a run in the sidebar." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サイドバーでプロジェクトまたは実行を選択してください。"
+          }
+        }
+      }
+    },
+    "Select a project or a run." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロジェクトまたは実行を選択してください。"
+          }
+        }
+      }
+    },
+    "Select a run to see how its policy evaluates." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行を選択すると、方策の評価結果が表示されます。"
+          }
+        }
+      }
+    },
+    "Select a run." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行を選択してください。"
+          }
+        }
+      }
+    },
+    "Select a single run to see its details." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "詳細を表示するには実行を1つ選択してください。"
+          }
+        }
+      }
+    },
+    "Select a single run." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行を1つだけ選択してください。"
+          }
+        }
+      }
+    },
+    "Select a trained run to export its policy." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方策を書き出すには学習済みの実行を選択してください。"
+          }
+        }
+      }
+    },
+    "Select the reference again before creating a draft." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下書きを作成する前に参照モーションを選択し直してください。"
+          }
+        }
+      }
+    },
+    "Select to set up the project's next run." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択してプロジェクトの次の実行を設定します。"
+          }
+        }
+      }
+    },
+    "Sense ground heights" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "地面の高さを測定"
+          }
+        }
+      }
+    },
+    "Series" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系列"
+          }
+        }
+      }
+    },
+    "Set up" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定"
+          }
+        }
+      }
+    },
+    "Settings" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定"
+          }
+        }
+      }
+    },
+    "Settings can't change while the run is training. Duplicate them to start a variant." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習中は設定を変更できません。条件を変えて試すには設定を複製してください。"
+          }
+        }
+      }
+    },
+    "Settings that differ" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "異なる設定"
+          }
+        }
+      }
+    },
+    "Settings the run did not keep: %@." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行で保持されなかった設定：%@。"
+          }
+        }
+      }
+    },
+    "Setup" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定"
+          }
+        }
+      }
+    },
+    "Setup pose" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "初期姿勢"
+          }
+        }
+      }
+    },
+    "Show All %lld" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全%lld件を表示"
+          }
+        }
+      }
+    },
+    "Show Fewer" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "折りたたむ"
+          }
+        }
+      }
+    },
+    "Show Inspector" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インスペクタを表示"
+          }
+        }
+      }
+    },
+    "Show contacts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接触を表示"
+          }
+        }
+      }
+    },
+    "Show in Finder" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finderに表示"
+          }
+        }
+      }
+    },
+    "Show or hide the inspector (⌥⌘I)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インスペクタの表示を切り替え（⌥⌘I）"
+          }
+        }
+      }
+    },
+    "Show stride start" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ストライドの開始位置を表示"
+          }
+        }
+      }
+    },
+    "Show the pre-flight checks before training" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習前に事前チェックを表示"
+          }
+        }
+      }
+    },
+    "Show the training queue (⇧⌘T)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習キューを表示（⇧⌘T）"
+          }
+        }
+      }
+    },
+    "Showing saved rows. Open a library containing both experiments to verify the control and see the verdict." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存した行を表示しています。対照群を確認して判定を表示するには、両方の実験を含むライブラリを開いてください。"
+          }
+        }
+      }
+    },
+    "Shows the training health section." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習の健全性を表示します。"
+          }
+        }
+      }
+    },
+    "Side" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "側面"
+          }
+        }
+      }
+    },
+    "Skipped a minibatch" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミニバッチをスキップしました"
+          }
+        }
+      }
+    },
+    "Slow forward (m)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "低速前進（m）"
+          }
+        }
+      }
+    },
+    "Slow walk" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "低速歩行"
+          }
+        }
+      }
+    },
+    "Some of these runs have a configuration this version can't read." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このバージョンでは読み取れない設定を含む実行があります。"
+          }
+        }
+      }
+    },
+    "Sort" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "並べ替え"
+          }
+        }
+      }
+    },
+    "Sort By" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "並べ替えの基準"
+          }
+        }
+      }
+    },
+    "Sort runs" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行を並べ替え"
+          }
+        }
+      }
+    },
+    "Sound effects volume" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "効果音の音量"
+          }
+        }
+      }
+    },
+    "Sounds" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サウンド"
+          }
+        }
+      }
+    },
+    "Sounds mark started, finished and failed runs, evaluations, supervisor interventions and exports." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行の開始、完了、失敗、評価、監視機能による介入、書き出しを音で知らせます。"
+          }
+        }
+      }
+    },
+    "Source" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ソース"
+          }
+        }
+      }
+    },
+    "Speed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "速度"
+          }
+        }
+      }
+    },
+    "Speed error" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "速度の誤差"
+          }
+        }
+      }
+    },
+    "Stage" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ステージ"
+          }
+        }
+      }
+    },
+    "Stage %@ at update %lld follows %@ without a logged change; placed after update %lld." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新%2$lldの段階「%1$@」は「%3$@」に続きますが、変更記録がありません。更新%4$lldの直後を変更箇所にしました。"
+          }
+        }
+      }
+    },
+    "Stage changes" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "段階の変更"
+          }
+        }
+      }
+    },
+    "Stage source" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ステージの表示内容"
+          }
+        }
+      }
+    },
+    "Stairs down" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下り階段"
+          }
+        }
+      }
+    },
+    "Stairs up" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上り階段"
+          }
+        }
+      }
+    },
+    "Stand" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直立"
+          }
+        }
+      }
+    },
+    "Stand survival (s)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直立継続（秒）"
+          }
+        }
+      }
+    },
+    "Standard deviation of noise added to normalised observations." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正規化した観測に加えるノイズの標準偏差です。"
+          }
+        }
+      }
+    },
+    "Standing drift" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直立時のずれ"
+          }
+        }
+      }
+    },
+    "Standing drift (m)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直立時のずれ（m）"
+          }
+        }
+      }
+    },
+    "Standing survival fell to %@ s, under half of this stage's best (%@ s)." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直立継続時間が%@秒まで低下し、この段階の最長記録（%@秒）の半分を下回りました。"
+          }
+        }
+      }
+    },
+    "Standing survival fell to %@, under half of this stage's best (%@)." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直立継続時間が%@まで低下し、この段階の最長記録（%@）の半分を下回りました。"
+          }
+        }
+      }
+    },
+    "Start Over" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最初からやり直す"
+          }
+        }
+      }
+    },
+    "Start Over is available for an interrupted or stopped run without a checkpoint." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チェックポイントがなく、中断または停止した実行は最初からやり直せます。"
+          }
+        }
+      }
+    },
+    "Start Training" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習を開始"
+          }
+        }
+      }
+    },
+    "Start a new run in this project with these settings, ready to edit" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このプロジェクトに同じ設定で新しい実行を作成し、設定を編集します"
+          }
+        }
+      }
+    },
+    "Start a run with these settings (⌘R)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この設定で実行を開始（⌘R）"
+          }
+        }
+      }
+    },
+    "Start or resume training (⌘R)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習を開始または再開（⌘R）"
+          }
+        }
+      }
+    },
+    "Start the run" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行を開始します"
+          }
+        }
+      }
+    },
+    "Start training again to resume from the last checkpoint." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習をもう一度開始すると、直近のチェックポイントから再開します。"
+          }
+        }
+      }
+    },
+    "State" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "状態"
+          }
+        }
+      }
+    },
+    "Status" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "状態"
+          }
+        }
+      }
+    },
+    "Stayed upright" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直立を維持"
+          }
+        }
+      }
+    },
+    "Step back or rollback" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "降格または復元"
+          }
+        }
+      }
+    },
+    "Stepped back from %@ to %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@から%@に降格"
+          }
+        }
+      }
+    },
+    "Steps" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ステップ数"
+          }
+        }
+      }
+    },
+    "Stop" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止"
+          }
+        }
+      }
+    },
+    "Stop after this many hours; 0 for no limit." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指定した時間数で停止します。0なら無制限です。"
+          }
+        }
+      }
+    },
+    "Stop the run before deleting it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除する前に実行を停止してください。"
+          }
+        }
+      }
+    },
+    "Stop when passed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "合格後に停止"
+          }
+        }
+      }
+    },
+    "Stop when the policy passes evaluation" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方策が評価に合格したら停止"
+          }
+        }
+      }
+    },
+    "Stopped" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止"
+          }
+        }
+      }
+    },
+    "Stopped the epoch early" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エポックを早期終了しました"
+          }
+        }
+      }
+    },
+    "Stopped the run" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行を停止しました"
+          }
+        }
+      }
+    },
+    "Strides slow / fast" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ストライド数 低速／高速"
+          }
+        }
+      }
+    },
+    "Studio mannequin" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スタジオマネキン"
+          }
+        }
+      }
+    },
+    "Studio mannequin marks the left side in orange and the right in blue. A body style changes only the display. Other skeletons use their collision shapes." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スタジオマネキンは左側がオレンジ、右側が青です。モデルの変更は表示のみに反映されます。ほかの骨格には衝突判定用の形状を表示します。"
+          }
+        }
+      }
+    },
+    "Survival" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "継続率"
+          }
+        }
+      }
+    },
+    "Takes" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テイク数"
+          }
+        }
+      }
+    },
+    "Target" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目標値"
+          }
+        }
+      }
+    },
+    "Target KL" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目標KL"
+          }
+        }
+      }
+    },
+    "Target speed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目標速度"
+          }
+        }
+      }
+    },
+    "Task" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "課題"
+          }
+        }
+      }
+    },
+    "Teach a physics character to walk, on your Mac.\nWatch it learn, check it against a fixed test, and export it for your game." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macで物理シミュレーションのキャラクターに歩き方を教えましょう。\n学習の様子を観察し、決まった条件で評価して、ゲーム用に書き出せます。"
+          }
+        }
+      }
+    },
+    "Term" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "項"
+          }
+        }
+      }
+    },
+    "Terrain" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "地形"
+          }
+        }
+      }
+    },
+    "Terrain roughness" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "地面の起伏"
+          }
+        }
+      }
+    },
+    "The KL divergence per update the adaptive rate aims for; updates stop early well above it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "適応学習率が目標とする更新あたりのKLダイバージェンスです。大幅に超えると更新を早めに終了します。"
+          }
+        }
+      }
+    },
+    "The benchmark finished but its preset could not be read." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ベンチマークは完了しましたが、プリセットを読み取れませんでした。"
+          }
+        }
+      }
+    },
+    "The body the policy learns to control" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方策が制御を学ぶ身体モデル"
+          }
+        }
+      }
+    },
+    "The budget is smaller than one update." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習予算が更新1回分に足りません。"
+          }
+        }
+      }
+    },
+    "The bundle has not been validated." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このバンドルは未検証です。"
+          }
+        }
+      }
+    },
+    "The bundle holds the policy as Core ML and ONNX, with a manifest of its observation and action layout." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バンドルにはCore MLとONNX形式の方策と、観測・行動の構成を記したマニフェストが含まれます。"
+          }
+        }
+      }
+    },
+    "The controller samples 35 ground heights around and ahead of the feet. Changing the sensor layout requires a new policy." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コントローラは足元と進行方向の35地点で地面の高さを測ります。センサー配置を変更すると新しい方策が必要です。"
+          }
+        }
+      }
+    },
+    "The draft changed. Select it again before editing or starting training." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下書きが変更されました。編集や学習を始める前に、下書きを選択し直してください。"
+          }
+        }
+      }
+    },
+    "The draft uses the selected body’s joint limits. The source replay stays unchanged." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下書きには選択した身体モデルの関節可動域を適用します。元の記録は変更しません。"
+          }
+        }
+      }
+    },
+    "The dry run failed. Check the settings and the preflight report." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試運転に失敗しました。設定と事前チェックのレポートを確認してください。"
+          }
+        }
+      }
+    },
+    "The evaluation at update %lld names stage %@, but the log last showed %@; the change is placed at that update." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新%lldの評価では段階が「%@」ですが、ログ上の直前の段階は「%@」です。評価の更新時点を変更箇所にしました。"
+          }
+        }
+      }
+    },
+    "The evaluation report %@ could not be read." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "評価レポート「%@」を読み取れませんでした。"
+          }
+        }
+      }
+    },
+    "The evaluation score that moves training to the next stage." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習が次の段階へ進むために必要な評価スコアです。"
+          }
+        }
+      }
+    },
+    "The hardware benchmark is running." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ハードウェアのベンチマークを実行中です。"
+          }
+        }
+      }
+    },
+    "The highest friction must be at least the lowest." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "摩擦係数の最大値は最小値以上にしてください。"
+          }
+        }
+      }
+    },
+    "The highest ground friction coefficient sampled." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "抽出する地面の摩擦係数の最大値です。"
+          }
+        }
+      }
+    },
+    "The largest turn command sampled when following velocity commands." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "速度指令に従うときに抽出する旋回指令の最大値です。"
+          }
+        }
+      }
+    },
+    "The lowest ground friction coefficient sampled." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "抽出する地面の摩擦係数の最小値です。"
+          }
+        }
+      }
+    },
+    "The native trainer requires competence-based curriculum advancement." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内蔵の学習機能では習熟度に応じてカリキュラムを進める必要があります。"
+          }
+        }
+      }
+    },
+    "The neural-biped helper is missing from the app." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリにneural-bipedヘルパーがありません。"
+          }
+        }
+      }
+    },
+    "The policy export is running." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方策を書き出しています。"
+          }
+        }
+      }
+    },
+    "The project could not be created." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロジェクトを作成できませんでした。"
+          }
+        }
+      }
+    },
+    "The project settings changed. Select the project again before editing or starting a run." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロジェクトの設定が変更されました。編集や実行を始める前に、プロジェクトを選択し直してください。"
+          }
+        }
+      }
+    },
+    "The recording could not be read: %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録を読み取れませんでした（%@）。"
+          }
+        }
+      }
+    },
+    "The recording follows the imported poses. Training and evaluation use a separate run." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込んだ姿勢をそのまま再生します。学習と評価は別の実行で行います。"
+          }
+        }
+      }
+    },
+    "The replay and its motion reference do not match. Import the original .nbref file again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リプレイと参照モーションが一致しません。元の .nbref ファイルをもう一度読み込んでください。"
+          }
+        }
+      }
+    },
+    "The run folder could not be created." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行フォルダを作成できませんでした。"
+          }
+        }
+      }
+    },
+    "The run folder, with its checkpoints, charts and recordings, goes to the Trash. You can put it back from there." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行フォルダはチェックポイント、グラフ、記録とともにゴミ箱に移動します。ゴミ箱から元に戻せます。"
+          }
+        }
+      }
+    },
+    "The run has no checkpoint to evaluate yet." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "評価できるチェックポイントがまだありません。"
+          }
+        }
+      }
+    },
+    "The run has no checkpoint to export yet." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き出せるチェックポイントがまだありません。"
+          }
+        }
+      }
+    },
+    "The run has no checkpoint to resume." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再開できるチェックポイントがありません。"
+          }
+        }
+      }
+    },
+    "The run is already paused." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すでに一時停止中です。"
+          }
+        }
+      }
+    },
+    "The run is already training." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すでに学習中です。"
+          }
+        }
+      }
+    },
+    "The run is evaluating now." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在評価中です。"
+          }
+        }
+      }
+    },
+    "The run is not training." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習中ではありません。"
+          }
+        }
+      }
+    },
+    "The run is not training; the stage replays its recorded evaluations" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習中ではないため、ステージには記録した評価が再生されます"
+          }
+        }
+      }
+    },
+    "The run is paused; resume it instead." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この実行は一時停止中です。「再開」を選択してください。"
+          }
+        }
+      }
+    },
+    "The run is still preparing." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ準備中です。"
+          }
+        }
+      }
+    },
+    "The same seed and settings train the same policy" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同じシードと設定で同じ方策を学習"
+          }
+        }
+      }
+    },
+    "The saved comparison no longer matches these results. Showing current summaries. Run Scripts/compare-trials.py again to update the verdict." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存済みの比較と今回の結果が一致しないため、現在の集計を表示しています。判定を更新するにはScripts/compare-trials.pyを再実行してください。"
+          }
+        }
+      }
+    },
+    "The saved queue is unchanged. Restore queue.json or open it in the version that saved it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存済みのキューは変更されていません。queue.json を復元するか、保存時のバージョンで開いてください。"
+          }
+        }
+      }
+    },
+    "The settings could not be duplicated." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定を複製できませんでした。"
+          }
+        }
+      }
+    },
+    "The settings could not be saved." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定を保存できませんでした。"
+          }
+        }
+      }
+    },
+    "The starting learning rate; the adaptive rate moves it to keep KL near its target." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "初期学習率です。適応学習率を使うと、KLが目標値に近づくように調整されます。"
+          }
+        }
+      }
+    },
+    "The supervisor has not needed to intervene." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "監視機能による介入はまだありません。"
+          }
+        }
+      }
+    },
+    "The supervisor intervened." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "監視機能が介入しました。"
+          }
+        }
+      }
+    },
+    "The supervisor stopped training." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "監視機能が学習を停止しました。"
+          }
+        }
+      }
+    },
+    "The training helper could not be found." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習ヘルパーが見つかりません。"
+          }
+        }
+      }
+    },
+    "The training helper could not start: %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習ヘルパーを起動できませんでした（%@）。"
+          }
+        }
+      }
+    },
+    "The training helper declined: %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習ヘルパーが要求を拒否しました（%@）。"
+          }
+        }
+      }
+    },
+    "The training helper did not answer in time." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習ヘルパーが制限時間内に応答しませんでした。"
+          }
+        }
+      }
+    },
+    "The training helper for this run is not responding." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この実行の学習ヘルパーが応答していません。"
+          }
+        }
+      }
+    },
+    "The training helper is not responding." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習ヘルパーが応答していません。"
+          }
+        }
+      }
+    },
+    "The training helper stopped unexpectedly (exit status %d)." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習ヘルパーが予期せず停止しました（終了ステータス%d）。"
+          }
+        }
+      }
+    },
+    "The training helper's reply could not be read: %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習ヘルパーの応答を読み取れませんでした（%@）。"
+          }
+        }
+      }
+    },
+    "The training reward uses 16 poses from one stride. Evaluation always runs without this guide." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1歩行周期の16姿勢を学習時の報酬に使います。評価時は常にこのガイドを外します。"
+          }
+        }
+      }
+    },
+    "The walking speed the velocity reward asks for." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "速度報酬で目標とする歩行速度です。"
+          }
+        }
+      }
+    },
+    "These runs use the same settings." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これらの実行は同じ設定を使っています。"
+          }
+        }
+      }
+    },
+    "This Mac" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMac"
+          }
+        }
+      }
+    },
+    "This motion reference is for replay only. Create a separate run for training." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この参照モーションは再生専用です。学習用に別の実行を作成してください。"
+          }
+        }
+      }
+    },
+    "This native draft includes advanced settings. Train uses run.json unchanged; edit that file to adjust them." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この下書きには詳細設定があります。学習にはrun.jsonをそのまま使うため、変更するにはこのファイルを編集してください。"
           }
         }
       }
@@ -106,37 +6496,1057 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このプロジェクトは編集やトレーニングに使用できません。project.json を確認するか、保存時のバージョンで開いてください。"
+            "value" : "このプロジェクトは編集や学習に使用できません。project.json を確認するか、保存時のバージョンで開いてください。"
           }
         }
       }
     },
-    "The draft changed. Select it again before editing or starting training." : {
+    "This run has a checkpoint." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "下書きが変更されました。編集やトレーニングを始める前に、下書きを選択し直してください。"
+            "value" : "この実行にはチェックポイントがあります。"
           }
         }
       }
     },
-    "The project settings changed. Select the project again before editing or starting a run." : {
+    "This run has finished. Create a new run to train again." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "プロジェクトの設定が変更されました。編集や実行を始める前に、プロジェクトを選択し直してください。"
+            "value" : "この実行は完了しています。もう一度学習するには、新しい実行を作成してください。"
           }
         }
       }
     },
-    "The replay and its motion reference do not match. Import the original .nbref file again." : {
+    "This run has started, so its settings are a record. Duplicate them to start a variant." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "リプレイと参照モーションが一致しません。元の .nbref ファイルをもう一度読み込んでください。"
+            "value" : "開始済みの実行では設定を記録として残します。条件を変えて試すには設定を複製してください。"
+          }
+        }
+      }
+    },
+    "This run's configuration was written by another version of the helper and can't be shown." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別のバージョンのヘルパーが保存したため、この実行の設定は表示できません。"
+          }
+        }
+      }
+    },
+    "Throughput" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "処理速度"
+          }
+        }
+      }
+    },
+    "Time limit" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "制限時間"
+          }
+        }
+      }
+    },
+    "Top" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上面"
+          }
+        }
+      }
+    },
+    "Total steps" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "総ステップ数"
+          }
+        }
+      }
+    },
+    "Train" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習"
+          }
+        }
+      }
+    },
+    "Train exit status" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習の終了ステータス"
+          }
+        }
+      }
+    },
+    "Train physics-based walking for bipeds on your Mac, and export it for game engines.\n\n" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macで物理シミュレーションを使って二足歩行を学習させ、ゲームエンジン用に書き出せます。\n\n"
+          }
+        }
+      }
+    },
+    "Train the project, or select one of its runs, to see its charts." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "グラフを表示するには、このプロジェクトで学習を始めるか、実行を1つ選択してください。"
+          }
+        }
+      }
+    },
+    "Training" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習"
+          }
+        }
+      }
+    },
+    "Training Queue" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習キュー"
+          }
+        }
+      }
+    },
+    "Training body" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習用モデル"
+          }
+        }
+      }
+    },
+    "Training could not recover" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習を復旧できませんでした"
+          }
+        }
+      }
+    },
+    "Training could not start." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習を開始できませんでした。"
+          }
+        }
+      }
+    },
+    "Training evaluates the policy as it goes, without the balance assist. Results appear here." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習中は定期的にバランス補助を外して方策を評価します。結果はここに表示されます。"
+          }
+        }
+      }
+    },
+    "Training failed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習に失敗しました"
+          }
+        }
+      }
+    },
+    "Training finished" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習が完了しました"
+          }
+        }
+      }
+    },
+    "Training helper" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習ヘルパー"
+          }
+        }
+      }
+    },
+    "Training progress" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習の進捗"
+          }
+        }
+      }
+    },
+    "Training rolled back" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習を以前の状態に戻しました"
+          }
+        }
+      }
+    },
+    "Training runs in a separate helper process, so a run carries on when the window closes. Changing the helper applies to runs started after relaunching." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習は別プロセスで進むため、ウインドウを閉じても続きます。ヘルパーの変更はアプリの再起動後に始める実行から反映されます。"
+          }
+        }
+      }
+    },
+    "Training was unhealthy" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習に異常がありました"
+          }
+        }
+      }
+    },
+    "Try Again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再試行"
+          }
+        }
+      }
+    },
+    "Turn" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旋回"
+          }
+        }
+      }
+    },
+    "Turn on Recover previous stage in Setup" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「設定」で「前の段階を復元」をオンにしてください"
+          }
+        }
+      }
+    },
+    "Turn rate error" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旋回速度の誤差"
+          }
+        }
+      }
+    },
+    "Turn rate error (rad/s)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旋回速度の誤差（rad/s）"
+          }
+        }
+      }
+    },
+    "Turn rate limit" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旋回速度の上限"
+          }
+        }
+      }
+    },
+    "Turn · rad/s" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旋回・rad/s"
+          }
+        }
+      }
+    },
+    "Unassisted motion" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "補助なしの動作"
+          }
+        }
+      }
+    },
+    "Uneven crossing" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "凹凸のある横断路"
+          }
+        }
+      }
+    },
+    "Unfiled" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未分類"
+          }
+        }
+      }
+    },
+    "Units per hidden layer of the actor and critic." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アクターとクリティックの隠れ層ごとのユニット数です。"
+          }
+        }
+      }
+    },
+    "Unknown" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不明"
+          }
+        }
+      }
+    },
+    "Unknown built-in character." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不明な内蔵キャラクターです。"
+          }
+        }
+      }
+    },
+    "Untitled Project" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名称未設定のプロジェクト"
+          }
+        }
+      }
+    },
+    "Update" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新"
+          }
+        }
+      }
+    },
+    "Update %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新%@"
+          }
+        }
+      }
+    },
+    "Update %lld" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新%lld"
+          }
+        }
+      }
+    },
+    "Updates" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新回数"
+          }
+        }
+      }
+    },
+    "Uphill" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上り坂"
+          }
+        }
+      }
+    },
+    "Upright" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直立姿勢"
+          }
+        }
+      }
+    },
+    "Use Bundled" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内蔵版を使用"
+          }
+        }
+      }
+    },
+    "Use Default" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デフォルトに戻す"
+          }
+        }
+      }
+    },
+    "Use the highlighted cycle to guide hip and knee motion. Review the new draft before training." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "強調表示した周期を股関節と膝の動きの手本にします。学習前に新しい下書きを確認してください。"
+          }
+        }
+      }
+    },
+    "Validation" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検証"
+          }
+        }
+      }
+    },
+    "Value loss" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "価値損失"
+          }
+        }
+      }
+    },
+    "Value loss exploded" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "価値損失が急増しました"
+          }
+        }
+      }
+    },
+    "Velocity" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "速度"
+          }
+        }
+      }
+    },
+    "Velocity tracking" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "速度追従"
+          }
+        }
+      }
+    },
+    "Velocity: the commanded speed (blue) against the actual speed (yellow)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "速度：指令速度（青）と実際の速度（黄）"
+          }
+        }
+      }
+    },
+    "Viewport" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビューポート"
+          }
+        }
+      }
+    },
+    "Volume" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音量"
+          }
+        }
+      }
+    },
+    "Wait for readable run settings before starting training." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行設定を読み取れるようになってから学習を開始してください。"
+          }
+        }
+      }
+    },
+    "Wait for the current helper to finish." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在のヘルパーが終了するまでお待ちください。"
+          }
+        }
+      }
+    },
+    "Wait for the project settings to load." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロジェクト設定の読み込みが終わるまでお待ちください。"
+          }
+        }
+      }
+    },
+    "Waiting" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "待機中"
+          }
+        }
+      }
+    },
+    "Waiting for the training helper." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習ヘルパーの起動を待っています。"
+          }
+        }
+      }
+    },
+    "Walk forward" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前進"
+          }
+        }
+      }
+    },
+    "Walking" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "歩行"
+          }
+        }
+      }
+    },
+    "Warning" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "警告"
+          }
+        }
+      }
+    },
+    "Watch another environment without changing training" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習設定を変えずに別の環境を表示します"
+          }
+        }
+      }
+    },
+    "Watch surface" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示する路面"
+          }
+        }
+      }
+    },
+    "Watch the character respond to commands. Check whether it can stand, walk and turn without assistance." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指令に応じた動きを観察し、補助なしで立ち、歩き、旋回できるかを確認します。"
+          }
+        }
+      }
+    },
+    "Watch training live, or replay the recorded evaluations" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学習をリアルタイムで見るか、記録した評価を再生します"
+          }
+        }
+      }
+    },
+    "Watching" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "監視中"
+          }
+        }
+      }
+    },
+    "Weights became non-finite" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重みが非有限値になりました"
+          }
+        }
+      }
+    },
+    "Weights multiply each term's value before they are summed into the reward." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "各項に重みを掛けてから合計し、報酬を求めます。"
+          }
+        }
+      }
+    },
+    "Welcome" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ようこそ"
+          }
+        }
+      }
+    },
+    "When a run fails" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行に失敗したとき"
+          }
+        }
+      }
+    },
+    "When a run finishes" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行が完了したとき"
+          }
+        }
+      }
+    },
+    "When the supervisor rolls a run back" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "監視機能が実行を以前の状態に戻したとき"
+          }
+        }
+      }
+    },
+    "With no velocity reward the character has no reason to walk." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "速度に報酬を与えないと、キャラクターが歩く動機がありません。"
+          }
+        }
+      }
+    },
+    "Write a checkpoint and stop (⌘.)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チェックポイントを保存して停止（⌘.）"
+          }
+        }
+      }
+    },
+    "Write the policy bundle" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方策バンドルを保存します"
+          }
+        }
+      }
+    },
+    "Yes" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "はい"
+          }
+        }
+      }
+    },
+    "about %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "約%@"
+          }
+        }
+      }
+    },
+    "baseline %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ベースライン%@"
+          }
+        }
+      }
+    },
+    "best score %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最高スコア%@"
+          }
+        }
+      }
+    },
+    "commit %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コミット%@"
+          }
+        }
+      }
+    },
+    "commit %@ with uncommitted changes" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コミット%@（未コミットの変更あり）"
+          }
+        }
+      }
+    },
+    "compared with %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@と比較"
+          }
+        }
+      }
+    },
+    "down from" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "減少、前回"
+          }
+        }
+      }
+    },
+    "ended in %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "終了時の状態：%@"
+          }
+        }
+      }
+    },
+    "helper %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ヘルパー%@"
+          }
+        }
+      }
+    },
+    "in %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@内"
+          }
+        }
+      }
+    },
+    "limit" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "限界値"
+          }
+        }
+      }
+    },
+    "missing" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "欠損"
+          }
+        }
+      }
+    },
+    "no" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いいえ"
+          }
+        }
+      }
+    },
+    "not prepared" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "準備前"
+          }
+        }
+      }
+    },
+    "not reviewed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未判定"
+          }
+        }
+      }
+    },
+    "prepared, not started" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "準備済み、未開始"
+          }
+        }
+      }
+    },
+    "reference %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参照%@"
+          }
+        }
+      }
+    },
+    "review: %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "判定：%@"
+          }
+        }
+      }
+    },
+    "reviewed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "判定済み"
+          }
+        }
+      }
+    },
+    "started, no summary yet (training or interrupted)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開始済み、未集計（学習中または中断）"
+          }
+        }
+      }
+    },
+    "steps" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ステップ"
+          }
+        }
+      }
+    },
+    "summarised, not reviewed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "集計済み、未判定"
+          }
+        }
+      }
+    },
+    "unchanged at" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変化なし、前回"
+          }
+        }
+      }
+    },
+    "up from" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "増加、前回"
+          }
+        }
+      }
+    },
+    "update %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新%@"
+          }
+        }
+      }
+    },
+    "yes" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "はい"
           }
         }
       }

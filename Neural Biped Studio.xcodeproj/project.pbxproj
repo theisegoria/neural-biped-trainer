@@ -23,6 +23,7 @@
 		2E455ECCE34D3258FA84B38B /* AppSounds.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE25E0A919EAABC564472FEA /* AppSounds.swift */; };
 		2EA40919E9586675CA9C0D24 /* NeuralBipedKit in Frameworks */ = {isa = PBXBuildFile; productRef = 117F511BD9CFF47242D1DA73 /* NeuralBipedKit */; };
 		38A183820164FDC7CD2E9172 /* NOTICE in Resources */ = {isa = PBXBuildFile; fileRef = D3694765FCED691B77D8B76F /* NOTICE */; };
+		394ED3F87FF6AB11E27A2E0B /* neural-biped in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = BB26CAB8E56E793B19892BA7 /* neural-biped */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		3D322B4FCDC4BE3860F0C459 /* StageMeshes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0362836427ED7164955E8B03 /* StageMeshes.swift */; };
 		3F9974F29050F88D59AC4ACF /* StageAxes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CDABAA4A43F7DD36C993EAF /* StageAxes.swift */; };
 		4130DABAFEFFE55C3B252982 /* StageCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9913BBFD37B572FD932106E9 /* StageCapture.swift */; };
@@ -133,6 +134,20 @@
 			remoteInfo = NeuralBipedStudioApp;
 		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		4E12DFBAFB7A89E4D530AADA /* Embed Dependencies */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 6;
+			files = (
+				394ED3F87FF6AB11E27A2E0B /* neural-biped in Embed Dependencies */,
+			);
+			name = "Embed Dependencies";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		017DF79BBED56D0A9B881A7A /* BenchmarkCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BenchmarkCommand.swift; sourceTree = "<group>"; };
@@ -596,7 +611,7 @@
 				596B6E1A3D044957569F0293 /* Sources */,
 				9EFED629D2E49F21B6785796 /* Resources */,
 				987CED0AB670717CBF515A97 /* Frameworks */,
-				29C0EA98EE1816C668B9BFF1 /* Embed the training helper */,
+				4E12DFBAFB7A89E4D530AADA /* Embed Dependencies */,
 			);
 			buildRules = (
 			);
@@ -695,30 +710,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
-
-/* Begin PBXShellScriptBuildPhase section */
-		29C0EA98EE1816C668B9BFF1 /* Embed the training helper */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"$(BUILT_PRODUCTS_DIR)/neural-biped",
-			);
-			name = "Embed the training helper";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)/neural-biped",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "set -euo pipefail\ncp -f \"$BUILT_PRODUCTS_DIR/neural-biped\" \"$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH/neural-biped\"\n# The helper target is already signed; copying preserves its signature.\n";
-		};
-/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		596B6E1A3D044957569F0293 /* Sources */ = {

@@ -47,6 +47,11 @@ for resource in Assets.car default.metallib ja.lproj/Localizable.strings \
     NeuralBipedStudio_NeuralBipedKit.bundle/Contents/Resources/canonical_human_biped_v2.json; do
     [[ -s "$res/$resource" && ! -L "$res/$resource" ]] || fail "Missing resource $resource"
 done
+ja="$res/ja.lproj/Localizable.strings"
+for key in 'New Project' 'Training' 'Reference replay' 'Evaluation' 'Export'; do
+    translation="$(plutil -extract "$key" raw "$ja")"
+    [[ -n "$translation" && "$translation" != "$key" ]] || fail "Missing Japanese translation for $key"
+done
 if $notarized; then
     xcrun stapler validate "$app"
     spctl --assess --type execute --verbose=2 "$app"
